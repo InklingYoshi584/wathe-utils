@@ -1,0 +1,228 @@
+# Wathe Utils — Design Spec
+
+Status: draft, under active interview. Every section marked **confirmed** is a decision the
+owner has made; anything under "Open questions" is not yet decided.
+
+Target: Wathe 1.4.1-1.21.1, Minecraft 1.21.1, Fabric, Java 21.
+License: LGPL-3.0 for this mod. Wathe is ARR; only its public API and, where unavoidable,
+targeted mixins are used.
+
+## 1. Scope and deployment
+
+- Public release, but validated on the owner's server first.
+- Works with zero custom maps: the mod then does not touch Wathe's autostart and behaves
+  like vanilla Wathe.
+- With fewer than two enabled maps the queue system refuses to activate (falls back to
+  Wathe autostart).
+- `breaks`: `kittywathe` and `happy-yes-wathe`.
+- Still reads `data/kittywathe/maps/*.json` + structure NBT (read-only) to import old maps.
+- No client mod required to play: every GUI feature has a command/chat fallback.
+- Supporter gating is left to Wathe (server lock + skins). Our modes and maps are not
+  supporter-gated. A development-only build flag may disable the server lock for testing;
+  it must never ship in a release jar.
+
+## 2. Phase state machine
+
+```mermaid
+stateDiagram-v2
+    [*] --> IDLE
+    IDLE --> VOTING: effective ready >= minPlayerCount
+    VOTING --> VOTING: ready/quit/change vote
+    VOTING --> IDLE: ready drops below threshold
+    VOTING --> PASTING: vote timer ends (roster+votes frozen)
+    PASTING --> WARMUP: paste + entity cleanup ok
+    PASTING --> IDLE: paste failed
+    WARMUP --> RUNNING: 20s timer / skip / horn
+    RUNNING --> IDLE: Wathe game over (10s cooldown)
+    RUNNING --> IDLE: forced stop
+```
+
+- Phases are server-authoritative and synced to clients.
+- Server restart or unexpected break: back to IDLE, queue and votes cleared, online players
+  returned to the lobby.
+- Clipboard/state persistence across restarts is explicitly not attempted.
+
+## 3. Lobby and queue
+
+- Effective readiness = explicit item ready OR standing inside Wathe's `readyArea`.
+  Leaving the area removes only the area contribution; the item flag persists.
+- The ready item is a custom item given on join and after every game, locked in the last
+  hotbar slot: cannot be moved, dropped, or lost on death.
+- Right-click is contextual: not queued → queue; queued → leave queue; lobby during a
+  running game → enter spectator.
+- Left-click opens the vote/info panel.
+- The server rewrites the item's name/model on state change and syncs the slot, so vanilla
+  clients see the correct state.
+- Only effectively-ready players may vote. Leaving the queue removes their vote.
+- If ready count drops below the mode's minimum during VOTING, the vote is cancelled and the
+  phase returns to IDLE.
+- Over `maxPlayers` is not enforced; the vote screen and chat warn instead.
+
+## 4. Voting
+
+- Start: automatic when effective ready >= the threshold of the mode that would be used.
+- Duration: 30s default, configurable.
+- Ballot: one vote per ready player, changeable until close.
+- Tally modes (config): `MOST_VOTES` (plurality, random tie-break) and `ROULETTE`
+  (weighted random by vote count; uniform when nobody voted). The owner wants both.
+- Unvoted players are assigned a random map at close (no abstention).
+- If everyone abstains, ROULETTE over the pool decides.
+- The pool contains all enabled maps, optionally excluding the last N played (default 1),
+  plus a "random map" entry.
+- Vote GUI (client): map cards with icon, name, author, live counts; closes with a result.
+  Chat fallback: clickable message + `/vote <map>`.
+- After close: the Mario-Kart-style HUD scroll plays (no input lock, ~3s, configurable),
+  then the map is pasted and players are teleported.
+
+## 5. Game mode selection
+
+- The map declares its default mode and the set of allowed modes.
+- Server config can override the mode globally.
+- "Mixed game modes" (config): a weighted pool of `{mode, weight, minPlayers}`, filtered by
+  the current ready count, sampled per round.
+- Default pool: murder(10, min 5), discovery(1, min 4), loose_ends(1, min 2),
+  secret_murder(0, min 6, disabled).
+- Wathe's secret-murder upgrade (`secretMurderRoundChance`, default 0.1) stays active when
+  murder is selected; the chance is exposed in this mod's server config and can be set to 0.
+
+## 6. Maps
+
+- Physical model: one stage in the overworld. Switching maps pastes the selected structure
+  at a fixed stage origin and applies that map's variables.
+- The lobby is fixed and never overwritten by map variables. Lobby spawn belongs to the
+  server config; map spawn/spectator/bounds belong to the map.
+- Storage: one uncompressed NBT file per map at
+  `data/<ns>/wathe_utils/maps/<id>.nbt`, containing `format` version, meta
+  (name, author, color, icon bytes), variables (relative coordinates), the vanilla
+  structure tag, item table, and allowed modes.
+- Save block writes into `<world>/datapacks/...` and prompts `/reload`; it never reloads
+  automatically unless explicitly enabled.
+- Coordinates are stored relative to the selection's minimum corner; paste translates them
+  to the stage origin.
+- `static: true` maps are already built in the world: no structure, no paste, only
+  variables. They can be voted in but are excluded from the random pool by default.
+- Vanilla `StructureTemplate` is the paste engine (block entities and entities included).
+- Map icons: no automatic capture. The editor offers a local image path or an in-game
+  capture (author moves the camera, then presses capture); downsampled to 128×128 and
+  embedded.
+
+## 7. Map editor
+
+- Two-point selection with an editor wand: left-click corner A, right-click corner B, air
+  selection via raycast (default 64 blocks); `/wathe_utils pos1|pos2` accepts explicit
+  coordinates. Wireframe box, size and block count preview.
+- Save block GUI: name/id (slug, collision suffix), color, icon, arrival point (record
+  current position), spectator point (record current position), play area (defaults to the
+  selection, can be re-selected), enabled modes, item table (drag items from inventory),
+  static flag.
+- Strict validation before saving: non-empty selection, play area inside selection,
+  arrival/spectator points inside selection, at least one mode and a player limit. Failures
+  list every problem and block the save.
+- "Paste now" test button, only outside a game.
+- Saving requires creative mode. New maps are written as disabled; an op enables them with
+  `/wathe_utils map enable <id>`. Disabled maps can still be started explicitly by an op.
+- Saving is rate-limited (1/s per player) and the total map count is capped by config.
+
+## 8. Paste and reset
+
+- The paste happens after the vote closes and before players are teleported: clear
+  non-player entities in the stage, paste the structure, apply variables, then teleport.
+- Every round re-pastes, including consecutive rounds on the same map.
+- Wathe's `resetTemplateArea`/`resetPasteOffset` reset path is neutralized.
+- Entities restored from the structure exclude players and living mobs.
+- Paste failure cancels the round and reports to admins.
+- `/reload` is allowed at any time; a map disappearing mid-vote cancels the vote.
+
+## 9. Spectators and lobby residents
+
+- Spectators open the Wathe-style limited screen by pressing E (client mixin); the screen
+  has "Return to lobby" and a list of living players to spectate.
+- Vanilla clients use `/wathe_utils lobby` (`/lobby` as an optional alias).
+- Returning to the lobby puts the player in adventure mode at the lobby spawn, marks them
+  as a Lobby Resident, and restores normal client behavior.
+- Wathe's "roleless player during a running game becomes a spectator" loop must skip Lobby
+  Residents; otherwise they are converted back on the next tick.
+- Lobby Residents play the lobby normally: chat, jump, perspective, drop, inventory, F3.
+  They cannot attack or affect the running game.
+- A Lobby Resident can re-enter spectating through the ready item.
+- Dead players stay spectators by default; returning to the lobby is opt-in.
+
+## 10. Client features
+
+- HUD during lobby/vote: ready count vs minimum, phase and countdown, current/next map with
+  icon, own vote (highlighted when unvoted). Position/scale from the existing client config.
+- Mario-Kart-style HUD scroll for the map result (no input lock).
+- Global render distance override: replaces `WatheClient.getLockedRenderDistance()` with a
+  configurable 2–32 value; Wathe's ultra-performance mode remains a one-key 2-chunk option.
+- Unlocks exactly one Wathe-locked vanilla option: the `ambient` sound category slider.
+  `gamma`, subtitles, clouds, auto-jump and the other sound categories stay locked.
+- Spectator feature: list all living killers' shop balances (server pushes a small snapshot
+  to spectators; entity tracking alone is not reliable enough). Toggleable server-side.
+- Lobby restrictions bypass is configurable (master switch + per-item where reasonable).
+
+## 11. Server features
+
+- Lithium compatibility: targeted mixin so only player-vs-player collision falls back to
+  vanilla while Lithium's other optimizations stay. `compileOnly` dependency, runtime
+  detection, default on, configurable off.
+- Simple Voice Chat: during ACTIVE, living players cannot create/join/hide groups and are
+  removed from existing ones; a server-created spectator group is joined automatically by
+  dead/spectating players and left on return to lobby or re-spectate. Configurable.
+- Inventory limits: at most `drinkLimit` drinks and `foodLimit` foods (default 1/1).
+  Explicit id/tag whitelist; item with `UseAction.DRINK` counts as drink, `EAT` as food.
+  Default whitelist: the five Wathe cocktails as drinks, empty food list.
+  Enforcement at platter taking, ground pickup, and container transfers.
+- Supporter lock untouched.
+
+## 12. Configuration
+
+- `config/wathe_utils-client.json`: MidnightLib, GUI, client-only.
+- `config/wathe_utils-server.json`: plain JSON, `/wathe_utils reload`, editable in-game by an
+  op through a snapshot → edit → submit GUI (server validates and writes).
+- Every feature has a master toggle; map-level overrides exist for gameplay values
+  (modes, limits, environment, item table, MapEffect, bounds), not for client look.
+- Server-only: SVC, Lithium, inventory limits, vote timings, mode pool, stage origin.
+- Client-only: HUD position/scale, render distance, ambient unlock, spectator screen keys.
+
+## 13. Commands
+
+- Admin (`op level 2`, configurable):
+  `/wathe_utils forcestart|stop|skip|map <id>|map enable <id>|map disable <id>|reload|config|editor|stage|mode <id>|pos1|pos2`
+- Player: `/vote <map>`, `/wathe_utils lobby` (alias configurable).
+- `/wathe:start` is rejected while this system is active; `/wathe:stop` and settings
+  commands still work.
+- Horn: IDLE → open vote, VOTING → close vote, WARMUP → skip countdown, otherwise no-op;
+  the existing op check is preserved.
+
+## 14. Integration points (mixins and hooks)
+
+| Target | Purpose |
+|---|---|
+| `GameFunctions.getReadyPlayerList` / `startGame` count | use the queue snapshot |
+| `GameFunctions.startGame` entry | single choke point: reject/route unauthorized starts |
+| `GameWorldComponent.serverTick` roleless loop | exempt Lobby Residents |
+| `GameWorldComponent.serverTick` idle reset | suspend during VOTING/PASTING/WARMUP |
+| Wathe reset path (`tryResetTrain` / `queueMapReset`) | neutralize |
+| `WatheClient.getLockedRenderDistance` | configurable render distance |
+| Wathe client restriction mixins | restore normal behavior for Lobby Residents |
+| `MinecraftClient` inventory key | spectator screen on E |
+| Lithium entity collision path | player-vs-player vanilla fallback |
+| `HornBlock.onUse` (or startGame choke) | phase actions |
+
+All of these target Wathe internals, not its API; Wathe updates require a retest.
+
+## 15. Milestones
+
+1. Maps: file format, kitty import, paste/reset, editor wand + save block + validation.
+2. Queue/ready item, phase state machine, voting + roulette HUD.
+3. Spectator screen, return to lobby, Lobby Resident, spectator voice group.
+4. Client QoL (render distance, ambient unlock, killer balances), server config GUI.
+5. Lithium, inventory limits, release polish.
+
+## 16. Open questions
+
+- Warmup safety: what happens if a player walks off the map or takes damage before the game
+  starts (proposed: no damage, teleport back to the arrival point; out-of-bounds elimination
+  only after start).
+- Exact look of the vote screen and result HUD.
+- Ship `LICENSE` (LGPL-3.0) and a `NOTICE` about Wathe's ARR status.
