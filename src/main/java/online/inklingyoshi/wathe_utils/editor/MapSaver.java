@@ -161,13 +161,20 @@ public final class MapSaver {
                 absolutePlayArea.maxY - min.getY(),
                 absolutePlayArea.maxZ - min.getZ());
 
+        // The wand's live anchors are the author's latest intent; the GUI buttons and the
+        // recorder fields are the fallback when the wand was not used this session.
+        List<BlockPos> liveArrivals = EditorAnchors.arrivals(player);
+        BlockPos liveSpectator = EditorAnchors.spectator(player);
+        BlockPos arrivalSource = liveArrivals.isEmpty() ? editor.arrivalPos() : liveArrivals.getFirst();
+        BlockPos spectatorSource = liveSpectator != null ? liveSpectator : editor.spectatorPos();
+
         BlockPos arrivalPos = freeSpot(player.getServerWorld(),
-                editor.arrivalPos(), min, max);
+                arrivalSource, min, max);
         if (arrivalPos == null) {
             return fail(player, List.of("The arrival point has no free space above it."), announce);
         }
         BlockPos spectatorPos = freeSpot(player.getServerWorld(),
-                editor.spectatorPos(), min, max);
+                spectatorSource, min, max);
         if (spectatorPos == null) {
             return fail(player, List.of("The spectator point has no free space above it."), announce);
         }
@@ -192,7 +199,9 @@ public final class MapSaver {
         String author = editor.author().isBlank() ? player.getName().getString() : editor.author().trim();
 
         List<MapPoint> arrivals = new ArrayList<>();
-        for (BlockPos anchor : EditorAnchors.arrivals(player)) {
+        for (BlockPos anchor : liveArrivals) {
+            // The first live point is already the primary arrival.
+            if (anchor.equals(arrivalPos)) continue;
             arrivals.add(new MapPoint(
                     new Vec3i(
                             anchor.getX() - min.getX(),

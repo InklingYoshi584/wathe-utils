@@ -240,7 +240,12 @@ stateDiagram-v2
 ## 13. Commands
 
 - Admin (`op level 2`, configurable):
-  `/wathe_utils forcestart|stop|skip|map <id>|map enable <id>|map disable <id>|reload|config|editor|stage|mode <id>|pos1|pos2|scankeys`
+  `/wathe_utils forcestart|stop|skip|map <id>|map enable <id>|map disable <id>|reload|config|editor [open]|stage|mode <id>|pos1|pos2|anchor (arrival|spectator)|scankeys`
+- `/wathe_utils editor open` (op 2, creative) opens the editor screen for a map editor
+  block within 8 blocks: the raycast target first, then the nearest block. It is the
+  chat/script counterpart of sneak-right-clicking the block with the wand.
+- `/wathe_utils anchor arrival|spectator` (op 2, creative) applies the wand's anchor action
+  at the looked-at block, storing the point one block above it.
 - `/wathe_utils scankeys` (op 2, creative) prints the distinct Wathe door key names in the
   player's current wand selection, reading loaded chunks only; it is the chat fallback for
   the editor's Rooms tab scan.
@@ -351,6 +356,11 @@ Commands, all using the shared `/wathe_utils` root registered through Fabric's
 - `/wathe_utils scankeys` — op 2 and creative only; prints the sorted, unique Wathe door
   key names inside the player's wand selection, reading loaded chunks only. This is the
   chat fallback for the Rooms tab scan.
+- `/wathe_utils editor open` — op 2 and creative; opens the editor for a map editor block
+  within 8 blocks (raycast target first, then the nearest block), so a script can drive the
+  screen without a right-click.
+- `/wathe_utils anchor arrival|spectator` — op 2 and creative; applies the wand's anchor
+  action at the looked-at block, one block above it.
 - `/wathe_utils reload` — reloads the server config and rescans the pool.
 
 Paste behavior: structures are placed with `StructurePlacementData.setIgnoreEntities(true)`
@@ -377,11 +387,16 @@ the block entity and replies with the updated list. The Items tab has four role 
 five slots each (`all`, `civ`, `vigi`, `killer`) plus the author's real 9×3 main inventory
 and hotbar; vanilla drag/drop, stacking, swapping and shift-click are enabled, every slot
 change lands in the block entity immediately, and a "Copy held item" button fills the first
-empty role slot. The item slots are hidden and non-interactive on the other tabs. The Save
-button is always visible at the bottom and is the only path that validates and writes the
-datapack file; a successful save closes the screen. Esc or any other close sends the current
-metadata, the four role lists and the room list to the block entity as a draft without
-writing a file. Every field and button has a tooltip; the wand and the map editor item also
+empty role slot. The item slots are hidden and non-interactive on the other tabs. Ctrl+1..4
+switch tabs without a pointer. The Save button is always visible at the bottom and is the
+only path that validates and writes the datapack file; a successful save closes the
+screen. Esc or any other close sends the current metadata, the four role lists and the room
+list to the block entity as a draft without writing a file; the draft is accepted with op
+level 2, creative mode, the same world and within 8 blocks, and deliberately does not
+require the screen handler to still be open because the close packet can overtake it. On
+save the live wand arrivals and the live spectator point take precedence over the recorder
+fields: the first live arrival becomes the primary arrival and is omitted from the extra
+arrival list. Every field and button has a tooltip; the wand and the map editor item also
 carry item tooltips. There is no icon capture and no map-effect or weather field; those stay
 on the command defaults until M2. Icon paths are resource-pack assets; an empty path stores
 a map without an icon, and the mod ships no per-map icons. On save, arrival and spectator
