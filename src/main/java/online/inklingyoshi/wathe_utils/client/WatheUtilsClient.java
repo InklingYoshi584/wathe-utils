@@ -31,6 +31,7 @@ public class WatheUtilsClient implements ClientModInitializer {
         // server never touches the client-only config class.
         MidnightConfig.init(WatheUtils.MOD_ID, WatheUtilsConfig.class);
         EditorClientNetwork.register();
+        LobbyClientNetwork.register();
         HandledScreens.register(EditorContent.MAP_EDITOR_SCREEN_HANDLER, MapEditorScreen::new);
         ItemTooltipCallback.EVENT.register((stack, context, tooltipType, lines) -> {
             if (stack.isOf(EditorContent.EDITOR_WAND)) {
@@ -46,6 +47,7 @@ public class WatheUtilsClient implements ClientModInitializer {
             }
         });
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
+            LobbyClientState.clear();
             ClientSelectionState.clear();
             ClientAnchorsState.clear();
         });

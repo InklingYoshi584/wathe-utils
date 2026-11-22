@@ -9,7 +9,9 @@ import dev.doctor4t.wathe.cca.MapVariablesWorldComponent;
 import dev.doctor4t.wathe.game.GameFunctions;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
@@ -23,6 +25,7 @@ import online.inklingyoshi.wathe_utils.map.MapManager;
 import online.inklingyoshi.wathe_utils.map.MapServices;
 import online.inklingyoshi.wathe_utils.map.MapVariables;
 import online.inklingyoshi.wathe_utils.network.LobbyNetwork;
+import online.inklingyoshi.wathe_utils.network.VoteC2SPayload;
 import online.inklingyoshi.wathe_utils.network.VoteS2CPayload;
 
 import java.util.ArrayDeque;
@@ -55,6 +58,9 @@ import java.util.concurrent.ThreadLocalRandom;
 public final class RoundManager {
 
     private static final int TICKS_PER_SECOND = 20;
+
+    /** How long the client scrolls the winning-map card before the round is pasted. */
+    private static final int RESULT_SECONDS = 3;
 
     /** Design section 1: with fewer than two maps the queue system stays out of the way. */
     private static final int MIN_ENABLED_MAPS = 2;
@@ -93,6 +99,19 @@ public final class RoundManager {
     public static void register() {
         if (registered) return;
         registered = true;
+
+        // The C2S payload type is registered here because this is the only server-side
+        // consumer; LobbyNetwork owns the S2C mirror types. Both run during common init.
+        PayloadTypeRegistry.playC2S().register(VoteC2SPayload.ID, VoteC2SPayload.CODEC);
+        ServerPlayNetworking.registerGlobalReceiver(VoteC2SPayload.ID,
+                (payload, context) -> context.server().execute(() -> {
+                    String raw = payload.mapId();
+                    if (raw == null || raw.isBlank()) return;
+                    Identifier mapId = Identifier.tryParse(raw);
+                    if (mapId == null) return;
+                    INSTANCE.vote(context.player().getUuid(), mapId);
+                }));
+
         ServerTickEvents.END_SERVER_TICK.register(INSTANCE::onServerTick);
         GameEvents.ON_GAME_STOP.register(INSTANCE::onGameStop);
         ServerPlayConnectionEvents.DISCONNECT.register(
@@ -437,6 +456,7 @@ public final class RoundManager {
             return;
         }
         currentMapId = winner;
+        broadcastResult(minecraftServer, map);
         beginRound(minecraftServer, map);
     }
 
@@ -613,6 +633,23 @@ public final class RoundManager {
         MinecraftServer current = server;
         if (current == null) return;
         LobbyNetwork.broadcastVotes(current, open, secondsLeft(), entries);
+    }
+
+    /**
+     * Mirrors the winning map's card to every online player. The vote snapshot has just
+     * been closed; the client scrolls this card for {@link #RESULT_SECONDS} while the
+     * server moves on to pasting.
+     */
+    private void broadcastResult(MinecraftServer minecraftServer, MapDefinition map) {
+        String name = map.name() == null || map.name().isBlank()
+                ? map.id().toString()
+                : map.name();
+        String author = map.author() == null ? "" : map.author();
+        byte[] icon = map.icon() == null ? new byte[0] : map.icon();
+        for (ServerPlayerEntity player : minecraftServer.getPlayerManager().getPlayerList()) {
+            LobbyNetwork.sendResult(player, map.id().toString(), name, author, icon,
+                    RESULT_SECONDS);
+        }
     }
 
     private List<VoteS2CPayload.Entry> entriesFrom(Map<Identifier, Integer> counts) {

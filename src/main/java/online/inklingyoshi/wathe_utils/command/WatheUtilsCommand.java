@@ -1,19 +1,26 @@
 package online.inklingyoshi.wathe_utils.command;
 
 import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.context.CommandContext;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.cca.MapVariablesWorldComponent;
 import net.minecraft.server.command.ServerCommandSource;
+import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.text.Text;
+import net.minecraft.util.Formatting;
 import net.minecraft.util.Identifier;
+import net.minecraft.util.math.BlockPos;
 import online.inklingyoshi.wathe_utils.config.WatheUtilsServerConfig;
+import online.inklingyoshi.wathe_utils.game.GamePhase;
 import online.inklingyoshi.wathe_utils.game.RoundManager;
+import online.inklingyoshi.wathe_utils.map.MapDefinition;
 import online.inklingyoshi.wathe_utils.map.MapPool;
 import online.inklingyoshi.wathe_utils.map.MapServices;
 import online.inklingyoshi.wathe_utils.map.ServerMapManager;
 
+import static net.minecraft.server.command.CommandManager.argument;
 import static net.minecraft.server.command.CommandManager.literal;
 
 /**
@@ -21,7 +28,8 @@ import static net.minecraft.server.command.CommandManager.literal;
  * literal; Brigadier merges the trees by name.
  *
  * <p>Only management nodes carry the op level; a root-level requirement would also block
- * future player subcommands such as the lobby alias.
+ * the player vote and lobby subcommands. The same vote and lobby handlers are registered
+ * as {@code /vote} and {@code /lobby} so a vanilla client has a chat fallback.
  */
 public final class WatheUtilsCommand {
 
@@ -45,10 +53,152 @@ public final class WatheUtilsCommand {
                             context.getSource().sendFeedback(() -> Text.literal(
                                     "Unstaged the map; the lobby's map variables are restored."), true);
                             return 1;
-                        })));
+                        }))
+                .then(literal("forcestart")
+                        .requires(source -> source.hasPermissionLevel(ADMIN_LEVEL))
+                        .executes(WatheUtilsCommand::forceStart))
+                .then(literal("stop")
+                        .requires(source -> source.hasPermissionLevel(ADMIN_LEVEL))
+                        .executes(WatheUtilsCommand::stop))
+                .then(literal("skip")
+                        .requires(source -> source.hasPermissionLevel(ADMIN_LEVEL))
+                        .executes(WatheUtilsCommand::skip))
+                .then(literal("vote")
+                        .then(argument("map", StringArgumentType.word())
+                                .executes(WatheUtilsCommand::vote)))
+                .then(literal("lobby")
+                        .executes(WatheUtilsCommand::lobby)));
+
+        // Chat fallbacks from design section 13: players without the client mod use these.
+        dispatcher.register(literal("vote")
+                .then(argument("map", StringArgumentType.word())
+                        .executes(WatheUtilsCommand::vote)));
+        dispatcher.register(literal("lobby")
+                .executes(WatheUtilsCommand::lobby));
 
         StageCommands.register(dispatcher);
         EditorCommands.register(dispatcher);
+    }
+
+    /**
+     * Starts a round immediately. The manager owns the phase rules; the command only turns
+     * its boolean into feedback and makes the below-minimum start visible in chat.
+     */
+    private static int forceStart(CommandContext<ServerCommandSource> context) {
+        ServerCommandSource source = context.getSource();
+        RoundManager rounds = RoundManager.get();
+        GamePhase previous = rounds.phase();
+        int ready = rounds.readyCount();
+        // Mirrors RoundManager's own floor; the warning must match the start decision.
+        int minimum = Math.max(2, WatheUtilsServerConfig.get().voteMinPlayers);
+
+        if (!rounds.forcestart()) {
+            source.sendError(Text.literal("Could not start a round."));
+            return 0;
+        }
+        if (ready < minimum) {
+            source.getServer().getPlayerManager().broadcast(Text.literal(
+                    "Started below the configured minimum ("
+                            + ready + "/" + minimum + " ready)."), false);
+        }
+        source.sendFeedback(() -> Text.literal(previous == GamePhase.VOTING
+                ? "Vote closed; the round is starting." : "Round forced to start."), true);
+        return 1;
+    }
+
+    private static int stop(CommandContext<ServerCommandSource> context) {
+        ServerCommandSource source = context.getSource();
+        if (!RoundManager.get().stop()) {
+            source.sendError(Text.literal("Nothing is running or waiting to be stopped."));
+            return 0;
+        }
+        source.sendFeedback(() -> Text.literal("Stopped the current round or countdown."), true);
+        return 1;
+    }
+
+    private static int skip(CommandContext<ServerCommandSource> context) {
+        ServerCommandSource source = context.getSource();
+        if (!RoundManager.get().skip()) {
+            source.sendError(Text.literal("There is no vote or warmup countdown to skip."));
+            return 0;
+        }
+        source.sendFeedback(() -> Text.literal("Skipped the current countdown."), true);
+        return 1;
+    }
+
+    /** Player chat fallback for the vote screen: {@code /vote <map>} or the root alias. */
+    private static int vote(CommandContext<ServerCommandSource> context) {
+        ServerCommandSource source = context.getSource();
+        ServerPlayerEntity player = source.getPlayer();
+        if (player == null) {
+            source.sendError(Text.literal("Only a player can vote."));
+            return 0;
+        }
+        RoundManager rounds = RoundManager.get();
+        if (!rounds.isQueued(player.getUuid())) {
+            actionBar(player, "Join the queue before voting.", true);
+            return 0;
+        }
+        if (rounds.phase() != GamePhase.VOTING) {
+            actionBar(player, "No vote is open right now.", true);
+            return 0;
+        }
+
+        Identifier mapId = resolveMapId(StringArgumentType.getString(context, "map"));
+        MapDefinition map = mapId == null || !MapServices.isInstalled()
+                ? null
+                : MapServices.pool().get(mapId).orElse(null);
+        if (map == null) {
+            actionBar(player, "Unknown map.", true);
+            return 0;
+        }
+        if (!rounds.vote(player.getUuid(), map.id())) {
+            actionBar(player, "That map is not open for voting right now.", true);
+            return 0;
+        }
+        actionBar(player, "Voted for " + mapName(map) + ".", false);
+        return 1;
+    }
+
+    /** Returns the player to the configured lobby spawn, facing south. */
+    private static int lobby(CommandContext<ServerCommandSource> context) {
+        ServerCommandSource source = context.getSource();
+        ServerPlayerEntity player = source.getPlayer();
+        if (player == null) {
+            source.sendError(Text.literal("Only a player can return to the lobby."));
+            return 0;
+        }
+        BlockPos spawn = WatheUtilsServerConfig.get().lobbySpawnPos();
+        player.teleport(source.getServer().getOverworld(),
+                spawn.getX() + 0.5, spawn.getY(), spawn.getZ() + 0.5, 0.0F, 0.0F);
+        actionBar(player, "Returned to the lobby.", false);
+        return 1;
+    }
+
+    /**
+     * Resolves a command's map argument. A bare path such as {@code sunset_express} is
+     * looked up in the configured map namespace; an explicit namespace is left alone.
+     */
+    private static Identifier resolveMapId(String raw) {
+        if (raw == null || raw.isBlank()) return null;
+        String value = raw.trim();
+        if (value.indexOf(':') < 0) {
+            String namespace = WatheUtilsServerConfig.get().mapNamespace;
+            if (namespace == null || namespace.isBlank()) namespace = "wathe_utils";
+            value = namespace + ":" + value;
+        }
+        return Identifier.tryParse(value);
+    }
+
+    private static String mapName(MapDefinition map) {
+        return map.name() == null || map.name().isBlank() ? map.id().toString() : map.name();
+    }
+
+    private static void actionBar(ServerPlayerEntity player, String message, boolean error) {
+        Text text = error
+                ? Text.literal(message).formatted(Formatting.RED)
+                : Text.literal(message);
+        player.sendMessage(text, true);
     }
 
     private static int status(CommandContext<ServerCommandSource> context) {

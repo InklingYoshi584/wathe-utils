@@ -24,6 +24,7 @@ public final class LobbyNetwork {
 
         PayloadTypeRegistry.playS2C().register(PhaseS2CPayload.ID, PhaseS2CPayload.CODEC);
         PayloadTypeRegistry.playS2C().register(VoteS2CPayload.ID, VoteS2CPayload.CODEC);
+        PayloadTypeRegistry.playS2C().register(ResultS2CPayload.ID, ResultS2CPayload.CODEC);
     }
 
     /** Mirrors the current phase and its counters to one player. */
@@ -60,5 +61,15 @@ public final class LobbyNetwork {
             if (!ServerPlayNetworking.canSend(player, VoteS2CPayload.ID)) continue;
             ServerPlayNetworking.send(player, payload);
         }
+    }
+
+    /**
+     * Announces the chosen map to one player. {@code icon} may be null or empty when the
+     * map has no image; the payload normalizes null to an empty array.
+     */
+    public static void sendResult(ServerPlayerEntity player, String mapId, String name,
+                                  String author, byte[] icon, int seconds) {
+        if (!ServerPlayNetworking.canSend(player, ResultS2CPayload.ID)) return;
+        ServerPlayNetworking.send(player, new ResultS2CPayload(mapId, name, author, icon, seconds));
     }
 }
