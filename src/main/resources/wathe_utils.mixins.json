@@ -2,7 +2,9 @@
 	"required": true,
 	"package": "online.inklingyoshi.wathe_utils.mixin",
 	"compatibilityLevel": "JAVA_21",
-	"mixins": [],
+	"mixins": [
+		"GameWorldComponentMixin"
+	],
 	"client": [],
 	"injectors": {
 		"defaultRequire": 1
