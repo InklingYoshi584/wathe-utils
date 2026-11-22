@@ -94,10 +94,15 @@ stateDiagram-v2
   at a fixed stage origin and applies that map's variables.
 - The lobby is fixed and never overwritten by map variables. Lobby spawn belongs to the
   server config; map spawn/spectator/bounds belong to the map.
-- Storage: one uncompressed NBT file per map at
-  `data/<ns>/wathe_utils/maps/<id>.nbt`, containing `format` version, meta
-  (name, author, color, icon bytes), variables (relative coordinates), the vanilla
-  structure tag, item table, and allowed modes.
+- Storage: one NBT file per map at `data/<ns>/wathe_utils/maps/<id>.nbt`, containing
+  `format` version, meta (name, author, color, icon bytes), variables (relative
+  coordinates), the vanilla structure tag, item table, and allowed modes. Files under 5MB
+  are written raw; larger files are gzip streams (a `compression` field records which).
+- Enabled state lives in the server config (`enabledMaps`), not in map files; every new map
+  starts disabled and needs an explicit `/wathe_utils map enable <id>`.
+- Applying a map writes absolute `spectatorSpawnPos`, `playArea`, time and weather, leaves
+  the lobby `spawnPos` untouched, and sets `playAreaOffset` to zero because teleporting is
+  ours. The stage origin comes from the server config and is set with `/wathe_utils stage`.
 - Save block writes into `<world>/datapacks/...` and prompts `/reload`; it never reloads
   automatically unless explicitly enabled.
 - Coordinates are stored relative to the selection's minimum corner; paste translates them
@@ -105,6 +110,8 @@ stateDiagram-v2
 - `static: true` maps are already built in the world: no structure, no paste, only
   variables. They can be voted in but are excluded from the random pool by default.
 - Vanilla `StructureTemplate` is the paste engine (block entities and entities included).
+- The stage biome is fixed; maps control time, weather and the Wathe MapEffect only. The
+  editor states this limitation when saving.
 - Map icons: no automatic capture. The editor offers a local image path or an in-game
   capture (author moves the camera, then presses capture); downsampled to 128×128 and
   embedded.
@@ -175,8 +182,10 @@ stateDiagram-v2
   vanilla while Lithium's other optimizations stay. `compileOnly` dependency, runtime
   detection, default on, configurable off.
 - Simple Voice Chat: during ACTIVE, living players cannot create/join/hide groups and are
-  removed from existing ones; a server-created spectator group is joined automatically by
-  dead/spectating players and left on return to lobby or re-spectate. Configurable.
+  removed from existing ones; dead/spectating players join a server-created spectator group
+  on death and leave it on return to lobby or re-spectate. Players who are not taking part
+  in the round (spectators, Lobby Residents) may use groups freely, and op level >= 2 is
+  exempt from both the SVC restriction and the inventory limits. Configurable.
 - Inventory limits: at most `drinkLimit` drinks and `foodLimit` foods (default 1/1).
   Explicit id/tag whitelist; item with `UseAction.DRINK` counts as drink, `EAT` as food.
   Default whitelist: the five Wathe cocktails as drinks, empty food list.
