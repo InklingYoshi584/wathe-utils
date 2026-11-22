@@ -55,6 +55,12 @@ public final class WatheUtilsCommand {
                         + " roles=" + game.getRoles().size()
                         + " ready=" + ready
                         + " map=" + (map == null ? "none" : map)), false);
+        source.sendFeedback(() -> Text.literal(
+                "readyArea=" + areas.getReadyArea()
+                        + " playArea=" + areas.getPlayArea()
+                        + " offset=" + areas.getPlayAreaOffset()
+                        + " spawn=" + areas.getSpawnPos().pos
+                        + " reset=" + areas.getResetTemplateArea()), false);
         return 1;
     }
 
