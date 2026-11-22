@@ -254,6 +254,15 @@ public final class MapEditorScreen extends HandledScreen<MapEditorScreenHandler>
             setStatus("The server does not support editor saving.", false);
             return;
         }
+        // Fresh blocks have no anchors yet; default them to where the author stands so a
+        // first save does not fail validation for a field the screen never asked for.
+        ClientPlayerEntity player = client == null ? null : client.player;
+        BlockPos arrival = this.arrival;
+        BlockPos spectator = this.spectator;
+        if (player != null) {
+            if (arrival == null) arrival = player.getBlockPos();
+            if (spectator == null) spectator = player.getBlockPos();
+        }
         MapEditorState state = new MapEditorState(
                 mapId, mapName, author, iconPath, color, isStatic,
                 arrival, spectator, playAreaFromSelection,
