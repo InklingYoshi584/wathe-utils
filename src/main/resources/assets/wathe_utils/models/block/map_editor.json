@@ -1,6 +1,12 @@
 {
-  "parent": "minecraft:block/cube_all",
+  "parent": "minecraft:block/cube",
   "textures": {
-    "all": "minecraft:block/lodestone_side"
+    "particle": "wathe_utils:block/map_editor_side",
+    "down": "wathe_utils:block/map_editor_side",
+    "up": "wathe_utils:block/map_editor_top",
+    "north": "wathe_utils:block/map_editor_front",
+    "south": "wathe_utils:block/map_editor_side",
+    "east": "wathe_utils:block/map_editor_side",
+    "west": "wathe_utils:block/map_editor_side"
   }
 }

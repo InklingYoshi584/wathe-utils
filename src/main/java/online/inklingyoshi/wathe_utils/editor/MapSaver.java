@@ -7,6 +7,7 @@ import net.minecraft.SharedConstants;
 import net.minecraft.block.Blocks;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NbtCompound;
+import net.minecraft.resource.Resource;
 import net.minecraft.resource.ResourceType;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.network.ServerPlayerEntity;
@@ -30,6 +31,7 @@ import online.inklingyoshi.wathe_utils.map.MapPoint;
 import online.inklingyoshi.wathe_utils.map.MapVariables;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -38,6 +40,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 
 /**
@@ -77,26 +80,37 @@ public final class MapSaver {
     }
 
     /**
-     * Validates and writes the map. All failures are reported to the player as chat lines
-     * and returned in the result.
+     * Validates and writes the map, reporting failures and success as chat lines. Used by
+     * the commands; the screen uses {@link #save(ServerPlayerEntity, MapEditorBlockEntity, boolean)}
+     * and displays the returned problems itself.
      */
     public static Result save(ServerPlayerEntity player, MapEditorBlockEntity editor) {
+        return save(player, editor, true);
+    }
+
+    /**
+     * Validates and writes the map.
+     *
+     * @param announce true to send chat feedback; false for the editor screen, whose
+     *                 result payload carries the problems to the client
+     */
+    public static Result save(ServerPlayerEntity player, MapEditorBlockEntity editor, boolean announce) {
         Objects.requireNonNull(player, "player");
         Objects.requireNonNull(editor, "editor");
 
         if (!player.isCreative()) {
-            return fail(player, List.of("Saving requires creative mode."));
+            return fail(player, List.of("Saving requires creative mode."), announce);
         }
 
         long now = System.nanoTime();
         Long last = LAST_SAVE_NANOS.get(player.getUuid());
         if (last != null && now - last < SAVE_COOLDOWN_NANOS) {
-            return fail(player, List.of("Wait a moment before saving again."));
+            return fail(player, List.of("Wait a moment before saving again."), announce);
         }
 
         MinecraftServer server = player.getServer();
         if (server == null) {
-            return fail(player, List.of("The server is not available."));
+            return fail(player, List.of("The server is not available."), announce);
         }
 
         List<String> problems = new ArrayList<>();
@@ -107,7 +121,7 @@ public final class MapSaver {
         EditorSelection.Selection selection = EditorSelection.get(player);
         problems.addAll(MapValidation.validate(selection, editor));
         if (!problems.isEmpty()) {
-            return fail(player, problems);
+            return fail(player, problems, announce);
         }
 
         String path = MapValidation.normalizeMapId(editor.mapId());
@@ -116,7 +130,17 @@ public final class MapSaver {
         try {
             mapId = Identifier.of(config.mapNamespace, path);
         } catch (RuntimeException e) {
-            return fail(player, List.of("The configured map namespace is invalid: " + config.mapNamespace));
+            return fail(player, List.of("The configured map namespace is invalid: " + config.mapNamespace), announce);
+        }
+
+        byte[] icon;
+        try {
+            icon = loadIcon(server, editor.iconPath());
+        } catch (IOException e) {
+            return fail(player, List.of("Could not read the icon resource: " + e.getMessage()), announce);
+        }
+        if (icon == null) {
+            return fail(player, List.of("Icon resource not found: " + editor.iconPath()), announce);
         }
 
         BlockPos min = selection.min().orElseThrow();
@@ -169,7 +193,7 @@ public final class MapSaver {
                 spectator,
                 relativePlayArea,
                 WatheMapEffects.GENERIC_ID,
-                MapVariables.KEEP_TIME,
+                editor.timeOfDay(),
                 MapVariables.KEEP_WEATHER,
                 editor.modes(),
                 editor.defaultMode(),
@@ -180,7 +204,7 @@ public final class MapSaver {
         if (!editor.isStatic()) {
             if (!areChunksLoaded(player.getServerWorld(), min, max)) {
                 return fail(player, List.of(
-                        "Some chunks in the selection are not loaded; move closer or load them first."));
+                        "Some chunks in the selection are not loaded; move closer or load them first."), announce);
             }
             try {
                 StructureTemplate template = new StructureTemplate();
@@ -188,7 +212,7 @@ public final class MapSaver {
                 structure = template.writeNbt(new NbtCompound());
             } catch (RuntimeException e) {
                 WatheUtils.LOGGER.error("Could not capture map {} from {} (size {})", mapId, min, size, e);
-                return fail(player, List.of("Could not capture the selection; check that its chunks are loaded."));
+                return fail(player, List.of("Could not capture the selection; check that its chunks are loaded."), announce);
             }
         }
 
@@ -198,7 +222,7 @@ public final class MapSaver {
                 name,
                 author,
                 editor.color(),
-                editor.icon(),
+                icon,
                 editor.isStatic(),
                 variables,
                 structure,
@@ -211,28 +235,64 @@ public final class MapSaver {
             MapCodec.writeFile(file, map);
         } catch (IOException | RuntimeException e) {
             WatheUtils.LOGGER.error("Could not save map {} to {}", mapId, file, e);
-            return fail(player, List.of("Could not write the map file: " + e.getMessage()));
+            return fail(player, List.of("Could not write the map file: " + e.getMessage()), announce);
         }
 
         LAST_SAVE_NANOS.put(player.getUuid(), System.nanoTime());
         WatheUtils.LOGGER.info("Saved map {} ({} blocks) to {}", mapId, selection.volume(), file);
 
         boolean packEnabled = enableGeneratedPack(server);
-        String shownPath = server.getSavePath(WorldSavePath.ROOT)
-                .relativize(file).toString().replace('\\', '/');
         if (config.reloadOnSave) {
-            player.sendMessage(Text.literal("Saved map " + path + " to " + shownPath + "; reloading data packs.")
-                    .formatted(Formatting.GREEN), false);
             reloadGeneratedPack(server);
-        } else if (packEnabled) {
-            player.sendMessage(Text.literal("Saved map " + path + " to " + shownPath + ". Run /reload to load it.")
-                    .formatted(Formatting.GREEN), false);
-        } else {
-            player.sendMessage(Text.literal("Saved map " + path + " to " + shownPath
-                            + ". Enable the generated pack, then run /reload to load it.")
-                    .formatted(Formatting.GREEN), false);
+        }
+        if (announce) {
+            String shownPath = server.getSavePath(WorldSavePath.ROOT)
+                    .relativize(file).toString().replace('\\', '/');
+            if (config.reloadOnSave) {
+                player.sendMessage(Text.literal("Saved map " + path + " to " + shownPath + "; reloading data packs.")
+                        .formatted(Formatting.GREEN), false);
+            } else if (packEnabled) {
+                player.sendMessage(Text.literal("Saved map " + path + " to " + shownPath + ". Run /reload to load it.")
+                        .formatted(Formatting.GREEN), false);
+            } else {
+                player.sendMessage(Text.literal("Saved map " + path + " to " + shownPath
+                                + ". Enable the generated pack, then run /reload to load it.")
+                        .formatted(Formatting.GREEN), false);
+            }
         }
         return new Result(true, List.of(), mapId, file);
+    }
+
+    /**
+     * Resolves an icon resource path to PNG bytes. Accepts a namespaced resource path
+     * (default namespace {@code wathe_utils}) or a raw {@code assets/...} classpath path.
+     * Returns an empty array for a blank path and null when the resource is missing.
+     */
+    private static byte[] loadIcon(MinecraftServer server, String rawPath) throws IOException {
+        String raw = Objects.requireNonNullElse(rawPath, "").trim();
+        if (raw.isEmpty()) return new byte[0];
+
+        Identifier id = raw.indexOf(':') >= 0
+                ? Identifier.tryParse(raw)
+                : Identifier.tryParse(WatheUtils.MOD_ID + ":" + raw);
+        if (id != null) {
+            Optional<Resource> resource = server.getResourceManager().getResource(id);
+            if (resource.isPresent()) {
+                try (InputStream in = resource.get().getInputStream()) {
+                    return in.readAllBytes();
+                }
+            }
+            String classpath = "assets/" + id.getNamespace() + "/" + id.getPath();
+            try (InputStream in = MapSaver.class.getClassLoader().getResourceAsStream(classpath)) {
+                if (in != null) return in.readAllBytes();
+            }
+        }
+        if (raw.startsWith("assets/")) {
+            try (InputStream in = MapSaver.class.getClassLoader().getResourceAsStream(raw)) {
+                if (in != null) return in.readAllBytes();
+            }
+        }
+        return null;
     }
 
     /** Directory the generated map files are written to. */
@@ -289,10 +349,12 @@ public final class MapSaver {
                 });
     }
 
-    private static Result fail(ServerPlayerEntity player, List<String> problems) {
-        player.sendMessage(Text.literal("Cannot save map:").formatted(Formatting.RED), false);
-        for (String problem : problems) {
-            player.sendMessage(Text.literal("- " + problem).formatted(Formatting.RED), false);
+    private static Result fail(ServerPlayerEntity player, List<String> problems, boolean announce) {
+        if (announce) {
+            player.sendMessage(Text.literal("Cannot save map:").formatted(Formatting.RED), false);
+            for (String problem : problems) {
+                player.sendMessage(Text.literal("- " + problem).formatted(Formatting.RED), false);
+            }
         }
         return new Result(false, problems, null, null);
     }

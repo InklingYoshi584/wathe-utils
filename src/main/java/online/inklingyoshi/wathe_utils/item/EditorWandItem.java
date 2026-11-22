@@ -20,8 +20,9 @@ import java.util.Optional;
 
 /**
  * Two-corner selection wand. Left-clicking a block sets corner A, right-clicking a block
- * sets corner B, and right-clicking air resolves corner B by raycast. Sneak-right-click is
- * reserved for the save-block flow and currently only explains that it is not wired yet.
+ * sets corner B, and right-clicking air resolves corner B by raycast. Sneak-right-clicking
+ * a map editor block is forwarded to the block (the editor-screen shortcut); sneak-right-
+ * clicking elsewhere still explains that the legacy save gesture is not wired.
  */
 public class EditorWandItem extends Item {
 
@@ -34,6 +35,11 @@ public class EditorWandItem extends Item {
         PlayerEntity player = context.getPlayer();
         if (player == null) return ActionResult.PASS;
         if (player.isSneaking()) {
+            // Sneak-right-clicking the save block is the screen shortcut; let the block
+            // handle its own use instead of setting corner B.
+            if (context.getWorld().getBlockState(context.getBlockPos()).isOf(EditorContent.MAP_EDITOR_BLOCK)) {
+                return ActionResult.PASS;
+            }
             if (!context.getWorld().isClient && player instanceof ServerPlayerEntity serverPlayer) {
                 sendSaveNotReady(serverPlayer);
             }

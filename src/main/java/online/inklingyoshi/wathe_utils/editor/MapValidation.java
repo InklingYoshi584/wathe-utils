@@ -4,6 +4,7 @@ import net.minecraft.util.Identifier;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Box;
 import online.inklingyoshi.wathe_utils.block.entity.MapEditorBlockEntity;
+import online.inklingyoshi.wathe_utils.map.MapVariables;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -77,6 +78,9 @@ public final class MapValidation {
         }
         if (editor.maxPlayers() < editor.minPlayers()) {
             problems.add("Maximum players must be at least the minimum.");
+        }
+        if (editor.timeOfDay() < MapVariables.KEEP_TIME) {
+            problems.add("Time of day must be -1 (keep) or at least 0.");
         }
 
         String mapId = normalizeMapId(editor.mapId());

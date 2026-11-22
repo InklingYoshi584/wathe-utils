@@ -231,6 +231,59 @@ public class MapEditorBlockEntity extends BlockEntity implements Inventory {
         markDirty();
     }
 
+    // --- Inventory (the screen handler's 27-slot grid) ----------------------------
+
+    @Override
+    public int size() {
+        return items.size();
+    }
+
+    @Override
+    public boolean isEmpty() {
+        for (ItemStack stack : items) {
+            if (!stack.isEmpty()) return false;
+        }
+        return true;
+    }
+
+    @Override
+    public ItemStack getStack(int slot) {
+        return items.get(slot);
+    }
+
+    @Override
+    public ItemStack removeStack(int slot, int amount) {
+        ItemStack removed = Inventories.splitStack(items, slot, amount);
+        if (!removed.isEmpty()) markDirty();
+        return removed;
+    }
+
+    @Override
+    public ItemStack removeStack(int slot) {
+        ItemStack removed = Inventories.removeStack(items, slot);
+        if (!removed.isEmpty()) markDirty();
+        return removed;
+    }
+
+    @Override
+    public void setStack(int slot, ItemStack stack) {
+        items.set(slot, stack == null ? ItemStack.EMPTY : stack);
+        markDirty();
+    }
+
+    @Override
+    public boolean canPlayerUse(PlayerEntity player) {
+        return Inventory.canPlayerUse(this, player);
+    }
+
+    @Override
+    public void clear() {
+        for (int i = 0; i < items.size(); i++) {
+            items.set(i, ItemStack.EMPTY);
+        }
+        markDirty();
+    }
+
     // --- Persistence --------------------------------------------------------------
 
     @Override
@@ -239,7 +292,8 @@ public class MapEditorBlockEntity extends BlockEntity implements Inventory {
         nbt.putString(KEY_MAP_NAME, mapName);
         nbt.putString(KEY_AUTHOR, author);
         nbt.putInt(KEY_COLOR, color);
-        nbt.putByteArray(KEY_ICON, icon);
+        nbt.putString(KEY_ICON_PATH, iconPath);
+        nbt.putInt(KEY_TIME_OF_DAY, timeOfDay);
         nbt.putBoolean(KEY_STATIC, isStatic);
         if (arrivalPos != null) nbt.putIntArray(KEY_ARRIVAL_POS, toIntArray(arrivalPos));
         if (spectatorPos != null) nbt.putIntArray(KEY_SPECTATOR_POS, toIntArray(spectatorPos));
@@ -262,7 +316,8 @@ public class MapEditorBlockEntity extends BlockEntity implements Inventory {
         mapName = nbt.getString(KEY_MAP_NAME);
         author = nbt.getString(KEY_AUTHOR);
         color = nbt.contains(KEY_COLOR) ? nbt.getInt(KEY_COLOR) : 0xFFFFFF;
-        icon = nbt.contains(KEY_ICON, NbtElement.BYTE_ARRAY_TYPE) ? nbt.getByteArray(KEY_ICON) : new byte[0];
+        iconPath = nbt.getString(KEY_ICON_PATH);
+        timeOfDay = nbt.contains(KEY_TIME_OF_DAY) ? nbt.getInt(KEY_TIME_OF_DAY) : MapVariables.KEEP_TIME;
         isStatic = nbt.getBoolean(KEY_STATIC);
         arrivalPos = readPos(nbt, KEY_ARRIVAL_POS);
         spectatorPos = readPos(nbt, KEY_SPECTATOR_POS);

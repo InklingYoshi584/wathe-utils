@@ -17,10 +17,12 @@ import net.minecraft.world.World;
 import online.inklingyoshi.wathe_utils.WatheUtils;
 import online.inklingyoshi.wathe_utils.block.entity.MapEditorBlockEntity;
 import online.inklingyoshi.wathe_utils.editor.EditorSelection;
+import online.inklingyoshi.wathe_utils.network.EditorNetwork;
 
 /**
- * Placed by map authors as the save point. The full save GUI arrives later; for now
- * opening it logs the player's current selection and points at the editor commands.
+ * Placed by map authors as the save point. Modded ops get the client editor screen;
+ * vanilla clients (and non-ops) keep the original chat fallback with the selection log
+ * and command hint.
  */
 public class MapEditorBlock extends BlockWithEntity {
     private static final MapCodec<MapEditorBlock> CODEC = createCodec(MapEditorBlock::new);
@@ -47,11 +49,16 @@ public class MapEditorBlock extends BlockWithEntity {
     @Override
     protected ActionResult onUse(BlockState state, World world, BlockPos pos, PlayerEntity player, BlockHitResult hit) {
         if (!world.isClient && player instanceof ServerPlayerEntity serverPlayer) {
+            if (world.getBlockEntity(pos) instanceof MapEditorBlockEntity editor
+                    && EditorNetwork.canOpenEditor(serverPlayer)) {
+                EditorNetwork.openEditor(serverPlayer, editor);
+                return ActionResult.SUCCESS;
+            }
             EditorSelection.Selection selection = EditorSelection.get(serverPlayer);
             WatheUtils.LOGGER.info("Map editor block at {} used by {}; selection: {}",
                     pos, serverPlayer.getName().getString(), selection.describe());
             serverPlayer.sendMessage(
-                    Text.literal("The save GUI is not available yet; use the editor commands for now.")
+                    Text.literal("The save GUI is not available for this client; use the editor commands for now.")
                             .formatted(Formatting.YELLOW),
                     false);
         }
