@@ -239,6 +239,13 @@ public final class ServerMapManager implements MapManager {
                 relative.minX + origin.getX(), relative.minY + origin.getY(), relative.minZ + origin.getZ(),
                 relative.maxX + origin.getX(), relative.maxY + origin.getY(), relative.maxZ + origin.getZ()));
         areas.setPlayAreaOffset(Vec3i.ZERO);
+        // Wathe queues a train-style reset on every round; our maps are re-pasted instead.
+        // Point that reset at one loaded block at the origin so the clone succeeds and
+        // Wathe stops retrying "Clone positions not loaded" every tick.
+        areas.setResetPasteOffset(Vec3i.ZERO);
+        areas.setResetTemplateArea(new Box(
+                origin.getX(), origin.getY(), origin.getZ(),
+                origin.getX() + 1, origin.getY() + 1, origin.getZ() + 1));
         // The lobby spawn and the ready area belong to the server config and are never touched.
 
         // MapEffect wiring belongs to the map/mode system in M2: applying it here would change

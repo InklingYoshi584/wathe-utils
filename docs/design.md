@@ -328,7 +328,9 @@ Paste behavior: structures are placed with `StructurePlacementData.setIgnoreEnti
 and entities are restored from the raw NBT, skipping players and mobs. Hanging entities get
 their `TileX/TileY/TileZ` rebased to the pasted location, because vanilla's entity spawn path
 does not translate them. Re-pasting keeps the footprint loaded and runs in milliseconds once
-the chunks are present.
+the chunks are present. `applyVariables` also points Wathe's queued train reset at a single
+loaded block at the stage origin with zero offset, so `queueMapReset` succeeds instead of
+retrying "Clone positions not loaded" every tick.
 
 Round start: participants are placed at `MapVariables.arrival` from
 `GameEvents.ON_FINISH_INITIALIZE`, which fires inside `initializeGame` after roles are
@@ -338,6 +340,11 @@ Editor screen: one page with text fields (id, name, author, icon resource path, 
 min/max players, time of day, modes, default mode), toggles for static and play area, arrival
 and spectator anchor buttons, and a read-only 27-slot item table whose only write path is
 "copy held item". There is no drag-out, no icon capture, and no map-effect or weather field;
-those stay on the command defaults until M2. Icon paths are resource-pack assets; the mod
-ships no per-map icons.
+those stay on the command defaults until M2. Icon paths are resource-pack assets; an empty
+path stores a map without an icon, and the mod ships no per-map icons. On save, arrival and
+spectator are nudged upward to the first block without a collision box inside the selection,
+and a point with no free space rejects the save.
+
+`/wathe_utils status` (op 2) reports Wathe's game phase, role count, ready players, and the
+staged map; it exists so console-driven tests and admin checks do not need a client.
 

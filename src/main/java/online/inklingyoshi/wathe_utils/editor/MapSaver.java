@@ -161,8 +161,16 @@ public final class MapSaver {
                 absolutePlayArea.maxY - min.getY(),
                 absolutePlayArea.maxZ - min.getZ());
 
-        BlockPos arrivalPos = editor.arrivalPos();
-        BlockPos spectatorPos = editor.spectatorPos();
+        BlockPos arrivalPos = freeSpot(player.getServerWorld(),
+                editor.arrivalPos(), min, max);
+        if (arrivalPos == null) {
+            return fail(player, List.of("The arrival point has no free space above it."), announce);
+        }
+        BlockPos spectatorPos = freeSpot(player.getServerWorld(),
+                editor.spectatorPos(), min, max);
+        if (spectatorPos == null) {
+            return fail(player, List.of("The spectator point has no free space above it."), announce);
+        }
         // The save block stores the recorded positions; facing comes from the author at
         // the moment of saving because the editor does not persist separate rotations.
         MapPoint arrival = new MapPoint(
@@ -292,6 +300,21 @@ public final class MapSaver {
         if (raw.startsWith("assets/")) {
             try (InputStream in = MapSaver.class.getClassLoader().getResourceAsStream(raw)) {
                 if (in != null) return in.readAllBytes();
+            }
+        }
+        return null;
+    }
+
+    /**
+     * A spawn point must not be inside terrain. Walk upward from the recorded point to the
+     * first block without a collision box, staying inside the selection's vertical range.
+     */
+    private static BlockPos freeSpot(ServerWorld world, BlockPos start, BlockPos min, BlockPos max) {
+        int top = Math.min(start.getY() + 8, max.getY());
+        for (int y = start.getY(); y <= top; y++) {
+            BlockPos candidate = new BlockPos(start.getX(), y, start.getZ());
+            if (world.getBlockState(candidate).getCollisionShape(world, candidate).isEmpty()) {
+                return candidate;
             }
         }
         return null;
