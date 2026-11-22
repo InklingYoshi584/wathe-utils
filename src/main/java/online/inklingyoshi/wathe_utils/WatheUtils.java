@@ -15,6 +15,7 @@ public class WatheUtils implements ModInitializer {
         // The common half stays deliberately inert: everything client-specific lives in
         // the client entrypoint so a dedicated server can load this mod unchanged.
         EditorContent.register();
+        LobbyContent.register();
         MapBootstrap.register();
         LOGGER.info("Wathe Utils initialized");
     }

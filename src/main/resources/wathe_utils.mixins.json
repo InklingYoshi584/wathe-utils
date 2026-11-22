@@ -3,6 +3,7 @@
 	"package": "online.inklingyoshi.wathe_utils.mixin",
 	"compatibilityLevel": "JAVA_21",
 	"mixins": [
+		"GameFunctionsStartMixin",
 		"GameWorldComponentMixin"
 	],
 	"client": [],

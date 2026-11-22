@@ -84,6 +84,8 @@ public final class RoundManager {
     private List<Identifier> voteCandidates = List.of();
     private Identifier currentMapId;
     private MinecraftServer server;
+    /** True only while {@link #beginRound} is handing a pasted map to Wathe. */
+    private boolean internalStart;
 
     private RoundManager() {
     }
@@ -123,6 +125,15 @@ public final class RoundManager {
     /** Current server-authoritative phase. */
     public GamePhase phase() {
         return phase;
+    }
+
+    /**
+     * Whether a Wathe game start may proceed. Our own round start sets {@link #internalStart}
+     * for the duration of the call; anyone else may only start from IDLE, where there is no
+     * vote, paste or warmup in progress to bypass.
+     */
+    public boolean allowsExternalStart() {
+        return internalStart || phase() == GamePhase.IDLE;
     }
 
     /** Seconds left in the current VOTING or WARMUP countdown, otherwise zero. */
@@ -497,6 +508,7 @@ public final class RoundManager {
 
         GameMode mode = resolveMode(map);
         MapEffect effect = resolveEffect(map);
+        internalStart = true;
         try {
             GameFunctions.startGame(minecraftServer.getOverworld(), mode, effect, 0);
         } catch (RuntimeException e) {
@@ -504,6 +516,8 @@ public final class RoundManager {
             enterIdle(minecraftServer, false,
                     idleCooldownTicks(), "startGame failed");
             return false;
+        } finally {
+            internalStart = false;
         }
         // Wathe may reject the start immediately (for example, when it fires its stop
         // event from inside startGame); do not force a warmup over a state it reset.
