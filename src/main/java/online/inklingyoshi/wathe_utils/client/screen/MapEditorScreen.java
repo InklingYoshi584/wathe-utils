@@ -56,8 +56,8 @@ public final class MapEditorScreen extends HandledScreen<MapEditorScreenHandler>
     private boolean playAreaFromSelection = true;
     private BlockPos arrival;
     private BlockPos spectator;
-    private int minPlayers = 2;
-    private int maxPlayers = 12;
+    private int minPlayers = 1;
+    private int maxPlayers = 24;
     private int timeOfDay = -1;
 
     private List<String> problems = List.of();
@@ -251,7 +251,9 @@ public final class MapEditorScreen extends HandledScreen<MapEditorScreenHandler>
         }
 
         private void updateRangeMessage() {
-            setMessage(Text.literal(low + "-" + high));
+            // The top of the range means "this many or more"; the saved value stays capped.
+            String highText = high >= max ? max + "+" : Integer.toString(high);
+            setMessage(Text.literal(low + "-" + highText));
         }
 
         @Override
@@ -311,8 +313,8 @@ public final class MapEditorScreen extends HandledScreen<MapEditorScreenHandler>
         arrival = state.arrival();
         spectator = state.spectator();
         playAreaFromSelection = state.playAreaFromSelection();
-        minPlayers = Math.max(1, Math.min(24, state.minPlayers() > 0 ? state.minPlayers() : 2));
-        maxPlayers = Math.max(minPlayers, Math.min(24, state.maxPlayers() > 0 ? state.maxPlayers() : 12));
+        minPlayers = Math.max(1, Math.min(24, state.minPlayers() > 0 ? state.minPlayers() : 1));
+        maxPlayers = Math.max(minPlayers, Math.min(24, state.maxPlayers() > 0 ? state.maxPlayers() : 24));
         timeOfDay = state.timeOfDay();
         modesCsv = state.modesCsv().isBlank() ? DEFAULT_MODES : state.modesCsv();
         defaultMode = state.defaultMode().isBlank() ? DEFAULT_MODE : state.defaultMode();

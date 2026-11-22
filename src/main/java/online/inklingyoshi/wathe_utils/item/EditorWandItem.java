@@ -20,9 +20,9 @@ import online.inklingyoshi.wathe_utils.editor.EditorSelection;
 import java.util.Optional;
 
 /**
- * Selection and anchor wand. Left-clicking sets corner A. Sneak-right-click cycles the wand
- * mode; a normal right-click then sets corner B (selection mode), adds an arrival point
- * (arrival mode, several allowed), or sets the spectator point (spectator mode).
+ * Selection and anchor wand. Sneak-right-click cycles the wand mode. Left-clicking applies the
+ * current mode at the clicked block: corner A, an arrival point on top of the block, or the
+ * spectator point on top of the block. In selection mode a right-click sets corner B.
  * Sneak-right-clicking a map editor block is forwarded to the block's screen.
  */
 public class EditorWandItem extends Item {
@@ -77,19 +77,10 @@ public class EditorWandItem extends Item {
 
     private static void applyAt(ServerPlayerEntity player, BlockPos pos) {
         switch (EditorAnchors.mode(player)) {
-            case ARRIVAL -> {
-                EditorAnchors.addArrival(player, pos);
-                int count = EditorAnchors.arrivals(player).size();
-                player.sendMessage(Text.literal(
-                                "Arrival point " + count + " set to " + format(pos) + ".")
-                        .formatted(Formatting.AQUA), false);
-            }
-            case SPECTATOR -> {
-                EditorAnchors.setSpectator(player, pos);
-                player.sendMessage(Text.literal(
-                                "Spectator point set to " + format(pos) + ".")
-                        .formatted(Formatting.AQUA), false);
-            }
+            case ARRIVAL, SPECTATOR -> player.sendMessage(Text.literal(
+                            "Left-click to set the " + (EditorAnchors.mode(player) == EditorAnchors.Mode.ARRIVAL
+                                    ? "arrival point" : "spectator point") + " on top of a block.")
+                    .formatted(Formatting.GRAY), true);
             case SELECT -> {
                 EditorSelection.setPos2(player, pos);
                 sendCornerSummary(player, "B");
@@ -103,18 +94,39 @@ public class EditorWandItem extends Item {
             case ARRIVAL -> "arrival points (" + EditorAnchors.arrivals(player).size() + ")";
             case SPECTATOR -> "spectator point";
         };
-        player.sendMessage(Text.literal("Wand mode: " + label + " - right-click to apply")
+        player.sendMessage(Text.literal("Wand mode: " + label + " - left-click to apply")
                 .formatted(Formatting.AQUA), true);
     }
 
     /**
-     * Attacks on blocks are cancelled while the wand is held, so left-click selects corner
-     * A instead of starting to break the block. Registered by {@link EditorContent}.
+     * Attacks on blocks are cancelled while the wand is held, so left-click applies the current
+     * mode instead of starting to break the block. Registered by {@link EditorContent}.
+     *
+     * <p>Arrival and spectator points are stored one block above the clicked block so a player
+     * teleported there stands on its top face.
      */
     public static ActionResult onAttackBlock(PlayerEntity player, World world, Hand hand, BlockPos pos, Direction direction) {
         if (!world.isClient && player instanceof ServerPlayerEntity serverPlayer) {
-            EditorSelection.setPos1(serverPlayer, pos);
-            sendCornerSummary(serverPlayer, "A");
+            BlockPos top = pos.up();
+            switch (EditorAnchors.mode(serverPlayer)) {
+                case SELECT -> {
+                    EditorSelection.setPos1(serverPlayer, pos);
+                    sendCornerSummary(serverPlayer, "A");
+                }
+                case ARRIVAL -> {
+                    EditorAnchors.addArrival(serverPlayer, top);
+                    int count = EditorAnchors.arrivals(serverPlayer).size();
+                    serverPlayer.sendMessage(Text.literal(
+                                    "Arrival point " + count + " on top of " + format(pos) + ".")
+                            .formatted(Formatting.AQUA), false);
+                }
+                case SPECTATOR -> {
+                    EditorAnchors.setSpectator(serverPlayer, top);
+                    serverPlayer.sendMessage(Text.literal(
+                                    "Spectator point on top of " + format(pos) + ".")
+                            .formatted(Formatting.AQUA), false);
+                }
+            }
         }
         return ActionResult.FAIL;
     }

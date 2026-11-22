@@ -38,7 +38,9 @@ public class WatheUtilsClient implements ClientModInitializer {
                         .formatted(Formatting.GRAY));
             }
         });
-        WorldRenderEvents.AFTER_TRANSLUCENT.register(context -> {
+        // AFTER_ENTITIES: the vertex consumers still accept quads here. AFTER_TRANSLUCENT
+        // is too late, its buffered geometry has already been drawn.
+        WorldRenderEvents.AFTER_ENTITIES.register(context -> {
             MinecraftClient client = MinecraftClient.getInstance();
             PlayerEntity player = client.player;
             if (player == null) return;
