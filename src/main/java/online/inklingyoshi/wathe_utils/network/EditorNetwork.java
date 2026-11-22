@@ -38,6 +38,7 @@ public final class EditorNetwork {
         PayloadTypeRegistry.playS2C().register(EditorStateS2CPayload.ID, EditorStateS2CPayload.CODEC);
         PayloadTypeRegistry.playS2C().register(SaveResultS2CPayload.ID, SaveResultS2CPayload.CODEC);
         PayloadTypeRegistry.playS2C().register(SelectionS2CPayload.ID, SelectionS2CPayload.CODEC);
+        PayloadTypeRegistry.playS2C().register(AnchorsS2CPayload.ID, AnchorsS2CPayload.CODEC);
         PayloadTypeRegistry.playS2C().register(RoomsS2CPayload.ID, RoomsS2CPayload.CODEC);
         PayloadTypeRegistry.playC2S().register(SaveEditorC2SPayload.ID, SaveEditorC2SPayload.CODEC);
         PayloadTypeRegistry.playC2S().register(SaveDraftC2SPayload.ID, SaveDraftC2SPayload.CODEC);
@@ -81,6 +82,13 @@ public final class EditorNetwork {
     public static void sendSelection(ServerPlayerEntity player, BlockPos a, BlockPos b) {
         if (!ServerPlayNetworking.canSend(player, SelectionS2CPayload.ID)) return;
         ServerPlayNetworking.send(player, new SelectionS2CPayload(a != null, a, b != null, b));
+    }
+
+    /** Mirrors the player's wand anchors to their client for the arrival and spectator markers. */
+    public static void sendAnchors(ServerPlayerEntity player, List<BlockPos> arrivals, BlockPos spectator) {
+        if (!ServerPlayNetworking.canSend(player, AnchorsS2CPayload.ID)) return;
+        ServerPlayNetworking.send(player,
+                new AnchorsS2CPayload(spectator != null, spectator, List.copyOf(arrivals)));
     }
 
     private static void handleRequest(ServerPlayerEntity player, RequestEditorStateC2SPayload payload) {

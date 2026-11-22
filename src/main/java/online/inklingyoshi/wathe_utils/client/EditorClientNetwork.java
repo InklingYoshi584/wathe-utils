@@ -6,6 +6,7 @@ import net.minecraft.client.network.ClientPlayerEntity;
 import net.minecraft.text.Text;
 import net.minecraft.util.Formatting;
 import online.inklingyoshi.wathe_utils.client.screen.MapEditorScreen;
+import online.inklingyoshi.wathe_utils.network.AnchorsS2CPayload;
 import online.inklingyoshi.wathe_utils.network.EditorStateS2CPayload;
 import online.inklingyoshi.wathe_utils.network.RoomsS2CPayload;
 import online.inklingyoshi.wathe_utils.network.SaveResultS2CPayload;
@@ -35,6 +36,10 @@ public final class EditorClientNetwork {
         ClientPlayNetworking.registerGlobalReceiver(SelectionS2CPayload.ID, (payload, context) ->
                 context.client().execute(() -> ClientSelectionState.accept(
                         payload.hasA(), payload.a(), payload.hasB(), payload.b())));
+
+        ClientPlayNetworking.registerGlobalReceiver(AnchorsS2CPayload.ID, (payload, context) ->
+                context.client().execute(() -> ClientAnchorsState.accept(
+                        payload.hasSpectator(), payload.spectator(), payload.arrivals())));
 
         ClientPlayNetworking.registerGlobalReceiver(RoomsS2CPayload.ID, (payload, context) ->
                 context.client().execute(() -> {

@@ -70,6 +70,12 @@ public final class EditorCommands {
                 .then(literal("scankeys")
                         .requires(admin())
                         .executes(EditorCommands::scanKeys))
+                .then(literal("anchor")
+                        .requires(admin())
+                        .then(literal("arrival")
+                                .executes(context -> setAnchor(context, false)))
+                        .then(literal("spectator")
+                                .executes(context -> setAnchor(context, true))))
                 .then(literal("map")
                         .then(literal("save")
                                 .requires(admin())
@@ -163,6 +169,44 @@ public final class EditorCommands {
             source.sendFeedback(() -> Text.literal("- " + name), false);
         }
         return names.size();
+    }
+
+    /**
+     * Applies the wand's arrival or spectator action at the block the player looks at, so the
+     * anchors can be set from chat or a script when clicking is not convenient.
+     */
+    private static int setAnchor(CommandContext<ServerCommandSource> context, boolean spectator) {
+        ServerCommandSource source = context.getSource();
+        ServerPlayerEntity player = source.getPlayer();
+        if (player == null) {
+            source.sendError(Text.literal("Only a player can set anchors."));
+            return 0;
+        }
+        if (!player.isCreative()) {
+            source.sendError(Text.literal("Setting anchors requires creative mode."));
+            return 0;
+        }
+        Optional<BlockPos> target = EditorSelection.raycastTarget(player);
+        if (target.isEmpty()) {
+            source.sendError(Text.literal(
+                    "No block within " + (int) EditorSelection.MAX_RAYCAST_DISTANCE + " blocks."));
+            return 0;
+        }
+        BlockPos top = target.get().up();
+        if (spectator) {
+            EditorAnchors.setSpectator(player, top);
+            source.sendFeedback(() -> Text.literal(
+                            "Spectator point on top of " + format(target.get()) + ".")
+                    .formatted(Formatting.AQUA), false);
+        } else {
+            boolean added = EditorAnchors.addArrival(player, top);
+            int count = EditorAnchors.arrivals(player).size();
+            source.sendFeedback(() -> Text.literal(added
+                            ? "Arrival point " + count + " on top of " + format(target.get()) + "."
+                            : "Arrival point already set on top of " + format(target.get()) + ".")
+                    .formatted(Formatting.AQUA), false);
+        }
+        return 1;
     }
 
     /**

@@ -2,6 +2,7 @@ package online.inklingyoshi.wathe_utils.editor;
 
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.util.math.BlockPos;
+import online.inklingyoshi.wathe_utils.network.EditorNetwork;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -56,6 +57,7 @@ public final class EditorAnchors {
         BlockPos immutable = pos.toImmutable();
         if (points.contains(immutable)) return false;
         points.add(immutable);
+        sync(player);
         return true;
     }
 
@@ -65,14 +67,21 @@ public final class EditorAnchors {
 
     public static void clearArrivals(ServerPlayerEntity player) {
         ARRIVALS.remove(player.getUuid());
+        sync(player);
     }
 
     public static void setSpectator(ServerPlayerEntity player, BlockPos pos) {
         SPECTATORS.put(player.getUuid(), pos.toImmutable());
+        sync(player);
     }
 
     public static BlockPos spectator(ServerPlayerEntity player) {
         return SPECTATORS.get(player.getUuid());
+    }
+
+    /** Sends the current anchors to the client so the world markers stay in step. */
+    private static void sync(ServerPlayerEntity player) {
+        EditorNetwork.sendAnchors(player, arrivals(player), spectator(player));
     }
 
     public static void clear(ServerPlayerEntity player) {

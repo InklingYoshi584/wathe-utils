@@ -1,7 +1,9 @@
 package online.inklingyoshi.wathe_utils.client;
 
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.item.v1.ItemTooltipCallback;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
+import org.joml.Matrix4f;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.screen.ingame.HandledScreens;
 import net.minecraft.client.render.RenderLayer;
@@ -14,6 +16,7 @@ import net.minecraft.util.Formatting;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Box;
 import net.minecraft.util.math.Vec3d;
+import java.util.List;
 import online.inklingyoshi.wathe_utils.EditorContent;
 import online.inklingyoshi.wathe_utils.WatheUtils;
 import online.inklingyoshi.wathe_utils.client.screen.MapEditorScreen;
@@ -42,37 +45,107 @@ public class WatheUtilsClient implements ClientModInitializer {
                         .formatted(Formatting.GRAY));
             }
         });
+        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
+            ClientSelectionState.clear();
+            ClientAnchorsState.clear();
+        });
         // AFTER_ENTITIES: the vertex consumers still accept quads here. AFTER_TRANSLUCENT
         // is too late, its buffered geometry has already been drawn.
         WorldRenderEvents.AFTER_ENTITIES.register(context -> {
             MinecraftClient client = MinecraftClient.getInstance();
             PlayerEntity player = client.player;
             if (player == null) return;
-            // The outline belongs to the wand; hide it as soon as the wand is put away.
+            // The overlay belongs to the wand; hide it as soon as the wand is put away.
             if (!player.getMainHandStack().isOf(EditorContent.EDITOR_WAND)
                     && !player.getOffHandStack().isOf(EditorContent.EDITOR_WAND)) {
                 return;
             }
-            BlockPos a = ClientSelectionState.a();
-            BlockPos b = ClientSelectionState.b();
-            if (a == null && b == null) return;
             Vec3d camera = context.camera().getPos();
             MatrixStack matrices = context.matrixStack();
+            BlockPos a = ClientSelectionState.a();
+            BlockPos b = ClientSelectionState.b();
+            BlockPos spectator = ClientAnchorsState.spectator();
+            List<BlockPos> arrivals = ClientAnchorsState.arrivals();
+
+            // Draw every fill first, then the wireframes: fetching a buffer for another layer
+            // ends the current builder, so the two layers cannot be interleaved.
+            VertexConsumer filled = context.consumers().getBuffer(RenderLayer.getDebugQuads());
+            if (a != null && b != null) {
+                fillBox(filled, matrices,
+                        selectionBox(a, b).offset(-camera.x, -camera.y, -camera.z),
+                        0.25f, 0.85f, 1.0f, 0.16f);
+            }
+            if (spectator != null) {
+                fillBox(filled, matrices,
+                        new Box(spectator).expand(0.05).offset(-camera.x, -camera.y, -camera.z),
+                        0.85f, 0.3f, 1.0f, 0.3f);
+            }
+            for (BlockPos arrival : arrivals) {
+                fillBox(filled, matrices,
+                        new Box(arrival).expand(0.05).offset(-camera.x, -camera.y, -camera.z),
+                        0.25f, 1.0f, 0.45f, 0.3f);
+            }
+
             VertexConsumer lines = context.consumers().getBuffer(RenderLayer.getLines());
             if (a != null && b != null) {
-                Box box = new Box(
-                        Math.min(a.getX(), b.getX()), Math.min(a.getY(), b.getY()),
-                        Math.min(a.getZ(), b.getZ()),
-                        Math.max(a.getX(), b.getX()) + 1, Math.max(a.getY(), b.getY()) + 1,
-                        Math.max(a.getZ(), b.getZ()) + 1).offset(-camera.x, -camera.y, -camera.z);
-                WorldRenderer.drawBox(matrices, lines, box, 0.25f, 0.85f, 1.0f, 1.0f);
+                WorldRenderer.drawBox(matrices, lines,
+                        selectionBox(a, b).offset(-camera.x, -camera.y, -camera.z),
+                        0.25f, 0.85f, 1.0f, 1.0f);
             }
             for (BlockPos corner : new BlockPos[]{a, b}) {
                 if (corner == null) continue;
                 Box marker = new Box(corner).offset(-camera.x, -camera.y, -camera.z);
                 WorldRenderer.drawBox(matrices, lines, marker, 1.0f, 0.85f, 0.2f, 1.0f);
             }
+            if (spectator != null) {
+                Box marker = new Box(spectator).expand(0.05).offset(-camera.x, -camera.y, -camera.z);
+                WorldRenderer.drawBox(matrices, lines, marker, 0.9f, 0.4f, 1.0f, 1.0f);
+            }
+            for (BlockPos arrival : arrivals) {
+                Box marker = new Box(arrival).expand(0.05).offset(-camera.x, -camera.y, -camera.z);
+                WorldRenderer.drawBox(matrices, lines, marker, 0.3f, 1.0f, 0.5f, 1.0f);
+            }
         });
         WatheUtils.LOGGER.info("Wathe Utils client initialized");
+    }
+
+    /** The selection's world-space box, covering both corner blocks entirely. */
+    private static Box selectionBox(BlockPos a, BlockPos b) {
+        return new Box(
+                Math.min(a.getX(), b.getX()), Math.min(a.getY(), b.getY()),
+                Math.min(a.getZ(), b.getZ()),
+                Math.max(a.getX(), b.getX()) + 1, Math.max(a.getY(), b.getY()) + 1,
+                Math.max(a.getZ(), b.getZ()) + 1);
+    }
+
+    /**
+     * Emits the six faces of a camera-relative box into the debug-quads consumer. That layer
+     * draws quads with culling off, so a single winding shows the fill from both sides.
+     */
+    private static void fillBox(VertexConsumer vertices, MatrixStack matrices, Box box,
+                                float r, float g, float b, float alpha) {
+        Matrix4f matrix = matrices.peek().getPositionMatrix();
+        float x1 = (float) box.minX;
+        float y1 = (float) box.minY;
+        float z1 = (float) box.minZ;
+        float x2 = (float) box.maxX;
+        float y2 = (float) box.maxY;
+        float z2 = (float) box.maxZ;
+        quad(vertices, matrix, x1, y1, z1, x2, y1, z1, x2, y1, z2, x1, y1, z2, r, g, b, alpha);
+        quad(vertices, matrix, x1, y2, z1, x1, y2, z2, x2, y2, z2, x2, y2, z1, r, g, b, alpha);
+        quad(vertices, matrix, x1, y1, z1, x1, y2, z1, x2, y2, z1, x2, y1, z1, r, g, b, alpha);
+        quad(vertices, matrix, x1, y1, z2, x2, y1, z2, x2, y2, z2, x1, y2, z2, r, g, b, alpha);
+        quad(vertices, matrix, x1, y1, z1, x1, y1, z2, x1, y2, z2, x1, y2, z1, r, g, b, alpha);
+        quad(vertices, matrix, x2, y1, z1, x2, y2, z1, x2, y2, z2, x2, y1, z2, r, g, b, alpha);
+    }
+
+    private static void quad(VertexConsumer vertices, Matrix4f matrix,
+                             float x1, float y1, float z1, float x2, float y2, float z2,
+                             float x3, float y3, float z3, float x4, float y4, float z4,
+                             float r, float g, float b, float alpha) {
+        vertices.vertex(matrix, x1, y1, z1).color(r, g, b, alpha);
+        vertices.vertex(matrix, x2, y2, z2).color(r, g, b, alpha);
+        vertices.vertex(matrix, x3, y3, z3).color(r, g, b, alpha);
+        vertices.vertex(matrix, x4, y4, z4).color(r, g, b, alpha);
     }
 }
