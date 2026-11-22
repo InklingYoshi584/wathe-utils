@@ -106,26 +106,36 @@ public class EditorWandItem extends Item {
      * teleported there stands on its top face.
      */
     public static ActionResult onAttackBlock(PlayerEntity player, World world, Hand hand, BlockPos pos, Direction direction) {
-        if (!world.isClient && player instanceof ServerPlayerEntity serverPlayer) {
-            BlockPos top = pos.up();
-            switch (EditorAnchors.mode(serverPlayer)) {
-                case SELECT -> {
-                    EditorSelection.setPos1(serverPlayer, pos);
-                    sendCornerSummary(serverPlayer, "A");
-                }
-                case ARRIVAL -> {
-                    EditorAnchors.addArrival(serverPlayer, top);
-                    int count = EditorAnchors.arrivals(serverPlayer).size();
-                    serverPlayer.sendMessage(Text.literal(
-                                    "Arrival point " + count + " on top of " + format(pos) + ".")
-                            .formatted(Formatting.AQUA), false);
-                }
-                case SPECTATOR -> {
-                    EditorAnchors.setSpectator(serverPlayer, top);
-                    serverPlayer.sendMessage(Text.literal(
-                                    "Spectator point on top of " + format(pos) + ".")
-                            .formatted(Formatting.AQUA), false);
-                }
+        // Only the wand takes over left-click; every other held item keeps vanilla breaking.
+        if (!player.getStackInHand(hand).isOf(EditorContent.EDITOR_WAND)) {
+            return ActionResult.PASS;
+        }
+        if (world.isClient) {
+            // FAIL on the client would suppress the attack packet entirely; SUCCESS sends it
+            // to the server (the server then sees the same callback and cancels breaking).
+            return ActionResult.SUCCESS;
+        }
+        if (!(player instanceof ServerPlayerEntity serverPlayer)) {
+            return ActionResult.PASS;
+        }
+        BlockPos top = pos.up();
+        switch (EditorAnchors.mode(serverPlayer)) {
+            case SELECT -> {
+                EditorSelection.setPos1(serverPlayer, pos);
+                sendCornerSummary(serverPlayer, "A");
+            }
+            case ARRIVAL -> {
+                EditorAnchors.addArrival(serverPlayer, top);
+                int count = EditorAnchors.arrivals(serverPlayer).size();
+                serverPlayer.sendMessage(Text.literal(
+                                "Arrival point " + count + " on top of " + format(pos) + ".")
+                        .formatted(Formatting.AQUA), false);
+            }
+            case SPECTATOR -> {
+                EditorAnchors.setSpectator(serverPlayer, top);
+                serverPlayer.sendMessage(Text.literal(
+                                "Spectator point on top of " + format(pos) + ".")
+                        .formatted(Formatting.AQUA), false);
             }
         }
         return ActionResult.FAIL;

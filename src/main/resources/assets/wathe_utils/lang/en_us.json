@@ -1,6 +1,9 @@
 {
   "item.wathe_utils.editor_wand": "Editor Wand",
-  "item.wathe_utils.editor_wand.tooltip": "Sneak-right-click: cycle mode\nLeft-click: set corner A, an arrival point, or the spectator point\nRight-click: set corner B (selection mode)\nSneak-right-click the Map Editor block to open it",
+  "item.wathe_utils.editor_wand.tooltip.1": "Sneak-right-click: cycle mode",
+  "item.wathe_utils.editor_wand.tooltip.2": "Left-click: set corner A, an arrival point, or the spectator point",
+  "item.wathe_utils.editor_wand.tooltip.3": "Right-click: set corner B (selection mode)",
+  "item.wathe_utils.editor_wand.tooltip.4": "Sneak-right-click the Map Editor block to open it",
   "block.wathe_utils.map_editor": "Map Editor",
   "block.wathe_utils.map_editor.tooltip": "Right-click with an empty hand to edit and save a map.",
   "command.wathe_utils.root": "Wathe Utils map and stage commands",

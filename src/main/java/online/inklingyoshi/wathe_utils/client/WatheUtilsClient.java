@@ -31,8 +31,12 @@ public class WatheUtilsClient implements ClientModInitializer {
         HandledScreens.register(EditorContent.MAP_EDITOR_SCREEN_HANDLER, MapEditorScreen::new);
         ItemTooltipCallback.EVENT.register((stack, context, tooltipType, lines) -> {
             if (stack.isOf(EditorContent.EDITOR_WAND)) {
-                lines.add(Text.translatable("item.wathe_utils.editor_wand.tooltip")
-                        .formatted(Formatting.GRAY));
+                // One component per line: a newline inside a single text is rendered as a
+                // control glyph in tooltips, it does not break the line.
+                for (int i = 1; i <= 4; i++) {
+                    lines.add(Text.translatable("item.wathe_utils.editor_wand.tooltip." + i)
+                            .formatted(Formatting.GRAY));
+                }
             } else if (stack.isOf(EditorContent.MAP_EDITOR_ITEM)) {
                 lines.add(Text.translatable("block.wathe_utils.map_editor.tooltip")
                         .formatted(Formatting.GRAY));
