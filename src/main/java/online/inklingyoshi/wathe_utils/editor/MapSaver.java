@@ -313,11 +313,16 @@ public final class MapSaver {
         int top = Math.min(start.getY() + 8, max.getY());
         for (int y = start.getY(); y <= top; y++) {
             BlockPos candidate = new BlockPos(start.getX(), y, start.getZ());
-            if (world.getBlockState(candidate).getCollisionShape(world, candidate).isEmpty()) {
+            // A player is 1.8 blocks tall; one free block is a suffocation pocket.
+            if (isEmpty(world, candidate) && isEmpty(world, candidate.up())) {
                 return candidate;
             }
         }
         return null;
+    }
+
+    private static boolean isEmpty(ServerWorld world, BlockPos pos) {
+        return world.getBlockState(pos).getCollisionShape(world, pos).isEmpty();
     }
 
     /** Directory the generated map files are written to. */
