@@ -5,7 +5,9 @@ import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.ingame.HandledScreen;
 import net.minecraft.client.gui.widget.ButtonWidget;
+import net.minecraft.client.gui.widget.SliderWidget;
 import net.minecraft.client.gui.widget.TextFieldWidget;
+import net.minecraft.client.gui.tooltip.Tooltip;
 import net.minecraft.client.network.ClientPlayerEntity;
 import net.minecraft.entity.player.PlayerInventory;
 import net.minecraft.text.Text;
@@ -35,11 +37,11 @@ public final class MapEditorScreen extends HandledScreen<MapEditorScreenHandler>
     private static final int LEFT_FIELD_X = 58;
     private static final int RIGHT_LABEL_X = 168;
     private static final int RIGHT_FIELD_X = 216;
-    private static final int[] ROW_Y = {16, 36, 56, 76, 96};
-    private static final int BUTTON_ROW_1 = 114;
-    private static final int BUTTON_ROW_2 = 136;
-    private static final int GRID_LABEL_Y = 158;
-    private static final int STATUS_Y = 226;
+    private static final int[] ROW_Y = {16, 36, 56, 76};
+    private static final int BUTTON_ROW_1 = 96;
+    private static final int BUTTON_ROW_2 = 118;
+    private static final int GRID_LABEL_Y = 140;
+    private static final int STATUS_Y = 206;
 
     private String mapId = "";
     private String mapName = "";
@@ -66,18 +68,16 @@ public final class MapEditorScreen extends HandledScreen<MapEditorScreenHandler>
     private TextFieldWidget authorBox;
     private TextFieldWidget iconBox;
     private TextFieldWidget colorBox;
-    private TextFieldWidget minBox;
-    private TextFieldWidget maxBox;
     private TextFieldWidget timeBox;
-    private TextFieldWidget modesBox;
-    private TextFieldWidget defaultBox;
+    private PlayersSlider playersSlider;
+    private int recommendedPlayers = 6;
     private ButtonWidget staticButton;
     private ButtonWidget playAreaButton;
 
     public MapEditorScreen(MapEditorScreenHandler handler, PlayerInventory inventory, Text title) {
         super(handler, inventory, title);
         this.backgroundWidth = 340;
-        this.backgroundHeight = 240;
+        this.backgroundHeight = 224;
         MapEditorState cached = EditorClientState.get(handler.pos());
         if (cached != null) {
             applyState(cached);
@@ -91,59 +91,71 @@ public final class MapEditorScreen extends HandledScreen<MapEditorScreenHandler>
 
         idBox = addField(x + LEFT_FIELD_X, y + ROW_Y[0], FIELD_W, 128, "Map id", null);
         idBox.setPlaceholder(Text.literal("map_id"));
+        idBox.setTooltip(Tooltip.of(Text.literal("Unique id: letters, digits and _ only.")));
         nameBox = addField(x + RIGHT_FIELD_X, y + ROW_Y[0], FIELD_W, 128, "Map name", null);
         nameBox.setPlaceholder(Text.literal("My Map"));
+        nameBox.setTooltip(Tooltip.of(Text.literal("Name shown in the map list.")));
         authorBox = addField(x + LEFT_FIELD_X, y + ROW_Y[1], FIELD_W, 64, "Author", null);
         authorBox.setPlaceholder(Text.literal("author"));
+        authorBox.setTooltip(Tooltip.of(Text.literal("Map author.")));
         iconBox = addField(x + RIGHT_FIELD_X, y + ROW_Y[1], FIELD_W, 256, "Icon path", null);
         iconBox.setPlaceholder(Text.literal("wathe_utils:textures/gui/map_icons/icon.png"));
+        iconBox.setTooltip(Tooltip.of(Text.literal(
+                "Optional 64x64 PNG shipped by a resource pack; empty means no icon.")));
         colorBox = addField(x + LEFT_FIELD_X, y + ROW_Y[2], FIELD_W, 7, "Color",
                 value -> value.matches("#?[0-9a-fA-F]{0,6}"));
         colorBox.setPlaceholder(Text.literal("#FFFFFF"));
-        minBox = addField(x + RIGHT_FIELD_X, y + ROW_Y[2], FIELD_W, 3, "Minimum players",
-                value -> value.matches("\\d{0,3}"));
-        minBox.setPlaceholder(Text.literal("2"));
-        maxBox = addField(x + LEFT_FIELD_X, y + ROW_Y[3], FIELD_W, 3, "Maximum players",
-                value -> value.matches("\\d{0,3}"));
-        maxBox.setPlaceholder(Text.literal("12"));
-        timeBox = addField(x + RIGHT_FIELD_X, y + ROW_Y[3], FIELD_W, 8, "Time of day",
+        colorBox.setTooltip(Tooltip.of(Text.literal("Map list color, #RRGGBB.")));
+        timeBox = addField(x + RIGHT_FIELD_X, y + ROW_Y[2], FIELD_W, 8, "Time of day",
                 value -> value.matches("-?\\d{0,6}"));
         timeBox.setPlaceholder(Text.literal("-1 = keep"));
-        modesBox = addField(x + LEFT_FIELD_X, y + ROW_Y[4], FIELD_W, 1024, "Modes",
-                null);
-        modesBox.setPlaceholder(Text.literal("wathe:murder,wathe:discovery"));
-        defaultBox = addField(x + RIGHT_FIELD_X, y + ROW_Y[4], FIELD_W, 128, "Default mode",
-                null);
-        defaultBox.setPlaceholder(Text.literal("wathe:murder"));
+        timeBox.setTooltip(Tooltip.of(Text.literal(
+                "Time of day in ticks (0-24000). -1 keeps the lobby time.")));
+        playersSlider = new PlayersSlider(x + LEFT_FIELD_X, y + ROW_Y[3], FIELD_W, FIELD_H);
+        playersSlider.setTooltip(Tooltip.of(Text.literal(
+                "Recommended player count for this map.")));
+        addDrawableChild(playersSlider);
 
         staticButton = ButtonWidget.builder(staticText(), button -> {
             isStatic = !isStatic;
             button.setMessage(staticText());
-        }).dimensions(x + 10, y + BUTTON_ROW_1, 100, 20).build();
+        }).dimensions(x + 10, y + BUTTON_ROW_1, 100, 20)
+                .tooltip(Tooltip.of(Text.literal("Static maps are already built; nothing is pasted.")))
+                .build();
         playAreaButton = ButtonWidget.builder(playAreaText(), button -> {
             playAreaFromSelection = !playAreaFromSelection;
             button.setMessage(playAreaText());
-        }).dimensions(x + 116, y + BUTTON_ROW_1, 112, 20).build();
+        }).dimensions(x + 116, y + BUTTON_ROW_1, 112, 20)
+                .tooltip(Tooltip.of(Text.literal("Use the wand selection as the play area.")))
+                .build();
         addDrawableChild(staticButton);
         addDrawableChild(playAreaButton);
         addDrawableChild(ButtonWidget.builder(Text.literal("Copy held item"), button -> copyHeldItem())
-                .dimensions(x + 234, y + BUTTON_ROW_1, 96, 20).build());
+                .dimensions(x + 234, y + BUTTON_ROW_1, 96, 20)
+                .tooltip(Tooltip.of(Text.literal("Copy your held item into the first empty table slot.")))
+                .build());
         addDrawableChild(ButtonWidget.builder(Text.literal("Arrival = my pos"), button -> {
             ClientPlayerEntity player = client == null ? null : client.player;
             if (player != null) {
                 arrival = player.getBlockPos();
                 setStatus("Arrival set to " + format(arrival) + ".", true);
             }
-        }).dimensions(x + 10, y + BUTTON_ROW_2, 100, 20).build());
+        }).dimensions(x + 10, y + BUTTON_ROW_2, 100, 20)
+                .tooltip(Tooltip.of(Text.literal("Participants are placed here when a round starts.")))
+                .build());
         addDrawableChild(ButtonWidget.builder(Text.literal("Spectator = my pos"), button -> {
             ClientPlayerEntity player = client == null ? null : client.player;
             if (player != null) {
                 spectator = player.getBlockPos();
                 setStatus("Spectator set to " + format(spectator) + ".", true);
             }
-        }).dimensions(x + 116, y + BUTTON_ROW_2, 112, 20).build());
+        }).dimensions(x + 116, y + BUTTON_ROW_2, 112, 20)
+                .tooltip(Tooltip.of(Text.literal("Spectators spawn here.")))
+                .build());
         addDrawableChild(ButtonWidget.builder(Text.literal("Save map"), button -> save())
-                .dimensions(x + 234, y + BUTTON_ROW_2, 96, 20).build());
+                .dimensions(x + 234, y + BUTTON_ROW_2, 96, 20)
+                .tooltip(Tooltip.of(Text.literal("Validate the draft and write the map file.")))
+                .build());
 
         applyToWidgets();
 
@@ -174,13 +186,7 @@ public final class MapEditorScreen extends HandledScreen<MapEditorScreenHandler>
         author = authorBox.getText();
         iconPath = iconBox.getText();
         colorHex = colorBox.getText();
-        modesCsv = modesBox.getText();
-        defaultMode = defaultBox.getText();
-        Integer min = parseInt(minBox.getText());
-        Integer max = parseInt(maxBox.getText());
         Integer time = parseInt(timeBox.getText());
-        if (min != null) minPlayers = min;
-        if (max != null) maxPlayers = max;
         if (time != null) timeOfDay = time;
     }
 
@@ -191,13 +197,40 @@ public final class MapEditorScreen extends HandledScreen<MapEditorScreenHandler>
         authorBox.setText(author);
         iconBox.setText(iconPath);
         colorBox.setText(colorHex);
-        minBox.setText(Integer.toString(minPlayers));
-        maxBox.setText(Integer.toString(maxPlayers));
         timeBox.setText(Integer.toString(timeOfDay));
-        modesBox.setText(modesCsv);
-        defaultBox.setText(defaultMode);
+        if (playersSlider != null) {
+            playersSlider.setPlayers(recommendedPlayers);
+        }
         if (staticButton != null) staticButton.setMessage(staticText());
         if (playAreaButton != null) playAreaButton.setMessage(playAreaText());
+    }
+
+    private Text playersText() {
+        return Text.literal("Players: " + recommendedPlayers);
+    }
+
+    /** Slider for the recommended lobby size, 2..20 players. */
+    private final class PlayersSlider extends SliderWidget {
+        private PlayersSlider(int xPos, int yPos, int width, int height) {
+            super(xPos, yPos, width, height, Text.empty(), (recommendedPlayers - 2) / 18.0);
+            updateMessage();
+        }
+
+        @Override
+        protected void applyValue() {
+            recommendedPlayers = 2 + (int) Math.round(value * 18.0);
+        }
+
+        @Override
+        protected void updateMessage() {
+            setMessage(playersText());
+        }
+
+        private void setPlayers(int players) {
+            recommendedPlayers = Math.max(2, Math.min(20, players));
+            value = (recommendedPlayers - 2) / 18.0;
+            updateMessage();
+        }
     }
 
     public void applyState(MapEditorState state) {
@@ -212,6 +245,10 @@ public final class MapEditorScreen extends HandledScreen<MapEditorScreenHandler>
         playAreaFromSelection = state.playAreaFromSelection();
         minPlayers = state.minPlayers() > 0 ? state.minPlayers() : 2;
         maxPlayers = state.maxPlayers() > 0 ? state.maxPlayers() : 12;
+        recommendedPlayers = Math.max(2, Math.min(20, maxPlayers));
+        if (maxPlayers <= minPlayers + 1) {
+            recommendedPlayers = Math.max(2, minPlayers);
+        }
         timeOfDay = state.timeOfDay();
         modesCsv = state.modesCsv().isBlank() ? DEFAULT_MODES : state.modesCsv();
         defaultMode = state.defaultMode().isBlank() ? DEFAULT_MODE : state.defaultMode();
@@ -234,12 +271,10 @@ public final class MapEditorScreen extends HandledScreen<MapEditorScreenHandler>
 
     private void save() {
         captureFields();
-        Integer min = parseInt(minBox.getText());
-        Integer max = parseInt(maxBox.getText());
         Integer time = parseInt(timeBox.getText());
         Integer color = parseColor(colorBox.getText());
-        if (min == null || max == null || time == null) {
-            setStatus("Minimum, maximum and time must be whole numbers.", false);
+        if (time == null) {
+            setStatus("Time must be a whole number.", false);
             return;
         }
         if (time < -1) {
@@ -266,7 +301,7 @@ public final class MapEditorScreen extends HandledScreen<MapEditorScreenHandler>
         MapEditorState state = new MapEditorState(
                 mapId, mapName, author, iconPath, color, isStatic,
                 arrival, spectator, playAreaFromSelection,
-                min, max, time, modesCsv, defaultMode);
+                recommendedPlayers, recommendedPlayers, time, modesCsv, defaultMode);
         ClientPlayNetworking.send(new SaveEditorC2SPayload(handler.pos(), state));
         setStatus("Saving...", true);
     }
@@ -300,11 +335,8 @@ public final class MapEditorScreen extends HandledScreen<MapEditorScreenHandler>
         drawLabel(context, "Author", LEFT_LABEL_X, ROW_Y[1]);
         drawLabel(context, "Icon", RIGHT_LABEL_X, ROW_Y[1]);
         drawLabel(context, "Color", LEFT_LABEL_X, ROW_Y[2]);
-        drawLabel(context, "Min", RIGHT_LABEL_X, ROW_Y[2]);
-        drawLabel(context, "Max", LEFT_LABEL_X, ROW_Y[3]);
-        drawLabel(context, "Time", RIGHT_LABEL_X, ROW_Y[3]);
-        drawLabel(context, "Modes", LEFT_LABEL_X, ROW_Y[4]);
-        drawLabel(context, "Default", RIGHT_LABEL_X, ROW_Y[4]);
+        drawLabel(context, "Time", RIGHT_LABEL_X, ROW_Y[2]);
+        drawLabel(context, "Players", LEFT_LABEL_X, ROW_Y[3]);
 
         context.drawText(textRenderer, "Item table (read-only; use Copy held item)",
                 x + 10, y + GRID_LABEL_Y, 0x404040, false);

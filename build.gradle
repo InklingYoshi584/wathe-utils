@@ -2,6 +2,16 @@ plugins {
 	id 'fabric-loom' version '1.13-SNAPSHOT'
 }
 
+// The dev client always logs in with this name, so server-side test commands can
+// address a stable player instead of a random Player### profile.
+loom {
+	runs {
+		client {
+			programArgs "--username", "InklingYoshi584"
+		}
+	}
+}
+
 version = project.mod_version
 group = project.maven_group
 
