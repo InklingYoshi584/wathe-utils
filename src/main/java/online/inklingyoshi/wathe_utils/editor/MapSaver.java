@@ -133,14 +133,16 @@ public final class MapSaver {
             return fail(player, List.of("The configured map namespace is invalid: " + config.mapNamespace), announce);
         }
 
-        byte[] icon;
-        try {
-            icon = loadIcon(server, editor.iconPath());
-        } catch (IOException e) {
-            return fail(player, List.of("Could not read the icon resource: " + e.getMessage()), announce);
-        }
-        if (icon == null) {
-            return fail(player, List.of("Icon resource not found: " + editor.iconPath()), announce);
+        byte[] icon = new byte[0];
+        if (!editor.iconPath().isBlank()) {
+            try {
+                icon = loadIcon(server, editor.iconPath());
+            } catch (IOException e) {
+                return fail(player, List.of("Could not read the icon resource: " + e.getMessage()), announce);
+            }
+            if (icon == null) {
+                return fail(player, List.of("Icon resource not found: " + editor.iconPath()), announce);
+            }
         }
 
         BlockPos min = selection.min().orElseThrow();
@@ -350,6 +352,7 @@ public final class MapSaver {
     }
 
     private static Result fail(ServerPlayerEntity player, List<String> problems, boolean announce) {
+        WatheUtils.LOGGER.warn("Map save by {} failed: {}", player.getName().getString(), problems);
         if (announce) {
             player.sendMessage(Text.literal("Cannot save map:").formatted(Formatting.RED), false);
             for (String problem : problems) {
