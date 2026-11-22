@@ -1,0 +1,30 @@
+{
+	"schemaVersion": 1,
+	"id": "wathe_utils",
+	"version": "${version}",
+	"name": "Wathe Utils",
+	"description": "A client and server utility addon for Wathe.",
+	"authors": [
+		"yoshi"
+	],
+	"environment": "*",
+	"entrypoints": {
+		"main": [
+			"online.inklingyoshi.wathe_utils.WatheUtils"
+		],
+		"client": [
+			"online.inklingyoshi.wathe_utils.client.WatheUtilsClient"
+		]
+	},
+	"mixins": [
+		"wathe_utils.mixins.json"
+	],
+	"depends": {
+		"fabricloader": ">=0.16.10",
+		"minecraft": "~1.21.1",
+		"java": ">=21",
+		"fabric-api": "*",
+		"wathe": ">=1.4.1-1.21.1",
+		"midnightlib": ">=1.5.7-fabric"
+	}
+}

@@ -1,0 +1,17 @@
+package online.inklingyoshi.wathe_utils;
+
+import net.fabricmc.api.ModInitializer;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+public class WatheUtils implements ModInitializer {
+    public static final String MOD_ID = "wathe_utils";
+    public static final Logger LOGGER = LoggerFactory.getLogger(MOD_ID);
+
+    @Override
+    public void onInitialize() {
+        // The common half stays deliberately inert: everything client-specific lives in
+        // the client entrypoint so a dedicated server can load this mod unchanged.
+        LOGGER.info("Wathe Utils initialized");
+    }
+}

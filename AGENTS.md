@@ -1,0 +1,57 @@
+# Agent Guide
+
+## Stack
+
+- Minecraft 1.21.1, Fabric Loader 0.16.10, Fabric API 0.116.7+1.21.1
+- Yarn mappings 1.21.1+build.3
+- Java 21, Gradle 8.14.3 wrapper, Fabric Loom 1.13-SNAPSHOT
+- Wathe 1.4.1-1.21.1 from Modrinth, plus Ratatouille 1.4.3, CCA 6.1.1, Datasync 0.9.0
+- MidnightLib 1.5.7-fabric (embedded inside Wathe; do not bundle it again)
+
+## Structure
+
+- `online.inklingyoshi.wathe_utils.WatheUtils` - common `ModInitializer`; keep it free of client
+  classes so a dedicated server loads cleanly.
+- `online.inklingyoshi.wathe_utils.client.WatheUtilsClient` - `ClientModInitializer`; initializes
+  MidnightLib and hosts client-only features.
+- `online.inklingyoshi.wathe_utils.config.WatheUtilsConfig` - client-only MidnightLib config.
+- `src/main/resources/fabric.mod.json` - environment `*`; the client entrypoint is never
+  loaded on a dedicated server.
+- `docs/` - architecture and verified Wathe API notes.
+
+## Commands
+
+```sh
+JAVA_HOME=$HOME/.local/jdk21 ./gradlew build
+JAVA_HOME=$HOME/.local/jdk21 ./gradlew runClient
+JAVA_HOME=$HOME/.local/jdk21 ./gradlew runServer
+```
+
+The first build downloads Minecraft, mappings, and mods, so it is slow. Loom requires
+JDK 21; a newer or older `JAVA_HOME` fails during configuration.
+
+## Conventions
+
+- Java 21; use yarn 1.21.1 names and Fabric API callbacks before reaching for mixins.
+- Add a mixin only when the public API (Wathe, Fabric, or vanilla) cannot do the job.
+- Server behavior must work when `WatheUtilsClient` is absent. Do not reference client
+  classes from common code.
+- Client config must never drive server decisions; server-authoritative settings belong
+  in a separate server-side config if they are ever needed.
+- Wathe is ARR. Call its public API from `dev.doctor4t.wathe.api` and `cca`; do not copy
+  decompiled implementation code into this project.
+- Register Wathe roles/game modes/map effects only through their public register methods;
+  see `docs/wathe-api-notes.md`.
+
+## Pitfalls
+
+- `maven.modrinth:wathe` is the only source for 1.4.1; `dev.doctor4t:wathe` on the
+  Ladysnake maven stops at the 1.4 line.
+- Wathe's published metadata does not resolve every runtime dependency, so Ratatouille,
+  CCA, Datasync, and the voice chat API are declared explicitly in `build.gradle`.
+- MidnightLib is already embedded in Wathe. Adding it with `include` duplicates the mod
+  and breaks loading.
+- CCA components are registered by Wathe with fixed IDs. Read them through
+  `KEY.get(...)`; never register a component with the same ID.
+- `GameWorldComponent` and `GameTimeComponent` are `AutoSyncedComponent`s, so client code
+  can read game state directly; do not add custom packets just to mirror them.
