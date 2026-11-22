@@ -338,13 +338,21 @@ Round start: participants are placed at `MapVariables.arrival` from
 assigned and before the same tick's play-area enforcement. No `startGame` mixin is used in M1.
 
 Editor screen: one page with text fields (id, name, author, icon resource path, color hex,
-min/max players, time of day, modes, default mode), toggles for static and play area, arrival
-and spectator anchor buttons, and a read-only 27-slot item table whose only write path is
-"copy held item". There is no drag-out, no icon capture, and no map-effect or weather field;
-those stay on the command defaults until M2. Icon paths are resource-pack assets; an empty
-path stores a map without an icon, and the mod ships no per-map icons. On save, arrival and
-spectator are nudged upward to the first two-block space inside the selection (both the feet
-and head blocks must be collision-free), and a point with no such space rejects the save.
+time of day), a two-handle slider for the recommended player range, toggles for static and
+play area, arrival and spectator anchor buttons, and a read-only 27-slot item table whose
+only write path is "copy held item". Every field and button has a tooltip; the wand and the
+map editor item also carry item tooltips. There is no drag-out, no icon capture, and no
+map-effect or weather field; those stay on the command defaults until M2. Icon paths are
+resource-pack assets; an empty path stores a map without an icon, and the mod ships no
+per-map icons. On save, arrival and spectator are nudged upward to the first two-block space
+inside the selection (both the feet and head blocks must be collision-free), and a point with
+no such space rejects the save.
+
+Wand modes: left-click sets corner A. Sneak-right-click cycles selection, arrival, and
+spectator modes; a normal right-click then sets corner B, appends an arrival point, or sets
+the spectator point. Arrival points are stored as a list, and `RoundGlue` spreads
+participants round-robin over them. While the wand is held, the client draws the selection
+box and both corner markers from a small server-to-client selection payload.
 
 `/wathe_utils status` (op 2) reports Wathe's game phase, role count, ready players, and the
 staged map; it exists so console-driven tests and admin checks do not need a client.

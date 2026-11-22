@@ -60,6 +60,7 @@ public final class MapCodec {
     private static final String LEGACY_KITTY_KEY = "legacyKitty";
 
     private static final String ARRIVAL_KEY = "arrival";
+    private static final String ARRIVALS_KEY = "arrivals";
     private static final String SPECTATOR_KEY = "spectator";
     private static final String POINT_X_KEY = "X";
     private static final String POINT_Y_KEY = "Y";
@@ -221,6 +222,11 @@ public final class MapCodec {
         NbtCompound out = new NbtCompound();
         out.put(ARRIVAL_KEY, encodePoint(Objects.requireNonNull(variables.arrival(), "map.variables.arrival")));
         out.put(SPECTATOR_KEY, encodePoint(Objects.requireNonNull(variables.spectator(), "map.variables.spectator")));
+        NbtList arrivals = new NbtList();
+        for (MapPoint point : variables.arrivals()) {
+            arrivals.add(encodePoint(point));
+        }
+        out.put(ARRIVALS_KEY, arrivals);
         out.put(PLAY_AREA_KEY, encodeBox(Objects.requireNonNull(variables.playArea(), "map.variables.playArea")));
         putIdentifier(out, MAP_EFFECT_KEY, variables.mapEffect());
         out.putInt(TIME_OF_DAY_KEY, variables.timeOfDay());
@@ -284,6 +290,13 @@ public final class MapCodec {
         if (defaultMode == null && !modes.isEmpty()) {
             defaultMode = modes.get(0);
         }
+        List<MapPoint> arrivals = new ArrayList<>();
+        if (tag.contains(ARRIVALS_KEY, NbtElement.LIST_TYPE)) {
+            NbtList list = tag.getList(ARRIVALS_KEY, NbtElement.COMPOUND_TYPE);
+            for (int i = 0; i < list.size(); i++) {
+                arrivals.add(readPointCompound(list.getCompound(i), ARRIVALS_KEY, id));
+            }
+        }
         return new MapVariables(
                 arrival,
                 spectator,
@@ -294,11 +307,15 @@ public final class MapCodec {
                 modes,
                 defaultMode,
                 tag.getInt(MIN_PLAYERS_KEY),
-                tag.getInt(MAX_PLAYERS_KEY));
+                tag.getInt(MAX_PLAYERS_KEY),
+                arrivals);
     }
 
     private static MapPoint readPoint(NbtCompound tag, String key, Identifier id) {
-        NbtCompound point = requireCompound(tag, key, id);
+        return readPointCompound(requireCompound(tag, key, id), key, id);
+    }
+
+    private static MapPoint readPointCompound(NbtCompound point, String key, Identifier id) {
         if (!point.contains(POINT_X_KEY) || !point.contains(POINT_Y_KEY) || !point.contains(POINT_Z_KEY)
                 || !point.contains(POINT_YAW_KEY) || !point.contains(POINT_PITCH_KEY)) {
             throw new IllegalArgumentException("map " + id + " has an incomplete " + key + " point");

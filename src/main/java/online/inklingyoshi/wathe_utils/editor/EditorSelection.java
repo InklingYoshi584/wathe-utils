@@ -7,6 +7,7 @@ import net.minecraft.util.hit.BlockHitResult;
 import net.minecraft.util.hit.HitResult;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Box;
+import online.inklingyoshi.wathe_utils.network.EditorNetwork;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -144,8 +145,14 @@ public final class EditorSelection {
     public static void register() {
         if (registered) return;
         registered = true;
-        ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> clear(handler.player));
-        ServerLifecycleEvents.SERVER_STOPPED.register(server -> clearAll());
+        ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
+            clear(handler.player);
+            EditorAnchors.clear(handler.player);
+        });
+        ServerLifecycleEvents.SERVER_STOPPED.register(server -> {
+            clearAll();
+            EditorAnchors.clearAll();
+        });
     }
 
     /** The player's current selection, never null. */
@@ -165,6 +172,7 @@ public final class EditorSelection {
     public static Selection setPos1(ServerPlayerEntity player, BlockPos pos) {
         Selection updated = get(player).withPos1(pos.toImmutable());
         SELECTIONS.put(player.getUuid(), updated);
+        EditorNetwork.sendSelection(player, updated.pos1(), updated.pos2());
         return updated;
     }
 
@@ -172,6 +180,7 @@ public final class EditorSelection {
     public static Selection setPos2(ServerPlayerEntity player, BlockPos pos) {
         Selection updated = get(player).withPos2(pos.toImmutable());
         SELECTIONS.put(player.getUuid(), updated);
+        EditorNetwork.sendSelection(player, updated.pos1(), updated.pos2());
         return updated;
     }
 

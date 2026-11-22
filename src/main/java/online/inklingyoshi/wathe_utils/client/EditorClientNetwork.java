@@ -8,6 +8,7 @@ import net.minecraft.util.Formatting;
 import online.inklingyoshi.wathe_utils.client.screen.MapEditorScreen;
 import online.inklingyoshi.wathe_utils.network.EditorStateS2CPayload;
 import online.inklingyoshi.wathe_utils.network.SaveResultS2CPayload;
+import online.inklingyoshi.wathe_utils.network.SelectionS2CPayload;
 
 /** Client-only receivers for editor state and save results. */
 public final class EditorClientNetwork {
@@ -29,6 +30,10 @@ public final class EditorClientNetwork {
                         screen.applyState(payload.state());
                     }
                 }));
+
+        ClientPlayNetworking.registerGlobalReceiver(SelectionS2CPayload.ID, (payload, context) ->
+                context.client().execute(() -> ClientSelectionState.accept(
+                        payload.hasA(), payload.a(), payload.hasB(), payload.b())));
 
         ClientPlayNetworking.registerGlobalReceiver(SaveResultS2CPayload.ID, (payload, context) ->
                 context.client().execute(() -> {

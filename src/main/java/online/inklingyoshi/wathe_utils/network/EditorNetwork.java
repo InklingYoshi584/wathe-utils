@@ -30,6 +30,7 @@ public final class EditorNetwork {
 
         PayloadTypeRegistry.playS2C().register(EditorStateS2CPayload.ID, EditorStateS2CPayload.CODEC);
         PayloadTypeRegistry.playS2C().register(SaveResultS2CPayload.ID, SaveResultS2CPayload.CODEC);
+        PayloadTypeRegistry.playS2C().register(SelectionS2CPayload.ID, SelectionS2CPayload.CODEC);
         PayloadTypeRegistry.playC2S().register(SaveEditorC2SPayload.ID, SaveEditorC2SPayload.CODEC);
         PayloadTypeRegistry.playC2S().register(RequestEditorStateC2SPayload.ID, RequestEditorStateC2SPayload.CODEC);
 
@@ -58,6 +59,12 @@ public final class EditorNetwork {
         if (!ServerPlayNetworking.canSend(player, EditorStateS2CPayload.ID)) return;
         ServerPlayNetworking.send(player,
                 new EditorStateS2CPayload(editor.getPos(), MapEditorState.from(editor)));
+    }
+
+    /** Mirrors the player's corners to their client for the wand's selection outline. */
+    public static void sendSelection(ServerPlayerEntity player, BlockPos a, BlockPos b) {
+        if (!ServerPlayNetworking.canSend(player, SelectionS2CPayload.ID)) return;
+        ServerPlayNetworking.send(player, new SelectionS2CPayload(a != null, a, b != null, b));
     }
 
     private static void handleRequest(ServerPlayerEntity player, RequestEditorStateC2SPayload payload) {

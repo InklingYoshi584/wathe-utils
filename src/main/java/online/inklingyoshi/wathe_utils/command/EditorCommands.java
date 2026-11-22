@@ -20,6 +20,7 @@ import net.minecraft.world.World;
 import online.inklingyoshi.wathe_utils.EditorContent;
 import online.inklingyoshi.wathe_utils.block.entity.MapEditorBlockEntity;
 import online.inklingyoshi.wathe_utils.config.WatheUtilsServerConfig;
+import online.inklingyoshi.wathe_utils.editor.EditorAnchors;
 import online.inklingyoshi.wathe_utils.editor.EditorSelection;
 import online.inklingyoshi.wathe_utils.editor.MapSaver;
 import online.inklingyoshi.wathe_utils.editor.MapValidation;
@@ -162,11 +163,18 @@ public final class EditorCommands {
         MapEditorBlockEntity editor = new MapEditorBlockEntity(
                 player.getBlockPos(), EditorContent.MAP_EDITOR_BLOCK.getDefaultState());
         EditorSelection.Selection selection = EditorSelection.get(player);
-        BlockPos marker = selection.contains(player.getBlockPos())
-                ? player.getBlockPos()
-                : selection.min().orElse(player.getBlockPos());
+        List<BlockPos> anchors = EditorAnchors.arrivals(player);
+        BlockPos marker;
+        if (!anchors.isEmpty()) {
+            marker = anchors.get(0);
+        } else {
+            marker = selection.contains(player.getBlockPos())
+                    ? player.getBlockPos()
+                    : selection.min().orElse(player.getBlockPos());
+        }
+        BlockPos spectatorMarker = EditorAnchors.spectator(player);
         editor.setArrivalPos(marker);
-        editor.setSpectatorPos(marker);
+        editor.setSpectatorPos(spectatorMarker == null ? marker : spectatorMarker);
         editor.setModes(List.of(
                 WatheGameModes.MURDER_ID,
                 WatheGameModes.DISCOVERY_ID,

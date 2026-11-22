@@ -2,12 +2,14 @@ package online.inklingyoshi.wathe_utils.client.screen;
 
 import dev.doctor4t.wathe.api.WatheGameModes;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
+import net.minecraft.client.gui.screen.narration.NarrationMessageBuilder;
 import net.minecraft.client.gui.screen.ingame.HandledScreen;
-import net.minecraft.client.gui.widget.ButtonWidget;
-import net.minecraft.client.gui.widget.SliderWidget;
-import net.minecraft.client.gui.widget.TextFieldWidget;
 import net.minecraft.client.gui.tooltip.Tooltip;
+import net.minecraft.client.gui.widget.ButtonWidget;
+import net.minecraft.client.gui.widget.ClickableWidget;
+import net.minecraft.client.gui.widget.TextFieldWidget;
 import net.minecraft.client.network.ClientPlayerEntity;
 import net.minecraft.entity.player.PlayerInventory;
 import net.minecraft.text.Text;
@@ -69,8 +71,7 @@ public final class MapEditorScreen extends HandledScreen<MapEditorScreenHandler>
     private TextFieldWidget iconBox;
     private TextFieldWidget colorBox;
     private TextFieldWidget timeBox;
-    private PlayersSlider playersSlider;
-    private int recommendedPlayers = 6;
+    private PlayerRangeSlider playersSlider;
     private ButtonWidget staticButton;
     private ButtonWidget playAreaButton;
 
@@ -111,9 +112,10 @@ public final class MapEditorScreen extends HandledScreen<MapEditorScreenHandler>
         timeBox.setPlaceholder(Text.literal("-1 = keep"));
         timeBox.setTooltip(Tooltip.of(Text.literal(
                 "Time of day in ticks (0-24000). -1 keeps the lobby time.")));
-        playersSlider = new PlayersSlider(x + LEFT_FIELD_X, y + ROW_Y[3], FIELD_W, FIELD_H);
+        playersSlider = new PlayerRangeSlider(x + LEFT_FIELD_X, y + ROW_Y[3], FIELD_W, FIELD_H,
+                1, 24, minPlayers, maxPlayers);
         playersSlider.setTooltip(Tooltip.of(Text.literal(
-                "Recommended player count for this map.")));
+                "Recommended player range for this map.")));
         addDrawableChild(playersSlider);
 
         staticButton = ButtonWidget.builder(staticText(), button -> {
@@ -199,37 +201,103 @@ public final class MapEditorScreen extends HandledScreen<MapEditorScreenHandler>
         colorBox.setText(colorHex);
         timeBox.setText(Integer.toString(timeOfDay));
         if (playersSlider != null) {
-            playersSlider.setPlayers(recommendedPlayers);
+            playersSlider.setRange(minPlayers, maxPlayers);
         }
         if (staticButton != null) staticButton.setMessage(staticText());
         if (playAreaButton != null) playAreaButton.setMessage(playAreaText());
     }
 
-    private Text playersText() {
-        return Text.literal("Players: " + recommendedPlayers);
-    }
+    /** Two-handle slider that selects a player range, e.g. 4-10. */
+    private static final class PlayerRangeSlider extends ClickableWidget {
+        private final int min;
+        private final int max;
+        private int low;
+        private int high;
+        private int dragging;
 
-    /** Slider for the recommended lobby size, 2..20 players. */
-    private final class PlayersSlider extends SliderWidget {
-        private PlayersSlider(int xPos, int yPos, int width, int height) {
-            super(xPos, yPos, width, height, Text.empty(), (recommendedPlayers - 2) / 18.0);
-            updateMessage();
+        private PlayerRangeSlider(int xPos, int yPos, int width, int height,
+                                  int min, int max, int low, int high) {
+            super(xPos, yPos, width, height, Text.empty());
+            this.min = min;
+            this.max = max;
+            this.low = Math.max(min, Math.min(max, low));
+            this.high = Math.min(max, Math.max(this.low, high));
+            updateRangeMessage();
+        }
+
+        private int low() {
+            return low;
+        }
+
+        private int high() {
+            return high;
+        }
+
+        private void setRange(int lowValue, int highValue) {
+            low = Math.max(min, Math.min(max, lowValue));
+            high = Math.min(max, Math.max(low, highValue));
+            updateRangeMessage();
+        }
+
+        private int valueAt(double mouseX) {
+            double t = (mouseX - getX()) / Math.max(1.0, getWidth());
+            t = Math.max(0.0, Math.min(1.0, t));
+            return min + (int) Math.round(t * (max - min));
+        }
+
+        private int handleX(int value) {
+            double t = (value - min) / (double) (max - min);
+            return getX() + (int) Math.round(t * getWidth());
+        }
+
+        private void updateRangeMessage() {
+            setMessage(Text.literal(low + "-" + high));
         }
 
         @Override
-        protected void applyValue() {
-            recommendedPlayers = 2 + (int) Math.round(value * 18.0);
+        public void onClick(double mouseX, double mouseY) {
+            int value = valueAt(mouseX);
+            if (Math.abs(value - low) <= Math.abs(value - high)) {
+                dragging = -1;
+                low = Math.min(high, Math.max(min, value));
+            } else {
+                dragging = 1;
+                high = Math.max(low, Math.min(max, value));
+            }
+            updateRangeMessage();
         }
 
         @Override
-        protected void updateMessage() {
-            setMessage(playersText());
+        public void onDrag(double mouseX, double mouseY, double deltaX, double deltaY) {
+            int value = valueAt(mouseX);
+            if (dragging < 0) {
+                low = Math.min(high, Math.max(min, value));
+            } else if (dragging > 0) {
+                high = Math.max(low, Math.min(max, value));
+            }
+            updateRangeMessage();
         }
 
-        private void setPlayers(int players) {
-            recommendedPlayers = Math.max(2, Math.min(20, players));
-            value = (recommendedPlayers - 2) / 18.0;
-            updateMessage();
+        @Override
+        public void onRelease(double mouseX, double mouseY) {
+            dragging = 0;
+        }
+
+        @Override
+        protected void appendClickableNarrations(NarrationMessageBuilder builder) {
+            appendDefaultNarrations(builder);
+        }
+
+        @Override
+        protected void renderWidget(DrawContext context, int mouseX, int mouseY, float delta) {
+            context.fill(getX(), getY() + 7, getX() + getWidth(), getY() + 9, 0xFF373737);
+            int lowX = handleX(low);
+            int highX = handleX(high);
+            context.fill(lowX, getY() + 5, highX, getY() + 11, 0xFF8B8B8B);
+            context.fill(lowX - 2, getY() + 3, lowX + 2, getY() + 13, 0xFFFFFFFF);
+            context.fill(highX - 2, getY() + 3, highX + 2, getY() + 13, 0xFFFFFFFF);
+            context.drawCenteredTextWithShadow(MinecraftClient.getInstance().textRenderer,
+                    getMessage(), getX() + getWidth() / 2, getY() + 15, 0xFFFFFF);
         }
     }
 
@@ -243,12 +311,8 @@ public final class MapEditorScreen extends HandledScreen<MapEditorScreenHandler>
         arrival = state.arrival();
         spectator = state.spectator();
         playAreaFromSelection = state.playAreaFromSelection();
-        minPlayers = state.minPlayers() > 0 ? state.minPlayers() : 2;
-        maxPlayers = state.maxPlayers() > 0 ? state.maxPlayers() : 12;
-        recommendedPlayers = Math.max(2, Math.min(20, maxPlayers));
-        if (maxPlayers <= minPlayers + 1) {
-            recommendedPlayers = Math.max(2, minPlayers);
-        }
+        minPlayers = Math.max(1, Math.min(24, state.minPlayers() > 0 ? state.minPlayers() : 2));
+        maxPlayers = Math.max(minPlayers, Math.min(24, state.maxPlayers() > 0 ? state.maxPlayers() : 12));
         timeOfDay = state.timeOfDay();
         modesCsv = state.modesCsv().isBlank() ? DEFAULT_MODES : state.modesCsv();
         defaultMode = state.defaultMode().isBlank() ? DEFAULT_MODE : state.defaultMode();
@@ -301,7 +365,7 @@ public final class MapEditorScreen extends HandledScreen<MapEditorScreenHandler>
         MapEditorState state = new MapEditorState(
                 mapId, mapName, author, iconPath, color, isStatic,
                 arrival, spectator, playAreaFromSelection,
-                recommendedPlayers, recommendedPlayers, time, modesCsv, defaultMode);
+                playersSlider.low(), playersSlider.high(), time, modesCsv, defaultMode);
         ClientPlayNetworking.send(new SaveEditorC2SPayload(handler.pos(), state));
         setStatus("Saving...", true);
     }

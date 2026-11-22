@@ -20,6 +20,7 @@ import java.util.List;
  * @param defaultMode     mode used when nobody overrides it
  * @param minPlayers      minimum players for this map
  * @param maxPlayers      advisory maximum, never enforced
+ * @param arrivals        explicit arrival points; empty means use {@code arrival}
  */
 public record MapVariables(
         MapPoint arrival,
@@ -31,12 +32,19 @@ public record MapVariables(
         List<Identifier> modes,
         Identifier defaultMode,
         int minPlayers,
-        int maxPlayers
+        int maxPlayers,
+        List<MapPoint> arrivals
 ) {
     public static final int KEEP_TIME = -1;
     public static final String KEEP_WEATHER = "keep";
 
     public MapVariables {
         modes = List.copyOf(modes);
+        arrivals = List.copyOf(arrivals);
+    }
+
+    /** Arrival points to spread participants over; falls back to the single point. */
+    public List<MapPoint> spawnPoints() {
+        return arrivals.isEmpty() ? List.of(arrival) : arrivals;
     }
 }

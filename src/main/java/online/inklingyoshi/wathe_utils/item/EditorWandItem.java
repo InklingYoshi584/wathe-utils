@@ -14,15 +14,16 @@ import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Direction;
 import net.minecraft.world.World;
 import online.inklingyoshi.wathe_utils.EditorContent;
+import online.inklingyoshi.wathe_utils.editor.EditorAnchors;
 import online.inklingyoshi.wathe_utils.editor.EditorSelection;
 
 import java.util.Optional;
 
 /**
- * Two-corner selection wand. Left-clicking a block sets corner A, right-clicking a block
- * sets corner B, and right-clicking air resolves corner B by raycast. Sneak-right-clicking
- * a map editor block is forwarded to the block (the editor-screen shortcut); sneak-right-
- * clicking elsewhere still explains that the legacy save gesture is not wired.
+ * Selection and anchor wand. Left-clicking sets corner A. Sneak-right-click cycles the wand
+ * mode; a normal right-click then sets corner B (selection mode), adds an arrival point
+ * (arrival mode, several allowed), or sets the spectator point (spectator mode).
+ * Sneak-right-clicking a map editor block is forwarded to the block's screen.
  */
 public class EditorWandItem extends Item {
 
@@ -36,18 +37,17 @@ public class EditorWandItem extends Item {
         if (player == null) return ActionResult.PASS;
         if (player.isSneaking()) {
             // Sneak-right-clicking the save block is the screen shortcut; let the block
-            // handle its own use instead of setting corner B.
+            // handle its own use instead of cycling the wand mode.
             if (context.getWorld().getBlockState(context.getBlockPos()).isOf(EditorContent.MAP_EDITOR_BLOCK)) {
                 return ActionResult.PASS;
             }
             if (!context.getWorld().isClient && player instanceof ServerPlayerEntity serverPlayer) {
-                sendSaveNotReady(serverPlayer);
+                sendMode(serverPlayer, EditorAnchors.cycle(serverPlayer));
             }
             return ActionResult.SUCCESS;
         }
         if (!context.getWorld().isClient && player instanceof ServerPlayerEntity serverPlayer) {
-            EditorSelection.setPos2(serverPlayer, context.getBlockPos());
-            sendCornerSummary(serverPlayer, "B");
+            applyAt(serverPlayer, context.getBlockPos());
         }
         return ActionResult.SUCCESS;
     }
@@ -57,14 +57,14 @@ public class EditorWandItem extends Item {
         ItemStack stack = user.getStackInHand(hand);
         if (user.isSneaking()) {
             if (!world.isClient && user instanceof ServerPlayerEntity serverPlayer) {
-                sendSaveNotReady(serverPlayer);
+                sendMode(serverPlayer, EditorAnchors.cycle(serverPlayer));
             }
             return TypedActionResult.success(stack);
         }
         if (!world.isClient && user instanceof ServerPlayerEntity serverPlayer) {
-            Optional<BlockPos> target = EditorSelection.selectFromLook(serverPlayer, false);
+            Optional<BlockPos> target = EditorSelection.raycastTarget(serverPlayer);
             if (target.isPresent()) {
-                sendCornerSummary(serverPlayer, "B");
+                applyAt(serverPlayer, target.get());
             } else {
                 serverPlayer.sendMessage(
                         Text.literal("No block within " + (int) EditorSelection.MAX_RAYCAST_DISTANCE + " blocks.")
@@ -75,31 +75,62 @@ public class EditorWandItem extends Item {
         return TypedActionResult.success(stack);
     }
 
+    private static void applyAt(ServerPlayerEntity player, BlockPos pos) {
+        switch (EditorAnchors.mode(player)) {
+            case ARRIVAL -> {
+                EditorAnchors.addArrival(player, pos);
+                int count = EditorAnchors.arrivals(player).size();
+                player.sendMessage(Text.literal(
+                                "Arrival point " + count + " set to " + format(pos) + ".")
+                        .formatted(Formatting.AQUA), false);
+            }
+            case SPECTATOR -> {
+                EditorAnchors.setSpectator(player, pos);
+                player.sendMessage(Text.literal(
+                                "Spectator point set to " + format(pos) + ".")
+                        .formatted(Formatting.AQUA), false);
+            }
+            case SELECT -> {
+                EditorSelection.setPos2(player, pos);
+                sendCornerSummary(player, "B");
+            }
+        }
+    }
+
+    private static void sendMode(ServerPlayerEntity player, EditorAnchors.Mode mode) {
+        String label = switch (mode) {
+            case SELECT -> "selection corners";
+            case ARRIVAL -> "arrival points (" + EditorAnchors.arrivals(player).size() + ")";
+            case SPECTATOR -> "spectator point";
+        };
+        player.sendMessage(Text.literal("Wand mode: " + label + " - right-click to apply")
+                .formatted(Formatting.AQUA), true);
+    }
+
     /**
      * Attacks on blocks are cancelled while the wand is held, so left-click selects corner
      * A instead of starting to break the block. Registered by {@link EditorContent}.
      */
     public static ActionResult onAttackBlock(PlayerEntity player, World world, Hand hand, BlockPos pos, Direction direction) {
-        if (hand != Hand.MAIN_HAND) return ActionResult.PASS;
-        if (!player.getStackInHand(hand).isOf(EditorContent.EDITOR_WAND)) return ActionResult.PASS;
         if (!world.isClient && player instanceof ServerPlayerEntity serverPlayer) {
             EditorSelection.setPos1(serverPlayer, pos);
             sendCornerSummary(serverPlayer, "A");
         }
-        return ActionResult.SUCCESS;
+        return ActionResult.FAIL;
     }
 
     private static void sendCornerSummary(ServerPlayerEntity player, String corner) {
         EditorSelection.Selection selection = EditorSelection.get(player);
-        player.sendMessage(
-                Text.literal("Corner " + corner + " set: " + selection.describe()).formatted(Formatting.AQUA),
-                false);
+        Optional<BlockPos> first = Optional.ofNullable(selection.pos1());
+        Optional<BlockPos> second = Optional.ofNullable(selection.pos2());
+        Optional<BlockPos> present = first.isPresent() ? first : second;
+        String text = "Corner " + corner + " set" + (first.isPresent() && second.isPresent()
+                ? ": " + selection.describe()
+                : present.map(pos -> " at " + format(pos)).orElse("."));
+        player.sendMessage(Text.literal(text).formatted(Formatting.AQUA), false);
     }
 
-    private static void sendSaveNotReady(ServerPlayerEntity player) {
-        player.sendMessage(
-                Text.literal("Save-block handling is not available yet; use the map editor block or commands for now.")
-                        .formatted(Formatting.YELLOW),
-                false);
+    private static String format(BlockPos pos) {
+        return pos.getX() + " " + pos.getY() + " " + pos.getZ();
     }
 }

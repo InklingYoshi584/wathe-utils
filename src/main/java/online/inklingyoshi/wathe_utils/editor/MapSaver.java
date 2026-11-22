@@ -24,6 +24,7 @@ import net.minecraft.util.math.Vec3i;
 import net.minecraft.world.World;
 import online.inklingyoshi.wathe_utils.WatheUtils;
 import online.inklingyoshi.wathe_utils.block.entity.MapEditorBlockEntity;
+import online.inklingyoshi.wathe_utils.editor.EditorAnchors;
 import online.inklingyoshi.wathe_utils.config.WatheUtilsServerConfig;
 import online.inklingyoshi.wathe_utils.map.MapCodec;
 import online.inklingyoshi.wathe_utils.map.MapDefinition;
@@ -198,6 +199,17 @@ public final class MapSaver {
             }
         }
 
+        List<MapPoint> arrivals = new ArrayList<>();
+        for (BlockPos anchor : EditorAnchors.arrivals(player)) {
+            arrivals.add(new MapPoint(
+                    new Vec3i(
+                            anchor.getX() - min.getX(),
+                            anchor.getY() - min.getY(),
+                            anchor.getZ() - min.getZ()),
+                    player.getYaw(),
+                    player.getPitch()));
+        }
+
         MapVariables variables = new MapVariables(
                 arrival,
                 spectator,
@@ -208,7 +220,8 @@ public final class MapSaver {
                 editor.modes(),
                 editor.defaultMode(),
                 editor.minPlayers(),
-                editor.maxPlayers());
+                editor.maxPlayers(),
+                arrivals);
 
         NbtCompound structure = null;
         if (!editor.isStatic()) {

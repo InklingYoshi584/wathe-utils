@@ -8,8 +8,11 @@ import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Vec3i;
 import net.minecraft.world.World;
 import online.inklingyoshi.wathe_utils.WatheUtils;
+import online.inklingyoshi.wathe_utils.map.MapPoint;
 import online.inklingyoshi.wathe_utils.map.MapVariables;
 import online.inklingyoshi.wathe_utils.map.ServerMapManager;
+
+import java.util.List;
 
 /**
  * Puts participants on the map's arrival point at the end of game initialization.
@@ -44,20 +47,22 @@ public final class RoundGlue {
         if (variables == null) return;
 
         BlockPos origin = manager.stageOrigin();
-        Vec3i arrival = variables.arrival().offset();
-        double x = origin.getX() + arrival.getX() + 0.5;
-        double y = origin.getY() + arrival.getY();
-        double z = origin.getZ() + arrival.getZ() + 0.5;
-        float yaw = variables.arrival().yaw();
-        float pitch = variables.arrival().pitch();
-
+        List<MapPoint> points = variables.spawnPoints();
         int teleported = 0;
+        int index = 0;
         for (ServerPlayerEntity player : serverWorld.getPlayers()) {
             if (gameComponent.getRole(player) == null || player.isSpectator()) continue;
-            player.teleport(serverWorld, x, y, z, yaw, pitch);
+            MapPoint point = points.get(index % points.size());
+            Vec3i offset = point.offset();
+            player.teleport(serverWorld,
+                    origin.getX() + offset.getX() + 0.5,
+                    origin.getY() + offset.getY(),
+                    origin.getZ() + offset.getZ() + 0.5,
+                    point.yaw(), point.pitch());
+            index++;
             teleported++;
         }
-        WatheUtils.LOGGER.info("Placed {} participants at the arrival point of map {}",
-                teleported, manager.currentMapId());
+        WatheUtils.LOGGER.info("Placed {} participants across {} arrival point(s) of map {}",
+                teleported, points.size(), manager.currentMapId());
     }
 }
