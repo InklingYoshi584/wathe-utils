@@ -6,6 +6,7 @@ import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.Vec3d;
 import net.minecraft.util.math.ChunkPos;
 import net.minecraft.world.chunk.WorldChunk;
 import online.inklingyoshi.wathe_utils.WatheUtils;
@@ -125,9 +126,22 @@ public final class EditorNetwork {
                 payload.pos(), result.problems().size());
     }
 
-    /** Persists the closed screen's fields to the block entity; never writes a file. */
+    /**
+     * Persists the closed screen's fields to the block entity; never writes a file.
+     *
+     * <p>The screen handler may already be closed by the time this arrives (the client's
+     * close packet can overtake it), so this checks permission, distance and the block
+     * entity rather than the open screen.
+     */
     private static void handleDraft(ServerPlayerEntity player, SaveDraftC2SPayload payload) {
-        MapEditorBlockEntity editor = editableEditor(player, payload.pos());
+        MapEditorBlockEntity editor = null;
+        if (player.hasPermissionLevel(ADMIN_LEVEL) && player.isCreative()
+                && player.squaredDistanceTo(Vec3d.ofCenter(payload.pos())) <= 64.0
+                && player.getServerWorld().getBlockEntity(payload.pos()) instanceof MapEditorBlockEntity found) {
+            editor = found;
+        }
+        WatheUtils.LOGGER.info("Editor draft from {} at {}: editor={}, rooms={}",
+                player.getName().getString(), payload.pos(), editor != null, payload.state().rooms());
         if (editor == null) return;
         payload.state().applyTo(editor);
     }
@@ -135,10 +149,16 @@ public final class EditorNetwork {
     /** Merges the door keys inside the player's selection into the block entity's rooms. */
     private static void handleScanRooms(ServerPlayerEntity player, ScanRoomsC2SPayload payload) {
         MapEditorBlockEntity editor = editableEditor(player, payload.pos());
-        if (editor == null) return;
+        if (editor == null) {
+            WatheUtils.LOGGER.info("Room scan from {} at {} rejected: editor not editable",
+                    player.getName().getString(), payload.pos());
+            return;
+        }
         List<String> merged = new ArrayList<>(payload.rooms());
         merged.addAll(scanDoorKeys(player, EditorSelection.get(player)));
         editor.setRooms(merged);
+        WatheUtils.LOGGER.info("Room scan from {} at {}: {} room(s) {}", player.getName().getString(),
+                payload.pos(), editor.rooms().size(), editor.rooms());
         sendRooms(player, editor);
     }
 

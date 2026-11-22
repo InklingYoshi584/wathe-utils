@@ -16,6 +16,7 @@ import net.minecraft.text.Text;
 import net.minecraft.util.Formatting;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.World;
 import online.inklingyoshi.wathe_utils.EditorContent;
 import online.inklingyoshi.wathe_utils.block.entity.MapEditorBlockEntity;
@@ -54,7 +55,9 @@ public final class EditorCommands {
         root.register(literal("wathe_utils")
                 .then(literal("editor")
                         .requires(admin())
-                        .executes(EditorCommands::giveEditorItems))
+                        .executes(EditorCommands::giveEditorItems)
+                        .then(literal("open")
+                                .executes(EditorCommands::openEditor)))
                 .then(literal("pos1")
                         .requires(admin())
                         .executes(context -> setCorner(context, true, null))
@@ -169,6 +172,42 @@ public final class EditorCommands {
             source.sendFeedback(() -> Text.literal("- " + name), false);
         }
         return names.size();
+    }
+
+    /**
+     * Opens the editor screen for the map editor block the player looks at. This is the
+     * chat/script counterpart of sneak-right-clicking the block with the wand.
+     */
+    private static int openEditor(CommandContext<ServerCommandSource> context) {
+        ServerCommandSource source = context.getSource();
+        ServerPlayerEntity player = source.getPlayer();
+        if (player == null) {
+            source.sendError(Text.literal("Only a player can open the editor."));
+            return 0;
+        }
+        if (!player.isCreative()) {
+            source.sendError(Text.literal("Opening the editor requires creative mode."));
+            return 0;
+        }
+        Optional<BlockPos> target = EditorSelection.raycastTarget(player);
+        if (target.isPresent()
+                && player.squaredDistanceTo(Vec3d.ofCenter(target.get())) <= 64.0
+                && player.getServerWorld().getBlockEntity(target.get()) instanceof MapEditorBlockEntity editor) {
+            source.sendFeedback(() -> Text.literal("Editing block at " + format(editor.getPos())), false);
+            EditorNetwork.openEditor(player, editor);
+            return 1;
+        }
+        // The ray can hit a block outside interaction range; fall back to the nearest one.
+        for (BlockPos candidate : BlockPos.iterateOutwards(player.getBlockPos(), 8, 8, 8)) {
+            if (player.getServerWorld().getBlockEntity(candidate) instanceof MapEditorBlockEntity editor
+                    && player.squaredDistanceTo(Vec3d.ofCenter(candidate)) <= 64.0) {
+                source.sendFeedback(() -> Text.literal("Editing block at " + format(editor.getPos())), false);
+                EditorNetwork.openEditor(player, editor);
+                return 1;
+            }
+        }
+        source.sendError(Text.literal("No map editor block within 8 blocks."));
+        return 0;
     }
 
     /**

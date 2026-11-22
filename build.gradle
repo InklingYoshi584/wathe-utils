@@ -3,11 +3,12 @@ plugins {
 }
 
 // The dev client always logs in with this name, so server-side test commands can
-// address a stable player instead of a random Player### profile.
+// address a stable player instead of a random Player### profile. Override it with
+// -PdevUsername=<name> to run a second client for screen-level tests.
 loom {
 	runs {
 		client {
-			programArgs "--username", "InklingYoshi584"
+			programArgs "--username", (project.findProperty("devUsername") ?: "InklingYoshi584")
 		}
 	}
 }

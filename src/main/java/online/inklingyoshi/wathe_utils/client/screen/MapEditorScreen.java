@@ -23,6 +23,7 @@ import online.inklingyoshi.wathe_utils.network.SaveDraftC2SPayload;
 import online.inklingyoshi.wathe_utils.network.SaveEditorC2SPayload;
 import online.inklingyoshi.wathe_utils.network.ScanRoomsC2SPayload;
 import online.inklingyoshi.wathe_utils.screen.MapEditorScreenHandler;
+import org.lwjgl.glfw.GLFW;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -635,6 +636,11 @@ public final class MapEditorScreen extends HandledScreen<MapEditorScreenHandler>
 
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        // Ctrl+1..4 jump between tabs so the editor stays usable without a pointer.
+        if (hasControlDown() && keyCode >= GLFW.GLFW_KEY_1 && keyCode <= GLFW.GLFW_KEY_4) {
+            selectTab(TABS[keyCode - GLFW.GLFW_KEY_1]);
+            return true;
+        }
         if (client != null && getFocused() instanceof TextFieldWidget
                 && client.options.inventoryKey.matchesKey(keyCode, scanCode)) {
             // Typing the inventory key into a field must not close the screen.
