@@ -11,6 +11,8 @@ import net.minecraft.util.Identifier;
 import online.inklingyoshi.wathe_utils.WatheUtils;
 import online.inklingyoshi.wathe_utils.command.WatheUtilsCommand;
 import online.inklingyoshi.wathe_utils.game.RoundGlue;
+import online.inklingyoshi.wathe_utils.game.RoundManager;
+import online.inklingyoshi.wathe_utils.network.LobbyNetwork;
 
 /**
  * Wires the map system into a running server: creates the pool from the server's data-pack
@@ -43,6 +45,8 @@ public final class MapBootstrap {
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
                 WatheUtilsCommand.register(dispatcher));
         RoundGlue.register();
+        RoundManager.register();
+        LobbyNetwork.register();
     }
 
     private static void onServerStarting(MinecraftServer server) {

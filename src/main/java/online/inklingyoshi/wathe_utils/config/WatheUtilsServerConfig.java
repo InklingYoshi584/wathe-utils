@@ -11,6 +11,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 /**
  * Server-side settings. Plain JSON so a dedicated server can edit and reload it without a
@@ -27,6 +28,13 @@ public final class WatheUtilsServerConfig {
     public String mapNamespace = "wathe_utils";
     public boolean reloadOnSave = false;
     public int maxMapFiles = 200;
+    public int voteSeconds = 30;
+    public int warmupSeconds = 20;
+    public int idleCooldownSeconds = 10;
+    public int voteMinPlayers = 5;
+    public String voteTallyMode = "MOST_VOTES";
+    public int excludeLastPlayedMaps = 1;
+    public int queueMaxPlayers = 12;
 
     public static WatheUtilsServerConfig get() {
         if (instance == null) load();
@@ -53,8 +61,25 @@ public final class WatheUtilsServerConfig {
         if (loaded.lobbySpawn == null || loaded.lobbySpawn.length != 3) loaded.lobbySpawn = new int[]{0, 64, 0};
         if (loaded.enabledMaps == null) loaded.enabledMaps = new ArrayList<>();
         if (loaded.mapNamespace == null || loaded.mapNamespace.isBlank()) loaded.mapNamespace = "wathe_utils";
+        if (loaded.voteSeconds <= 0) loaded.voteSeconds = 30;
+        if (loaded.warmupSeconds < 0) loaded.warmupSeconds = 20;
+        if (loaded.idleCooldownSeconds < 0) loaded.idleCooldownSeconds = 10;
+        if (loaded.voteMinPlayers < 2) loaded.voteMinPlayers = 5;
+        loaded.voteTallyMode = normalizeTallyMode(loaded.voteTallyMode);
+        if (loaded.excludeLastPlayedMaps < 0) loaded.excludeLastPlayedMaps = 1;
+        if (loaded.queueMaxPlayers <= 0) loaded.queueMaxPlayers = 12;
         instance = loaded;
         save();
+    }
+
+    /** Accepts either tally mode case-insensitively; anything else falls back to plurality. */
+    private static String normalizeTallyMode(String mode) {
+        if (mode == null) return "MOST_VOTES";
+        String normalized = mode.trim().toUpperCase(Locale.ROOT);
+        return switch (normalized) {
+            case "MOST_VOTES", "ROULETTE" -> normalized;
+            default -> "MOST_VOTES";
+        };
     }
 
     public static void save() {

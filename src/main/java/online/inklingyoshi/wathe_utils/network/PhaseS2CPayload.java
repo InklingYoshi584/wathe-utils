@@ -1,0 +1,41 @@
+package online.inklingyoshi.wathe_utils.network;
+
+import net.minecraft.network.RegistryByteBuf;
+import net.minecraft.network.codec.PacketCodec;
+import net.minecraft.network.packet.CustomPayload;
+import net.minecraft.util.Identifier;
+import online.inklingyoshi.wathe_utils.WatheUtils;
+
+/**
+ * Server to client: the current lobby phase and its counters, so the client HUD can
+ * render the phase name, countdown and player capacity. The phase is a plain string
+ * so this payload stays independent of the server's phase state machine.
+ */
+public record PhaseS2CPayload(String phase, int secondsLeft, int ready, int queued,
+                              int maxPlayers, String mapId) implements CustomPayload {
+
+    public static final Id<PhaseS2CPayload> ID =
+            new Id<>(Identifier.of(WatheUtils.MOD_ID, "phase"));
+
+    public static final PacketCodec<RegistryByteBuf, PhaseS2CPayload> CODEC = PacketCodec.of(
+            (payload, buf) -> {
+                buf.writeString(payload.phase());
+                buf.writeVarInt(payload.secondsLeft());
+                buf.writeVarInt(payload.ready());
+                buf.writeVarInt(payload.queued());
+                buf.writeVarInt(payload.maxPlayers());
+                buf.writeString(payload.mapId());
+            },
+            buf -> new PhaseS2CPayload(
+                    buf.readString(),
+                    buf.readVarInt(),
+                    buf.readVarInt(),
+                    buf.readVarInt(),
+                    buf.readVarInt(),
+                    buf.readString()));
+
+    @Override
+    public Id<? extends CustomPayload> getId() {
+        return ID;
+    }
+}

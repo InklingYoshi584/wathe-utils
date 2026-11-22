@@ -9,6 +9,7 @@ import net.minecraft.server.world.ServerWorld;
 import net.minecraft.text.Text;
 import net.minecraft.util.Identifier;
 import online.inklingyoshi.wathe_utils.config.WatheUtilsServerConfig;
+import online.inklingyoshi.wathe_utils.game.RoundManager;
 import online.inklingyoshi.wathe_utils.map.MapPool;
 import online.inklingyoshi.wathe_utils.map.MapServices;
 import online.inklingyoshi.wathe_utils.map.ServerMapManager;
@@ -63,6 +64,15 @@ public final class WatheUtilsCommand {
                         + " roles=" + game.getRoles().size()
                         + " ready=" + ready
                         + " map=" + (map == null ? "none" : map)), false);
+        RoundManager rounds = RoundManager.get();
+        Identifier roundMap = rounds.currentMapId();
+        String roundMapName = roundMap == null ? "none" : roundMap.toString();
+        source.sendFeedback(() -> Text.literal(
+                "phase=" + rounds.phase()
+                        + " secondsLeft=" + rounds.secondsLeft()
+                        + " ready=" + rounds.readyCount()
+                        + " queued=" + rounds.queuedCount()
+                        + " currentMap=" + roundMapName), false);
         source.sendFeedback(() -> Text.literal(
                 "readyArea=" + areas.getReadyArea()
                         + " playArea=" + areas.getPlayArea()
