@@ -375,6 +375,10 @@ train.
 Round start: participants are placed at `MapVariables.arrival` from
 `GameEvents.ON_FINISH_INITIALIZE`, which fires inside `initializeGame` after roles are
 assigned and before the same tick's play-area enforcement. No `startGame` mixin is used in M1.
+Wathe's own `/wathe:start <mode> <effect> <minutes>` sets the mode and effect but does not
+activate a round on its own: the ready/queue flow that feeds `GameFunctions` is part of the
+M2 lobby and voting system, which does not exist yet. The M1 round acceptance therefore used
+the Carpet fake-player flow; editor-phase acceptance does not depend on a live round.
 
 Editor screen: one 340×224 tabbed `HandledScreen`. The Map tab has text fields for id,
 name, author, icon resource path, color hex and time of day. The Players tab has the
