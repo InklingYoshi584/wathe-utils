@@ -8,6 +8,7 @@ import com.mojang.brigadier.suggestion.SuggestionsBuilder;
 import dev.doctor4t.wathe.api.WatheGameModes;
 import net.minecraft.command.CommandSource;
 import net.minecraft.command.argument.BlockPosArgumentType;
+import net.minecraft.command.argument.IdentifierArgumentType;
 import net.minecraft.item.ItemStack;
 import net.minecraft.server.command.ServerCommandSource;
 import net.minecraft.server.network.ServerPlayerEntity;
@@ -72,12 +73,12 @@ public final class EditorCommands {
                                                 .executes(EditorCommands::saveMap))))
                         .then(literal("enable")
                                 .requires(admin())
-                                .then(argument("id", StringArgumentType.string())
+                                .then(argument("id", IdentifierArgumentType.identifier())
                                         .suggests(EditorCommands::suggestMaps)
                                         .executes(context -> setMapEnabled(context, true))))
                         .then(literal("disable")
                                 .requires(admin())
-                                .then(argument("id", StringArgumentType.string())
+                                .then(argument("id", IdentifierArgumentType.identifier())
                                         .suggests(EditorCommands::suggestMaps)
                                         .executes(context -> setMapEnabled(context, false))))
                         .then(literal("list")
@@ -182,12 +183,16 @@ public final class EditorCommands {
             source.sendError(Text.literal("The map pool is not loaded yet."));
             return 0;
         }
-        String raw = StringArgumentType.getString(context, "id");
-        Identifier id = resolveMapId(raw);
-        if (id == null) {
-            source.sendError(Text.literal("Invalid map id '" + raw + "'."));
-            return 0;
+        Identifier parsed = IdentifierArgumentType.getIdentifier(context, "id");
+        Identifier resolved = parsed;
+        if (MapServices.pool().get(resolved).isEmpty() && "minecraft".equals(parsed.getNamespace())) {
+            Identifier inConfiguredNamespace = Identifier.of(
+                    WatheUtilsServerConfig.get().mapNamespace, parsed.getPath());
+            if (MapServices.pool().get(inConfiguredNamespace).isPresent()) {
+                resolved = inConfiguredNamespace;
+            }
         }
+        final Identifier id = resolved;
         Optional<MapDefinition> map = MapServices.pool().get(id);
         if (map.isEmpty()) {
             source.sendError(Text.literal("Unknown map " + id + "."));
@@ -243,19 +248,6 @@ public final class EditorCommands {
         if (!MapServices.isInstalled()) return builder.buildFuture();
         return CommandSource.suggestMatching(
                 MapServices.pool().all().stream().map(map -> map.id().toString()), builder);
-    }
-
-    /**
-     * Accepts either a full {@code namespace:path} id or a path in the configured map
-     * namespace. A trailing {@code .nbt} is ignored, matching the saver's normalization.
-     */
-    private static Identifier resolveMapId(String raw) {
-        String normalized = MapValidation.normalizeMapId(raw);
-        if (normalized.isEmpty()) return null;
-        if (normalized.indexOf(':') < 0) {
-            normalized = WatheUtilsServerConfig.get().mapNamespace + ":" + normalized;
-        }
-        return Identifier.tryParse(normalized);
     }
 
     private static String format(BlockPos pos) {

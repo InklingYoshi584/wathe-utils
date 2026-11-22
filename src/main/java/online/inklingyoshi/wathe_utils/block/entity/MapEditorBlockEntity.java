@@ -2,7 +2,9 @@ package online.inklingyoshi.wathe_utils.block.entity;
 
 import net.minecraft.block.BlockState;
 import net.minecraft.block.entity.BlockEntity;
+import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.inventory.Inventories;
+import net.minecraft.inventory.Inventory;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.nbt.NbtElement;
@@ -14,6 +16,7 @@ import net.minecraft.util.collection.DefaultedList;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Box;
 import online.inklingyoshi.wathe_utils.EditorContent;
+import online.inklingyoshi.wathe_utils.map.MapVariables;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -25,14 +28,15 @@ import java.util.Objects;
  * limits and the item table. Coordinates are stored in world space while editing; the
  * saver converts them to offsets relative to the selection's minimum corner.
  */
-public class MapEditorBlockEntity extends BlockEntity {
+public class MapEditorBlockEntity extends BlockEntity implements Inventory {
     public static final int ITEM_SLOTS = 27;
 
     private static final String KEY_MAP_ID = "mapId";
     private static final String KEY_MAP_NAME = "mapName";
     private static final String KEY_AUTHOR = "author";
     private static final String KEY_COLOR = "color";
-    private static final String KEY_ICON = "icon";
+    private static final String KEY_ICON_PATH = "iconPath";
+    private static final String KEY_TIME_OF_DAY = "timeOfDay";
     private static final String KEY_STATIC = "static";
     private static final String KEY_ARRIVAL_POS = "arrivalPos";
     private static final String KEY_SPECTATOR_POS = "spectatorPos";
@@ -57,7 +61,8 @@ public class MapEditorBlockEntity extends BlockEntity {
     private String mapName = "";
     private String author = "";
     private int color = 0xFFFFFF;
-    private byte[] icon = new byte[0];
+    private String iconPath = "";
+    private int timeOfDay = MapVariables.KEEP_TIME;
     private boolean isStatic;
     private BlockPos arrivalPos;
     private BlockPos spectatorPos;
@@ -108,12 +113,22 @@ public class MapEditorBlockEntity extends BlockEntity {
         markDirty();
     }
 
-    public byte[] icon() {
-        return icon.clone();
+    /** Resource path of the map icon, e.g. {@code wathe_utils:textures/gui/map_icons/x.png}. */
+    public String iconPath() {
+        return iconPath;
     }
 
-    public void setIcon(byte[] icon) {
-        this.icon = icon == null ? new byte[0] : icon.clone();
+    public void setIconPath(String iconPath) {
+        this.iconPath = Objects.requireNonNullElse(iconPath, "");
+        markDirty();
+    }
+
+    public int timeOfDay() {
+        return timeOfDay;
+    }
+
+    public void setTimeOfDay(int timeOfDay) {
+        this.timeOfDay = timeOfDay;
         markDirty();
     }
 

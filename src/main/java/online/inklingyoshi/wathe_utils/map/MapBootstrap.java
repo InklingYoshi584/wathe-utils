@@ -1,5 +1,6 @@
 package online.inklingyoshi.wathe_utils.map;
 
+import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.resource.ResourceManagerHelper;
 import net.fabricmc.fabric.api.resource.SimpleSynchronousResourceReloadListener;
@@ -39,6 +40,8 @@ public final class MapBootstrap {
         }
         registered = true;
         ServerLifecycleEvents.SERVER_STARTING.register(MapBootstrap::onServerStarting);
+        CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
+                WatheUtilsCommand.register(dispatcher));
         RoundGlue.register();
     }
 
@@ -56,7 +59,6 @@ public final class MapBootstrap {
             ResourceManagerHelper.get(ResourceType.SERVER_DATA).registerReloadListener(RELOAD_LISTENER);
         }
 
-        WatheUtilsCommand.register(server.getCommandManager().getDispatcher());
         WatheUtils.LOGGER.info("Map services installed with {} maps", newPool.all().size());
     }
 
