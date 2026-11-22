@@ -296,8 +296,8 @@ public final class MapEditorScreen extends HandledScreen<MapEditorScreenHandler>
             context.fill(lowX, getY() + 5, highX, getY() + 11, 0xFF8B8B8B);
             context.fill(lowX - 2, getY() + 3, lowX + 2, getY() + 13, 0xFFFFFFFF);
             context.fill(highX - 2, getY() + 3, highX + 2, getY() + 13, 0xFFFFFFFF);
-            context.drawCenteredTextWithShadow(MinecraftClient.getInstance().textRenderer,
-                    getMessage(), getX() + getWidth() / 2, getY() + 15, 0xFFFFFF);
+            context.drawText(MinecraftClient.getInstance().textRenderer, getMessage(),
+                    getX() + getWidth() + 4, getY() + (getHeight() - 8) / 2, 0xFFFFFF, false);
         }
     }
 
