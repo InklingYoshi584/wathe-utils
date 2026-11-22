@@ -10,10 +10,11 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * Wand modes and the anchors they collect. The wand's normal mode sets the two selection
- * corners; sneak-right-click cycles through arrival and spectator modes, where right-click
+ * Wand modes and the anchors they collect. The wand's selection mode sets the two selection
+ * corners; sneak-right-click cycles through arrival and spectator modes, where left-click
  * records an arrival point (several allowed, spread evenly at round start) or the spectator
- * point. All state is server-side and dropped when the player disconnects.
+ * point on top of the clicked block. All state is server-side and dropped when the player
+ * disconnects.
  */
 public final class EditorAnchors {
 
@@ -44,8 +45,18 @@ public final class EditorAnchors {
         return next;
     }
 
-    public static void addArrival(ServerPlayerEntity player, BlockPos pos) {
-        ARRIVALS.computeIfAbsent(player.getUuid(), key -> new ArrayList<>()).add(pos.toImmutable());
+    /**
+     * Records an arrival point once. Holding left-click repeats the attack packet every tick,
+     * so a repeated click on the same block must not add the same point again.
+     *
+     * @return true when the point was new
+     */
+    public static boolean addArrival(ServerPlayerEntity player, BlockPos pos) {
+        List<BlockPos> points = ARRIVALS.computeIfAbsent(player.getUuid(), key -> new ArrayList<>());
+        BlockPos immutable = pos.toImmutable();
+        if (points.contains(immutable)) return false;
+        points.add(immutable);
+        return true;
     }
 
     public static List<BlockPos> arrivals(ServerPlayerEntity player) {

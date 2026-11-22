@@ -37,7 +37,8 @@ import java.util.function.Supplier;
  * <p>The compound stores the format version, a {@code meta} compound (name, author, color,
  * icon bytes, static/legacy flags), a {@code variables} compound whose coordinates are
  * relative to the structure's minimum corner, the vanilla {@code StructureTemplate} tag
- * under {@code structure}, and the item table.
+ * under {@code structure}, an {@code items} compound with one list per role, and the
+ * top-level {@code rooms} string list. Format 1's flat item list is dropped on read.
  *
  * <p>Small files are written as plain NBT. Files of 5 MiB or more are written as gzip
  * streams; the {@code compression} field records which form was produced, but reading
@@ -51,6 +52,12 @@ public final class MapCodec {
     private static final String VARIABLES_KEY = "variables";
     private static final String STRUCTURE_KEY = "structure";
     private static final String ITEMS_KEY = "items";
+    private static final String ROOMS_KEY = "rooms";
+
+    private static final String ALL_ITEMS_KEY = "all";
+    private static final String CIV_ITEMS_KEY = "civ";
+    private static final String VIGI_ITEMS_KEY = "vigi";
+    private static final String KILLER_ITEMS_KEY = "killer";
 
     private static final String NAME_KEY = "name";
     private static final String AUTHOR_KEY = "author";
@@ -157,7 +164,8 @@ public final class MapCodec {
         }
 
         MapVariables variables = readVariables(requireCompound(root, VARIABLES_KEY, id), id);
-        List<ItemStack> items = readItems(root, id);
+        RoleItems items = readItems(root, format, id);
+        List<String> rooms = readRooms(root, format);
         return new MapDefinition(
                 id,
                 format,
@@ -168,7 +176,11 @@ public final class MapCodec {
                 isStatic,
                 variables,
                 structure,
-                items,
+                items.all(),
+                items.civ(),
+                items.vigi(),
+                items.killer(),
+                rooms,
                 meta.getBoolean(LEGACY_KITTY_KEY));
     }
 
@@ -196,15 +208,35 @@ public final class MapCodec {
             root.put(STRUCTURE_KEY, map.structure());
         }
 
+        NbtCompound items = new NbtCompound();
+        items.put(ALL_ITEMS_KEY, encodeItems(map.allItems()));
+        items.put(CIV_ITEMS_KEY, encodeItems(map.civItems()));
+        items.put(VIGI_ITEMS_KEY, encodeItems(map.vigiItems()));
+        items.put(KILLER_ITEMS_KEY, encodeItems(map.killerItems()));
+        root.put(ITEMS_KEY, items);
+
+        NbtList rooms = new NbtList();
+        for (String room : map.rooms()) {
+            if (room != null && !room.isEmpty()) {
+                rooms.add(NbtString.of(room));
+            }
+        }
+        root.put(ROOMS_KEY, rooms);
+        return root;
+    }
+
+    private static NbtList encodeItems(List<ItemStack> stacks) {
         NbtList items = new NbtList();
-        for (ItemStack stack : map.items()) {
+        if (stacks == null) {
+            return items;
+        }
+        for (ItemStack stack : stacks) {
             if (stack == null || stack.isEmpty()) {
                 continue;
             }
             items.add(encodeItem(stack));
         }
-        root.put(ITEMS_KEY, items);
-        return root;
+        return items;
     }
 
     private static NbtCompound encodeMeta(MapDefinition map) {
@@ -381,15 +413,31 @@ public final class MapCodec {
         return ids;
     }
 
-    private static List<ItemStack> readItems(NbtCompound root, Identifier id) {
-        List<ItemStack> items = new ArrayList<>();
-        if (!root.contains(ITEMS_KEY)) {
-            return items;
+    /**
+     * Reads the four role lists. Format 1 stored a flat item list, which is intentionally
+     * dropped instead of being migrated into one of the role lists.
+     */
+    private static RoleItems readItems(NbtCompound root, int format, Identifier id) {
+        if (format < 2 || !root.contains(ITEMS_KEY, NbtElement.COMPOUND_TYPE)) {
+            return RoleItems.EMPTY;
         }
-        if (root.getType(ITEMS_KEY) != NbtElement.LIST_TYPE) {
-            throw new IllegalArgumentException("map " + id + " has an items tag that is not a list");
+        NbtCompound items = root.getCompound(ITEMS_KEY);
+        return new RoleItems(
+                readItemList(items, ALL_ITEMS_KEY, id),
+                readItemList(items, CIV_ITEMS_KEY, id),
+                readItemList(items, VIGI_ITEMS_KEY, id),
+                readItemList(items, KILLER_ITEMS_KEY, id));
+    }
+
+    private static List<ItemStack> readItemList(NbtCompound items, String key, Identifier id) {
+        if (!items.contains(key)) {
+            return List.of();
         }
-        NbtList list = root.getList(ITEMS_KEY, NbtElement.COMPOUND_TYPE);
+        if (items.getType(key) != NbtElement.LIST_TYPE) {
+            throw new IllegalArgumentException("map " + id + " has an items." + key + " tag that is not a list");
+        }
+        NbtList list = items.getList(key, NbtElement.COMPOUND_TYPE);
+        List<ItemStack> stacks = new ArrayList<>(Math.min(list.size(), MapDefinition.ROLE_ITEM_LIMIT));
         DynamicOps<NbtElement> ops = null;
         for (int i = 0; i < list.size(); i++) {
             if (ops == null) {
@@ -398,12 +446,31 @@ public final class MapCodec {
             int index = i;
             ItemStack stack = ItemStack.CODEC.parse(ops, list.get(i))
                     .getOrThrow(message -> new IllegalArgumentException(
-                            "could not read item " + index + " of map " + id + ": " + message));
+                            "could not read item " + index + " of map " + id + " (" + key + "): " + message));
             if (!stack.isEmpty()) {
-                items.add(stack);
+                stacks.add(stack);
+                if (stacks.size() == MapDefinition.ROLE_ITEM_LIMIT) {
+                    break;
+                }
             }
         }
-        return items;
+        return stacks;
+    }
+
+    /** Format 2 stores room names at the top level; older formats have none. */
+    private static List<String> readRooms(NbtCompound root, int format) {
+        if (format < 2 || !root.contains(ROOMS_KEY)) {
+            return List.of();
+        }
+        NbtList list = root.getList(ROOMS_KEY, NbtElement.STRING_TYPE);
+        List<String> rooms = new ArrayList<>(list.size());
+        for (int i = 0; i < list.size(); i++) {
+            String room = list.getString(i);
+            if (!room.isEmpty()) {
+                rooms.add(room);
+            }
+        }
+        return rooms;
     }
 
     private static DynamicOps<NbtElement> itemDecodeOps() {
@@ -457,6 +524,16 @@ public final class MapCodec {
 
     private static boolean isGzip(byte[] data) {
         return data.length >= 2 && (data[0] & 0xFF) == 0x1F && (data[1] & 0xFF) == 0x8B;
+    }
+
+    /** The four role item lists as read from one file. */
+    private record RoleItems(
+            List<ItemStack> all,
+            List<ItemStack> civ,
+            List<ItemStack> vigi,
+            List<ItemStack> killer
+    ) {
+        private static final RoleItems EMPTY = new RoleItems(List.of(), List.of(), List.of(), List.of());
     }
 
     /**

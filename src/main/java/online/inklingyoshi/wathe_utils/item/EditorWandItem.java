@@ -121,21 +121,27 @@ public class EditorWandItem extends Item {
         BlockPos top = pos.up();
         switch (EditorAnchors.mode(serverPlayer)) {
             case SELECT -> {
-                EditorSelection.setPos1(serverPlayer, pos);
-                sendCornerSummary(serverPlayer, "A");
+                // Holding left-click repeats this every tick; only report a real change.
+                if (EditorSelection.pos1(serverPlayer).filter(pos::equals).isEmpty()) {
+                    EditorSelection.setPos1(serverPlayer, pos);
+                    sendCornerSummary(serverPlayer, "A");
+                }
             }
             case ARRIVAL -> {
-                EditorAnchors.addArrival(serverPlayer, top);
-                int count = EditorAnchors.arrivals(serverPlayer).size();
-                serverPlayer.sendMessage(Text.literal(
-                                "Arrival point " + count + " on top of " + format(pos) + ".")
-                        .formatted(Formatting.AQUA), false);
+                if (EditorAnchors.addArrival(serverPlayer, top)) {
+                    int count = EditorAnchors.arrivals(serverPlayer).size();
+                    serverPlayer.sendMessage(Text.literal(
+                                    "Arrival point " + count + " on top of " + format(pos) + ".")
+                            .formatted(Formatting.AQUA), false);
+                }
             }
             case SPECTATOR -> {
-                EditorAnchors.setSpectator(serverPlayer, top);
-                serverPlayer.sendMessage(Text.literal(
-                                "Spectator point on top of " + format(pos) + ".")
-                        .formatted(Formatting.AQUA), false);
+                if (!top.equals(EditorAnchors.spectator(serverPlayer))) {
+                    EditorAnchors.setSpectator(serverPlayer, top);
+                    serverPlayer.sendMessage(Text.literal(
+                                    "Spectator point on top of " + format(pos) + ".")
+                            .formatted(Formatting.AQUA), false);
+                }
             }
         }
         return ActionResult.FAIL;

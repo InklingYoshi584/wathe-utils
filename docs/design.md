@@ -96,10 +96,17 @@ stateDiagram-v2
   at a fixed stage origin and applies that map's variables.
 - The lobby is fixed and never overwritten by map variables. Lobby spawn belongs to the
   server config; map spawn/spectator/bounds belong to the map.
-- Storage: one NBT file per map at `data/<ns>/wathe_utils/maps/<id>.nbt`, containing
-  `format` version, meta (name, author, color, icon bytes), variables (relative
-  coordinates), the vanilla structure tag, item table, and allowed modes. Files under 5MB
-  are written raw; larger files are gzip streams (a `compression` field records which).
+- Storage: one NBT file per map at `data/<ns>/wathe_utils/maps/<id>.nbt`, format 2. It
+  contains `format`, `meta` (name, author, color, icon bytes, static/legacy flags),
+  `variables` (relative coordinates), the vanilla structure tag, an `items` compound with
+  the four role lists `all`/`civ`/`vigi`/`killer` (at most five stacks each), and a
+  top-level `rooms` string list. Files under 5MB are written raw; larger files are gzip
+  streams (a `compression` field records which). Format-1 files still load, but their flat
+  `items` list is deliberately dropped rather than migrated.
+- Items are role-scoped: `all` is given to every participant, while `civ`, `vigi` and
+  `killer` are added for that role. Each list is capped at five non-empty stacks.
+- Rooms are map metadata only: a sorted, de-duplicated list of non-empty Wathe door key
+  names (`DoorBlockEntity.getKeyName()`); no door positions or counts are stored.
 - Enabled state lives in the server config (`enabledMaps`), not in map files; every new map
   starts disabled and needs an explicit `/wathe_utils map enable <id>`.
 - Applying a map writes absolute `spectatorSpawnPos`, `playArea`, time and weather, leaves
@@ -131,10 +138,26 @@ stateDiagram-v2
 - Two-point selection with an editor wand: left-click corner A, right-click corner B, air
   selection via raycast (default 64 blocks); `/wathe_utils pos1|pos2` accepts explicit
   coordinates. Wireframe box, size and block count preview.
-- Save block GUI: name/id (slug, collision suffix), color, icon, arrival point (record
-  current position), spectator point (record current position), play area (defaults to the
-  selection, can be re-selected), enabled modes, item table (drag items from inventory),
-  static flag.
+- Save block GUI is one 340×224 screen with four tabs and a Save button that stays visible
+  at the bottom on every tab:
+  - Map: id (slug, collision suffix), name, author, icon resource path, color, time of day.
+  - Players: recommended player range, arrival and spectator capture buttons, play area
+    (defaults to the selection), static flag.
+  - Rooms: the map's sorted door key list with per-row remove, a text field plus Add
+    (trim, reject empty and case-sensitive duplicates), Clear all, and Scan.
+  - Items: four role lists of exactly five slots (`all`, `civ`, `vigi`, `killer`) plus the
+    author's real main inventory and hotbar. Slots use normal container drag/drop,
+    stacking, swapping and shift-click; every change writes through to the block entity
+    immediately. A "Copy held item" button fills the first empty role slot.
+- The Items tab is creative+op only like the rest of the editor, and its slots are hidden
+  and non-interactive on the other tabs.
+- Rooms are recorded from the world, not designed by hand only: Scan walks the player's
+  current wand selection, reads only already-loaded chunks, collects Wathe
+  `DoorBlockEntity.getKeyName()` values, and merges them into the list. The chat fallback
+  `/wathe_utils scankeys` prints the same names.
+- Closing the screen (Esc) writes the current metadata, the four role lists and the room
+  list to the block entity as a draft; it never writes a map file. Save is the only path
+  that validates and writes the datapack file, and a successful save closes the screen.
 - Strict validation before saving: non-empty selection, play area inside selection,
   arrival/spectator points inside selection, at least one mode and a player limit. Failures
   list every problem and block the save.
@@ -210,14 +233,17 @@ stateDiagram-v2
 - `config/wathe_utils-server.json`: plain JSON, `/wathe_utils reload`, editable in-game by an
   op through a snapshot → edit → submit GUI (server validates and writes).
 - Every feature has a master toggle; map-level overrides exist for gameplay values
-  (modes, limits, environment, item table, MapEffect, bounds), not for client look.
+  (modes, limits, environment, role item lists, MapEffect, bounds), not for client look.
 - Server-only: SVC, Lithium, inventory limits, vote timings, mode pool, stage origin.
 - Client-only: HUD position/scale, render distance, ambient unlock, spectator screen keys.
 
 ## 13. Commands
 
 - Admin (`op level 2`, configurable):
-  `/wathe_utils forcestart|stop|skip|map <id>|map enable <id>|map disable <id>|reload|config|editor|stage|mode <id>|pos1|pos2`
+  `/wathe_utils forcestart|stop|skip|map <id>|map enable <id>|map disable <id>|reload|config|editor|stage|mode <id>|pos1|pos2|scankeys`
+- `/wathe_utils scankeys` (op 2, creative) prints the distinct Wathe door key names in the
+  player's current wand selection, reading loaded chunks only; it is the chat fallback for
+  the editor's Rooms tab scan.
 - Player: `/vote <map>`, `/wathe_utils lobby` (alias configurable).
 - `/wathe:start` is rejected while this system is active; `/wathe:stop` and settings
   commands still work.
@@ -322,6 +348,9 @@ Commands, all using the shared `/wathe_utils` root registered through Fabric's
   paste too.
 - `/wathe_utils map save|enable|disable|list` — the map id argument is an
   `IdentifierArgumentType`; an unqualified id resolves in the configured map namespace.
+- `/wathe_utils scankeys` — op 2 and creative only; prints the sorted, unique Wathe door
+  key names inside the player's wand selection, reading loaded chunks only. This is the
+  chat fallback for the Rooms tab scan.
 - `/wathe_utils reload` — reloads the server config and rescans the pool.
 
 Paste behavior: structures are placed with `StructurePlacementData.setIgnoreEntities(true)`
@@ -337,16 +366,32 @@ Round start: participants are placed at `MapVariables.arrival` from
 `GameEvents.ON_FINISH_INITIALIZE`, which fires inside `initializeGame` after roles are
 assigned and before the same tick's play-area enforcement. No `startGame` mixin is used in M1.
 
-Editor screen: one page with text fields (id, name, author, icon resource path, color hex,
-time of day), a two-handle slider for the recommended player range, toggles for static and
-play area, arrival and spectator anchor buttons, and a read-only 27-slot item table whose
-only write path is "copy held item". Every field and button has a tooltip; the wand and the
-map editor item also carry item tooltips. There is no drag-out, no icon capture, and no
-map-effect or weather field; those stay on the command defaults until M2. Icon paths are
-resource-pack assets; an empty path stores a map without an icon, and the mod ships no
-per-map icons. On save, arrival and spectator are nudged upward to the first two-block space
-inside the selection (both the feet and head blocks must be collision-free), and a point with
-no such space rejects the save.
+Editor screen: one 340×224 tabbed `HandledScreen`. The Map tab has text fields for id,
+name, author, icon resource path, color hex and time of day. The Players tab has the
+two-handle recommended-player-range slider, static and play-area toggles, and arrival and
+spectator capture buttons. The Rooms tab lists up to six sorted door-key rows with a
+per-row Remove button, a text field with Add (trim; reject empty and case-sensitive
+duplicates), Clear all, and Scan. Scan reads only loaded chunks in the player's current wand
+selection, collects Wathe `DoorBlockEntity` key names, merges unique names, writes them to
+the block entity and replies with the updated list. The Items tab has four role columns of
+five slots each (`all`, `civ`, `vigi`, `killer`) plus the author's real 9×3 main inventory
+and hotbar; vanilla drag/drop, stacking, swapping and shift-click are enabled, every slot
+change lands in the block entity immediately, and a "Copy held item" button fills the first
+empty role slot. The item slots are hidden and non-interactive on the other tabs. The Save
+button is always visible at the bottom and is the only path that validates and writes the
+datapack file; a successful save closes the screen. Esc or any other close sends the current
+metadata, the four role lists and the room list to the block entity as a draft without
+writing a file. Every field and button has a tooltip; the wand and the map editor item also
+carry item tooltips. There is no icon capture and no map-effect or weather field; those stay
+on the command defaults until M2. Icon paths are resource-pack assets; an empty path stores
+a map without an icon, and the mod ships no per-map icons. On save, arrival and spectator
+are nudged upward to the first two-block space inside the selection (both the feet and head
+blocks must be collision-free), and a point with no such space rejects the save.
+
+Map files are format 2. `items` is a compound of the four role lists (maximum five stacks
+each), and `rooms` is a top-level sorted, de-duplicated string list. Loading a format-1
+file still works, but its flat item list is dropped rather than migrated; only format-2
+files read the role lists and rooms.
 
 Wand modes: left-click sets corner A. Sneak-right-click cycles selection, arrival, and
 spectator modes; a normal right-click then sets corner B, appends an arrival point, or sets

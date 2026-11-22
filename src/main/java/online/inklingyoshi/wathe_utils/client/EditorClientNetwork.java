@@ -7,6 +7,7 @@ import net.minecraft.text.Text;
 import net.minecraft.util.Formatting;
 import online.inklingyoshi.wathe_utils.client.screen.MapEditorScreen;
 import online.inklingyoshi.wathe_utils.network.EditorStateS2CPayload;
+import online.inklingyoshi.wathe_utils.network.RoomsS2CPayload;
 import online.inklingyoshi.wathe_utils.network.SaveResultS2CPayload;
 import online.inklingyoshi.wathe_utils.network.SelectionS2CPayload;
 
@@ -34,6 +35,15 @@ public final class EditorClientNetwork {
         ClientPlayNetworking.registerGlobalReceiver(SelectionS2CPayload.ID, (payload, context) ->
                 context.client().execute(() -> ClientSelectionState.accept(
                         payload.hasA(), payload.a(), payload.hasB(), payload.b())));
+
+        ClientPlayNetworking.registerGlobalReceiver(RoomsS2CPayload.ID, (payload, context) ->
+                context.client().execute(() -> {
+                    MinecraftClient client = context.client();
+                    if (client.currentScreen instanceof MapEditorScreen screen
+                            && screen.pos().equals(payload.pos())) {
+                        screen.applyRooms(payload.rooms());
+                    }
+                }));
 
         ClientPlayNetworking.registerGlobalReceiver(SaveResultS2CPayload.ID, (payload, context) ->
                 context.client().execute(() -> {

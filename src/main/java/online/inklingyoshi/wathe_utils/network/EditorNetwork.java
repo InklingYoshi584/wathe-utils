@@ -1,21 +1,28 @@
 package online.inklingyoshi.wathe_utils.network;
 
+import dev.doctor4t.wathe.block_entity.DoorBlockEntity;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.server.network.ServerPlayerEntity;
+import net.minecraft.server.world.ServerWorld;
 import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.ChunkPos;
+import net.minecraft.world.chunk.WorldChunk;
 import online.inklingyoshi.wathe_utils.WatheUtils;
 import online.inklingyoshi.wathe_utils.block.entity.MapEditorBlockEntity;
+import online.inklingyoshi.wathe_utils.editor.EditorSelection;
 import online.inklingyoshi.wathe_utils.editor.MapSaver;
 import online.inklingyoshi.wathe_utils.screen.MapEditorScreenHandler;
 import online.inklingyoshi.wathe_utils.screen.MapEditorScreenHandlerFactory;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.TreeSet;
 
 /**
  * Common networking for the editor screen. Server handlers reject writes from players
- * without op level 2 or creative mode, and only accept a save from the player's currently
- * open editor screen.
+ * without op level 2 or creative mode, and only accept changes from the player's
+ * currently open editor screen.
  */
 public final class EditorNetwork {
     private static final int ADMIN_LEVEL = 2;
@@ -31,12 +38,21 @@ public final class EditorNetwork {
         PayloadTypeRegistry.playS2C().register(EditorStateS2CPayload.ID, EditorStateS2CPayload.CODEC);
         PayloadTypeRegistry.playS2C().register(SaveResultS2CPayload.ID, SaveResultS2CPayload.CODEC);
         PayloadTypeRegistry.playS2C().register(SelectionS2CPayload.ID, SelectionS2CPayload.CODEC);
+        PayloadTypeRegistry.playS2C().register(RoomsS2CPayload.ID, RoomsS2CPayload.CODEC);
         PayloadTypeRegistry.playC2S().register(SaveEditorC2SPayload.ID, SaveEditorC2SPayload.CODEC);
+        PayloadTypeRegistry.playC2S().register(SaveDraftC2SPayload.ID, SaveDraftC2SPayload.CODEC);
+        PayloadTypeRegistry.playC2S().register(ScanRoomsC2SPayload.ID, ScanRoomsC2SPayload.CODEC);
         PayloadTypeRegistry.playC2S().register(RequestEditorStateC2SPayload.ID, RequestEditorStateC2SPayload.CODEC);
 
         ServerPlayNetworking.registerGlobalReceiver(SaveEditorC2SPayload.ID,
                 (payload, context) -> context.server().execute(
                         () -> handleSave(context.player(), payload)));
+        ServerPlayNetworking.registerGlobalReceiver(SaveDraftC2SPayload.ID,
+                (payload, context) -> context.server().execute(
+                        () -> handleDraft(context.player(), payload)));
+        ServerPlayNetworking.registerGlobalReceiver(ScanRoomsC2SPayload.ID,
+                (payload, context) -> context.server().execute(
+                        () -> handleScanRooms(context.player(), payload)));
         ServerPlayNetworking.registerGlobalReceiver(RequestEditorStateC2SPayload.ID,
                 (payload, context) -> context.server().execute(
                         () -> handleRequest(context.player(), payload)));
@@ -99,6 +115,78 @@ public final class EditorNetwork {
                 result.mapId() == null ? "" : result.mapId().toString());
         WatheUtils.LOGGER.info("Editor save for {}: {} problem(s)",
                 payload.pos(), result.problems().size());
+    }
+
+    /** Persists the closed screen's fields to the block entity; never writes a file. */
+    private static void handleDraft(ServerPlayerEntity player, SaveDraftC2SPayload payload) {
+        MapEditorBlockEntity editor = editableEditor(player, payload.pos());
+        if (editor == null) return;
+        payload.state().applyTo(editor);
+    }
+
+    /** Merges the door keys inside the player's selection into the block entity's rooms. */
+    private static void handleScanRooms(ServerPlayerEntity player, ScanRoomsC2SPayload payload) {
+        MapEditorBlockEntity editor = editableEditor(player, payload.pos());
+        if (editor == null) return;
+        List<String> merged = new ArrayList<>(payload.rooms());
+        merged.addAll(scanDoorKeys(player, EditorSelection.get(player)));
+        editor.setRooms(merged);
+        sendRooms(player, editor);
+    }
+
+    private static MapEditorBlockEntity editableEditor(ServerPlayerEntity player, BlockPos pos) {
+        if (!player.hasPermissionLevel(ADMIN_LEVEL) || !player.isCreative()) return null;
+        if (!(player.currentScreenHandler instanceof MapEditorScreenHandler handler)
+                || !handler.pos().equals(pos)
+                || !handler.canUse(player)) {
+            return null;
+        }
+        return player.getServerWorld().getBlockEntity(pos) instanceof MapEditorBlockEntity editor
+                ? editor : null;
+    }
+
+    private static void sendRooms(ServerPlayerEntity player, MapEditorBlockEntity editor) {
+        if (!ServerPlayNetworking.canSend(player, RoomsS2CPayload.ID)) return;
+        ServerPlayNetworking.send(player, new RoomsS2CPayload(editor.getPos(), editor.rooms()));
+    }
+
+    /**
+     * Collects the Wathe door key names inside a selection. Only chunks that are already
+     * loaded are inspected, and their block entity maps are read directly so an oversized
+     * selection does not turn into a per-block lookup. Names are trimmed, de-duplicated and
+     * sorted with natural string order.
+     */
+    public static List<String> scanDoorKeys(ServerPlayerEntity player,
+                                            EditorSelection.Selection selection) {
+        if (selection == null || !selection.isComplete()) return List.of();
+        BlockPos min = selection.min().orElseThrow();
+        BlockPos max = selection.max().orElseThrow();
+        ServerWorld world = player.getServerWorld();
+        int minChunkX = min.getX() >> 4;
+        int maxChunkX = max.getX() >> 4;
+        int minChunkZ = min.getZ() >> 4;
+        int maxChunkZ = max.getZ() >> 4;
+
+        TreeSet<String> names = new TreeSet<>();
+        for (int chunkX = minChunkX; chunkX <= maxChunkX; chunkX++) {
+            for (int chunkZ = minChunkZ; chunkZ <= maxChunkZ; chunkZ++) {
+                if (!world.isChunkLoaded(ChunkPos.toLong(chunkX, chunkZ))) {
+                    continue;
+                }
+                WorldChunk chunk = world.getChunk(chunkX, chunkZ);
+                for (var blockEntity : chunk.getBlockEntities().values()) {
+                    if (!(blockEntity instanceof DoorBlockEntity door)) continue;
+                    if (!selection.contains(door.getPos())) continue;
+                    String key = door.getKeyName();
+                    if (key == null) continue;
+                    String name = key.trim();
+                    if (!name.isEmpty()) {
+                        names.add(name);
+                    }
+                }
+            }
+        }
+        return List.copyOf(names);
     }
 
     private static void sendResult(ServerPlayerEntity player, BlockPos pos, boolean success,

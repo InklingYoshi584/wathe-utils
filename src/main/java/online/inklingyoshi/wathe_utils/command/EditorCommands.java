@@ -26,6 +26,7 @@ import online.inklingyoshi.wathe_utils.editor.MapSaver;
 import online.inklingyoshi.wathe_utils.editor.MapValidation;
 import online.inklingyoshi.wathe_utils.map.MapDefinition;
 import online.inklingyoshi.wathe_utils.map.MapServices;
+import online.inklingyoshi.wathe_utils.network.EditorNetwork;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -66,6 +67,9 @@ public final class EditorCommands {
                         .then(argument("pos", BlockPosArgumentType.blockPos())
                                 .executes(context -> setCorner(context, false,
                                         BlockPosArgumentType.getBlockPos(context, "pos")))))
+                .then(literal("scankeys")
+                        .requires(admin())
+                        .executes(EditorCommands::scanKeys))
                 .then(literal("map")
                         .then(literal("save")
                                 .requires(admin())
@@ -124,6 +128,41 @@ public final class EditorCommands {
         source.sendFeedback(() -> Text.literal("Corner " + corner + " set: " + selection.describe())
                 .formatted(Formatting.AQUA), false);
         return 1;
+    }
+
+    /**
+     * Prints the Wathe door key names inside the player's selection. This is the chat
+     * fallback for the editor's Rooms tab scan and needs no save block.
+     */
+    private static int scanKeys(CommandContext<ServerCommandSource> context) {
+        ServerCommandSource source = context.getSource();
+        ServerPlayerEntity player = source.getPlayer();
+        if (player == null) {
+            source.sendError(Text.literal("Only a player can scan for door keys."));
+            return 0;
+        }
+        if (!player.isCreative()) {
+            source.sendError(Text.literal("Scanning door keys requires creative mode."));
+            return 0;
+        }
+        EditorSelection.Selection selection = EditorSelection.get(player);
+        if (!selection.isComplete()) {
+            source.sendError(Text.literal("Select both corners with the editor wand first."));
+            return 0;
+        }
+        List<String> names = EditorNetwork.scanDoorKeys(player, selection);
+        if (names.isEmpty()) {
+            source.sendFeedback(() -> Text.literal(
+                            "No Wathe door keys found inside the selection in loaded chunks.")
+                    .formatted(Formatting.YELLOW), false);
+            return 1;
+        }
+        source.sendFeedback(() -> Text.literal("Wathe door keys in the selection (" + names.size() + "):")
+                .formatted(Formatting.AQUA), false);
+        for (String name : names) {
+            source.sendFeedback(() -> Text.literal("- " + name), false);
+        }
+        return names.size();
     }
 
     /**

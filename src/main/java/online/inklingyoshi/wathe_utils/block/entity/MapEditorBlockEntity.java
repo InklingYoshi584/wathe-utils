@@ -16,20 +16,34 @@ import net.minecraft.util.collection.DefaultedList;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Box;
 import online.inklingyoshi.wathe_utils.EditorContent;
+import online.inklingyoshi.wathe_utils.map.MapDefinition;
 import online.inklingyoshi.wathe_utils.map.MapVariables;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 
 /**
  * Block entity for the map editor block. It stores the save-block settings that are not
  * part of the two-corner selection: identity, presentation, markers, allowed modes, player
- * limits and the item table. Coordinates are stored in world space while editing; the
- * saver converts them to offsets relative to the selection's minimum corner.
+ * limits, the four role item lists and the map's room names. Coordinates are stored in
+ * world space while editing; the saver converts them to offsets relative to the
+ * selection's minimum corner.
+ *
+ * <p>The item slots are laid out as five slots per role in the order all, civ, vigi,
+ * killer. The slot indices are {@link #ALL_SLOTS_START} and up; {@link #getStack(int)}
+ * and {@link #setStack(int, ItemStack)} accept exactly those twenty indices.
  */
 public class MapEditorBlockEntity extends BlockEntity implements Inventory {
-    public static final int ITEM_SLOTS = 27;
+    /** Slots reserved for each role item list. */
+    public static final int SLOTS_PER_ROLE = MapDefinition.ROLE_ITEM_LIMIT;
+    /** Total item slots: four roles of five. */
+    public static final int ROLE_SLOT_COUNT = SLOTS_PER_ROLE * 4;
+    public static final int ALL_SLOTS_START = 0;
+    public static final int CIV_SLOTS_START = SLOTS_PER_ROLE;
+    public static final int VIGI_SLOTS_START = SLOTS_PER_ROLE * 2;
+    public static final int KILLER_SLOTS_START = SLOTS_PER_ROLE * 3;
 
     private static final String KEY_MAP_ID = "mapId";
     private static final String KEY_MAP_NAME = "mapName";
@@ -46,6 +60,11 @@ public class MapEditorBlockEntity extends BlockEntity implements Inventory {
     private static final String KEY_MIN_PLAYERS = "minPlayers";
     private static final String KEY_MAX_PLAYERS = "maxPlayers";
     private static final String KEY_ITEMS = "items";
+    private static final String KEY_ALL_ITEMS = "all";
+    private static final String KEY_CIV_ITEMS = "civ";
+    private static final String KEY_VIGI_ITEMS = "vigi";
+    private static final String KEY_KILLER_ITEMS = "killer";
+    private static final String KEY_ROOMS = "rooms";
 
     private static final String KEY_BOX_MIN_X = "minX";
     private static final String KEY_BOX_MIN_Y = "minY";
@@ -54,7 +73,9 @@ public class MapEditorBlockEntity extends BlockEntity implements Inventory {
     private static final String KEY_BOX_MAX_Y = "maxY";
     private static final String KEY_BOX_MAX_Z = "maxZ";
 
-    private final DefaultedList<ItemStack> items = DefaultedList.ofSize(ITEM_SLOTS, ItemStack.EMPTY);
+    private final DefaultedList<ItemStack> roleItems =
+            DefaultedList.ofSize(ROLE_SLOT_COUNT, ItemStack.EMPTY);
+    private final List<String> rooms = new ArrayList<>();
     private final List<Identifier> modes = new ArrayList<>();
 
     private String mapId = "";
@@ -209,38 +230,79 @@ public class MapEditorBlockEntity extends BlockEntity implements Inventory {
         markDirty();
     }
 
-    /** Copy of the item table; empty slots are included as empty stacks. */
-    public List<ItemStack> items() {
-        return List.copyOf(items);
+    // --- Role item lists ----------------------------------------------------------
+
+    /** Items given to every participant; includes empty slots as empty stacks. */
+    public List<ItemStack> allItems() {
+        return roleRange(ALL_SLOTS_START);
     }
 
-    public void setItems(List<ItemStack> stacks) {
-        Objects.requireNonNull(stacks, "stacks");
-        for (int i = 0; i < items.size(); i++) {
-            ItemStack stack = i < stacks.size() ? stacks.get(i) : null;
-            items.set(i, stack == null ? ItemStack.EMPTY : stack.copy());
+    public List<ItemStack> civItems() {
+        return roleRange(CIV_SLOTS_START);
+    }
+
+    public List<ItemStack> vigiItems() {
+        return roleRange(VIGI_SLOTS_START);
+    }
+
+    public List<ItemStack> killerItems() {
+        return roleRange(KILLER_SLOTS_START);
+    }
+
+    private List<ItemStack> roleRange(int start) {
+        return List.copyOf(roleItems.subList(start, start + SLOTS_PER_ROLE));
+    }
+
+    // --- Rooms --------------------------------------------------------------------
+
+    /** Wathe door key names belonging to this map, sorted and de-duplicated. */
+    public List<String> rooms() {
+        return List.copyOf(rooms);
+    }
+
+    public void setRooms(List<String> newRooms) {
+        List<String> normalized = MapDefinition.normalizeRooms(newRooms);
+        if (!rooms.equals(normalized)) {
+            rooms.clear();
+            rooms.addAll(normalized);
+            markDirty();
         }
-        markDirty();
     }
 
-    public void setItem(int slot, ItemStack stack) {
-        if (slot < 0 || slot >= items.size()) {
-            throw new IndexOutOfBoundsException("slot " + slot + " outside 0.." + (items.size() - 1));
+    /** Adds one room name; blank and duplicate names are rejected (case-sensitive). */
+    public boolean addRoom(String room) {
+        if (room == null) return false;
+        String name = room.trim();
+        if (name.isEmpty() || rooms.contains(name)) return false;
+        rooms.add(name);
+        rooms.sort(Comparator.naturalOrder());
+        markDirty();
+        return true;
+    }
+
+    public boolean removeRoom(String room) {
+        boolean removed = rooms.remove(room);
+        if (removed) markDirty();
+        return removed;
+    }
+
+    public void clearRooms() {
+        if (!rooms.isEmpty()) {
+            rooms.clear();
+            markDirty();
         }
-        items.set(slot, stack == null ? ItemStack.EMPTY : stack.copy());
-        markDirty();
     }
 
-    // --- Inventory (the screen handler's 27-slot grid) ----------------------------
+    // --- Inventory (the screen handler's role slots) ------------------------------
 
     @Override
     public int size() {
-        return items.size();
+        return roleItems.size();
     }
 
     @Override
     public boolean isEmpty() {
-        for (ItemStack stack : items) {
+        for (ItemStack stack : roleItems) {
             if (!stack.isEmpty()) return false;
         }
         return true;
@@ -248,26 +310,26 @@ public class MapEditorBlockEntity extends BlockEntity implements Inventory {
 
     @Override
     public ItemStack getStack(int slot) {
-        return items.get(slot);
+        return roleItems.get(slot);
     }
 
     @Override
     public ItemStack removeStack(int slot, int amount) {
-        ItemStack removed = Inventories.splitStack(items, slot, amount);
+        ItemStack removed = Inventories.splitStack(roleItems, slot, amount);
         if (!removed.isEmpty()) markDirty();
         return removed;
     }
 
     @Override
     public ItemStack removeStack(int slot) {
-        ItemStack removed = Inventories.removeStack(items, slot);
+        ItemStack removed = Inventories.removeStack(roleItems, slot);
         if (!removed.isEmpty()) markDirty();
         return removed;
     }
 
     @Override
     public void setStack(int slot, ItemStack stack) {
-        items.set(slot, stack == null ? ItemStack.EMPTY : stack);
+        roleItems.set(slot, stack == null ? ItemStack.EMPTY : stack.copy());
         markDirty();
     }
 
@@ -278,8 +340,8 @@ public class MapEditorBlockEntity extends BlockEntity implements Inventory {
 
     @Override
     public void clear() {
-        for (int i = 0; i < items.size(); i++) {
-            items.set(i, ItemStack.EMPTY);
+        for (int i = 0; i < roleItems.size(); i++) {
+            roleItems.set(i, ItemStack.EMPTY);
         }
         markDirty();
     }
@@ -307,7 +369,19 @@ public class MapEditorBlockEntity extends BlockEntity implements Inventory {
         if (defaultMode != null) nbt.putString(KEY_DEFAULT_MODE, defaultMode.toString());
         nbt.putInt(KEY_MIN_PLAYERS, minPlayers);
         nbt.putInt(KEY_MAX_PLAYERS, maxPlayers);
-        nbt.put(KEY_ITEMS, Inventories.writeNbt(new NbtCompound(), items, registries));
+
+        NbtCompound items = new NbtCompound();
+        items.put(KEY_ALL_ITEMS, writeRole(ALL_SLOTS_START, registries));
+        items.put(KEY_CIV_ITEMS, writeRole(CIV_SLOTS_START, registries));
+        items.put(KEY_VIGI_ITEMS, writeRole(VIGI_SLOTS_START, registries));
+        items.put(KEY_KILLER_ITEMS, writeRole(KILLER_SLOTS_START, registries));
+        nbt.put(KEY_ITEMS, items);
+
+        NbtList roomList = new NbtList();
+        for (String room : rooms) {
+            roomList.add(NbtString.of(room));
+        }
+        nbt.put(KEY_ROOMS, roomList);
     }
 
     @Override
@@ -334,11 +408,42 @@ public class MapEditorBlockEntity extends BlockEntity implements Inventory {
         minPlayers = nbt.getInt(KEY_MIN_PLAYERS);
         maxPlayers = nbt.getInt(KEY_MAX_PLAYERS);
 
-        for (int i = 0; i < items.size(); i++) {
-            items.set(i, ItemStack.EMPTY);
+        for (int i = 0; i < roleItems.size(); i++) {
+            roleItems.set(i, ItemStack.EMPTY);
         }
         if (nbt.contains(KEY_ITEMS, NbtElement.COMPOUND_TYPE)) {
-            Inventories.readNbt(nbt.getCompound(KEY_ITEMS), items, registries);
+            NbtCompound items = nbt.getCompound(KEY_ITEMS);
+            readRole(items, KEY_ALL_ITEMS, ALL_SLOTS_START, registries);
+            readRole(items, KEY_CIV_ITEMS, CIV_SLOTS_START, registries);
+            readRole(items, KEY_VIGI_ITEMS, VIGI_SLOTS_START, registries);
+            readRole(items, KEY_KILLER_ITEMS, KILLER_SLOTS_START, registries);
+        }
+
+        rooms.clear();
+        NbtList roomList = nbt.getList(KEY_ROOMS, NbtElement.STRING_TYPE);
+        List<String> loadedRooms = new ArrayList<>(roomList.size());
+        for (int i = 0; i < roomList.size(); i++) {
+            loadedRooms.add(roomList.getString(i));
+        }
+        rooms.addAll(MapDefinition.normalizeRooms(loadedRooms));
+    }
+
+    private NbtCompound writeRole(int start, RegistryWrapper.WrapperLookup registries) {
+        DefaultedList<ItemStack> block = DefaultedList.ofSize(SLOTS_PER_ROLE, ItemStack.EMPTY);
+        for (int i = 0; i < SLOTS_PER_ROLE; i++) {
+            ItemStack stack = roleItems.get(start + i);
+            block.set(i, stack == null ? ItemStack.EMPTY : stack.copy());
+        }
+        return Inventories.writeNbt(new NbtCompound(), block, registries);
+    }
+
+    private void readRole(NbtCompound items, String key, int start,
+                          RegistryWrapper.WrapperLookup registries) {
+        if (!items.contains(key, NbtElement.COMPOUND_TYPE)) return;
+        DefaultedList<ItemStack> block = DefaultedList.ofSize(SLOTS_PER_ROLE, ItemStack.EMPTY);
+        Inventories.readNbt(items.getCompound(key), block, registries);
+        for (int i = 0; i < SLOTS_PER_ROLE; i++) {
+            roleItems.set(start + i, block.get(i));
         }
     }
 

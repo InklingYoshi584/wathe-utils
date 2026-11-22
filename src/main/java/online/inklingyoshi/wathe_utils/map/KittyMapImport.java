@@ -128,6 +128,10 @@ public final class KittyMapImport {
                 variables,
                 structure,
                 List.of(),
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of(),
                 true);
     }
 

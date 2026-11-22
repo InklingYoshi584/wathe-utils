@@ -5,7 +5,6 @@ import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.minecraft.SharedConstants;
 import net.minecraft.block.Blocks;
-import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.resource.Resource;
 import net.minecraft.resource.ResourceType;
@@ -192,13 +191,6 @@ public final class MapSaver {
         String name = editor.mapName().isBlank() ? path : editor.mapName().trim();
         String author = editor.author().isBlank() ? player.getName().getString() : editor.author().trim();
 
-        List<ItemStack> items = new ArrayList<>();
-        for (ItemStack stack : editor.items()) {
-            if (stack != null && !stack.isEmpty()) {
-                items.add(stack.copy());
-            }
-        }
-
         List<MapPoint> arrivals = new ArrayList<>();
         for (BlockPos anchor : EditorAnchors.arrivals(player)) {
             arrivals.add(new MapPoint(
@@ -249,7 +241,11 @@ public final class MapSaver {
                 editor.isStatic(),
                 variables,
                 structure,
-                items,
+                editor.allItems(),
+                editor.civItems(),
+                editor.vigiItems(),
+                editor.killerItems(),
+                editor.rooms(),
                 false);
 
         Path file = mapsDirectory(server).resolve(path + ".nbt");
