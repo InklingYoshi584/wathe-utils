@@ -7,6 +7,7 @@
 	"authors": [
 		"InklingYoshi584"
 	],
+	"license": "LGPL-3.0",
 	"environment": "*",
 	"entrypoints": {
 		"main": [

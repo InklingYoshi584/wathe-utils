@@ -23,9 +23,10 @@ public record SaveResultS2CPayload(BlockPos pos, boolean success, List<String> p
             (payload, buf) -> {
                 buf.writeBlockPos(payload.pos());
                 buf.writeBoolean(payload.success());
-                buf.writeInt(payload.problems().size());
-                for (String problem : payload.problems()) {
-                    buf.writeString(problem, MAX_STRING);
+                int count = Math.min(payload.problems().size(), MAX_PROBLEMS);
+                buf.writeInt(count);
+                for (int i = 0; i < count; i++) {
+                    buf.writeString(payload.problems().get(i), MAX_STRING);
                 }
                 buf.writeString(payload.mapId(), MAX_STRING);
             },

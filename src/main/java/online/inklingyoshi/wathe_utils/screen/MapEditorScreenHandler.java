@@ -7,6 +7,7 @@ import net.minecraft.inventory.SimpleInventory;
 import net.minecraft.item.ItemStack;
 import net.minecraft.screen.ScreenHandler;
 import net.minecraft.screen.slot.Slot;
+import net.minecraft.screen.slot.SlotActionType;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.text.Text;
@@ -47,8 +48,8 @@ public final class MapEditorScreenHandler extends ScreenHandler {
     }
 
     /**
-     * Factory used by {@link org.net.minecraft.screen.ScreenHandlerType} / Fabric's
-     * extended screen handler. On the server it resolves the block entity; on the client
+     * Factory used by {@link net.minecraft.screen.ScreenHandlerType} / Fabric's extended
+     * screen handler. On the server it resolves the block entity; on the client
      * it uses a placeholder inventory that receives the server's slot synchronization.
      */
     public static MapEditorScreenHandler create(int syncId, PlayerInventory playerInventory, BlockPos pos) {
@@ -75,6 +76,12 @@ public final class MapEditorScreenHandler extends ScreenHandler {
     }
 
     @Override
+    public void onSlotClick(int slotIndex, int button, SlotActionType actionType, PlayerEntity player) {
+        // No direct item movement at all, including creative clone and drop actions.
+        // The only write path is the "copy held item" button handled below.
+    }
+
+    @Override
     public boolean canUse(PlayerEntity player) {
         return grid instanceof MapEditorBlockEntity editor
                 ? Inventory.canPlayerUse(editor, player)
@@ -86,7 +93,8 @@ public final class MapEditorScreenHandler extends ScreenHandler {
         if (id != BUTTON_COPY_HELD) return false;
         if (!(player instanceof ServerPlayerEntity serverPlayer)
                 || !serverPlayer.hasPermissionLevel(2)
-                || !serverPlayer.isCreative()) {
+                || !serverPlayer.isCreative()
+                || !canUse(player)) {
             return false;
         }
         if (!(grid instanceof MapEditorBlockEntity editor)) return false;

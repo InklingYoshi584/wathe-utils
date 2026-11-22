@@ -176,6 +176,12 @@ public final class MapEditorScreen extends HandledScreen<MapEditorScreenHandler>
         colorHex = colorBox.getText();
         modesCsv = modesBox.getText();
         defaultMode = defaultBox.getText();
+        Integer min = parseInt(minBox.getText());
+        Integer max = parseInt(maxBox.getText());
+        Integer time = parseInt(timeBox.getText());
+        if (min != null) minPlayers = min;
+        if (max != null) maxPlayers = max;
+        if (time != null) timeOfDay = time;
     }
 
     private void applyToWidgets() {
@@ -265,7 +271,7 @@ public final class MapEditorScreen extends HandledScreen<MapEditorScreenHandler>
         }
         if (client.interactionManager == null) return;
         client.interactionManager.clickButton(handler.syncId, MapEditorScreenHandler.BUTTON_COPY_HELD);
-        setStatus("Copied the held item into the first empty table slot.", true);
+        setStatus("Copying the held item into the first empty table slot...", true);
     }
 
     private void setStatus(String status, boolean success) {
@@ -314,6 +320,12 @@ public final class MapEditorScreen extends HandledScreen<MapEditorScreenHandler>
     protected void drawBackground(DrawContext context, float delta, int mouseX, int mouseY) {
         context.fill(x, y, x + backgroundWidth, y + backgroundHeight, 0xFFC6C6C6);
         context.drawBorder(x, y, backgroundWidth, backgroundHeight, 0xFF373737);
+    }
+
+    @Override
+    protected void drawForeground(DrawContext context, int mouseX, int mouseY) {
+        // HandledScreen would draw the player-inventory title here; this screen has no
+        // player slots, so all labels are drawn in render() instead.
     }
 
     @Override

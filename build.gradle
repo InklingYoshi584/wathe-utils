@@ -74,6 +74,13 @@ tasks.withType(JavaCompile).configureEach {
 	options.release = 21
 }
 
+jar {
+	from("LICENSE") {
+		rename { "${it}_${project.base.archivesName.get()}" }
+	}
+	from("NOTICE")
+}
+
 java {
 	// Loom attaches sourcesJar to RemapSourcesJar and the build task when present.
 	withSourcesJar()

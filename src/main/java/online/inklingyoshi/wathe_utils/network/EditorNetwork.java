@@ -2,7 +2,6 @@ package online.inklingyoshi.wathe_utils.network;
 
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
-import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.util.math.BlockPos;
 import online.inklingyoshi.wathe_utils.WatheUtils;
@@ -50,6 +49,7 @@ public final class EditorNetwork {
 
     /** Sends the block state and opens the screen handler in one server-side action. */
     public static void openEditor(ServerPlayerEntity player, MapEditorBlockEntity editor) {
+        if (!canOpenEditor(player)) return;
         sendState(player, editor);
         player.openHandledScreen(new MapEditorScreenHandlerFactory(editor));
     }
@@ -74,9 +74,10 @@ public final class EditorNetwork {
             return;
         }
         if (!(player.currentScreenHandler instanceof MapEditorScreenHandler handler)
-                || !handler.pos().equals(payload.pos())) {
+                || !handler.pos().equals(payload.pos())
+                || !handler.canUse(player)) {
             sendResult(player, payload.pos(), false,
-                    List.of("The editor screen is not open for that block."), "");
+                    List.of("The editor screen is not open for that block or you are too far away."), "");
             return;
         }
         if (!(player.getServerWorld().getBlockEntity(payload.pos()) instanceof MapEditorBlockEntity editor)) {
