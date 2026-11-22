@@ -2,11 +2,16 @@ package online.inklingyoshi.wathe_utils.command;
 
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.context.CommandContext;
+import dev.doctor4t.wathe.cca.GameWorldComponent;
+import dev.doctor4t.wathe.cca.MapVariablesWorldComponent;
 import net.minecraft.server.command.ServerCommandSource;
+import net.minecraft.server.world.ServerWorld;
 import net.minecraft.text.Text;
+import net.minecraft.util.Identifier;
 import online.inklingyoshi.wathe_utils.config.WatheUtilsServerConfig;
 import online.inklingyoshi.wathe_utils.map.MapPool;
 import online.inklingyoshi.wathe_utils.map.MapServices;
+import online.inklingyoshi.wathe_utils.map.ServerMapManager;
 
 import static net.minecraft.server.command.CommandManager.literal;
 
@@ -28,10 +33,29 @@ public final class WatheUtilsCommand {
         dispatcher.register(literal("wathe_utils")
                 .then(literal("reload")
                         .requires(source -> source.hasPermissionLevel(ADMIN_LEVEL))
-                        .executes(WatheUtilsCommand::reload)));
+                        .executes(WatheUtilsCommand::reload))
+                .then(literal("status")
+                        .requires(source -> source.hasPermissionLevel(ADMIN_LEVEL))
+                        .executes(WatheUtilsCommand::status)));
 
         StageCommands.register(dispatcher);
         EditorCommands.register(dispatcher);
+    }
+
+    private static int status(CommandContext<ServerCommandSource> context) {
+        ServerCommandSource source = context.getSource();
+        ServerWorld world = source.getServer().getOverworld();
+        GameWorldComponent game = GameWorldComponent.KEY.get(world);
+        MapVariablesWorldComponent areas = MapVariablesWorldComponent.KEY.get(world);
+        int ready = world.getPlayers(player -> areas.getReadyArea().contains(player.getPos())).size();
+        Identifier map = ServerMapManager.get().currentMapId();
+        source.sendFeedback(() -> Text.literal(
+                "status=" + game.getGameStatus()
+                        + " mode=" + game.getGameMode()
+                        + " roles=" + game.getRoles().size()
+                        + " ready=" + ready
+                        + " map=" + (map == null ? "none" : map)), false);
+        return 1;
     }
 
     private static int reload(CommandContext<ServerCommandSource> context) {

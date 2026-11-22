@@ -60,6 +60,9 @@ dependencies {
 	modImplementation "de.maxhenkel.voicechat:voicechat-api:${project.voicechat_api_version}"
 
 	modImplementation "maven.modrinth:midnightlib:${project.midnightlib_version}"
+
+	// Dev-only: fake players for round verification. Never bundled or shipped.
+	modLocalRuntime "maven.modrinth:carpet:1.4.147"
 }
 
 processResources {
