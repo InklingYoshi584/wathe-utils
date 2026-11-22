@@ -310,3 +310,34 @@ Checked against `doctor4t/Wathe` open issues on 2026-11-22:
   Our job is compatibility: do not intercept or double-register it, and allow admins to
   start it outside the vote flow (review that mod's registration and `GameFunctions.startGame`
   call path).
+
+## 19. M1 as shipped (2026-11-22)
+
+Commands, all using the shared `/wathe_utils` root registered through Fabric's
+`CommandRegistrationCallback` so they survive a vanilla `/reload`:
+
+- `/wathe_utils stage` — sets the stage origin to the executing player's block position
+  (overworld only); the position argument from the draft was dropped.
+- `/wathe_utils paste <id>` — pastes and applies variables outside a round; disabled maps
+  paste too.
+- `/wathe_utils map save|enable|disable|list` — the map id argument is an
+  `IdentifierArgumentType`; an unqualified id resolves in the configured map namespace.
+- `/wathe_utils reload` — reloads the server config and rescans the pool.
+
+Paste behavior: structures are placed with `StructurePlacementData.setIgnoreEntities(true)`
+and entities are restored from the raw NBT, skipping players and mobs. Hanging entities get
+their `TileX/TileY/TileZ` rebased to the pasted location, because vanilla's entity spawn path
+does not translate them. Re-pasting keeps the footprint loaded and runs in milliseconds once
+the chunks are present.
+
+Round start: participants are placed at `MapVariables.arrival` from
+`GameEvents.ON_FINISH_INITIALIZE`, which fires inside `initializeGame` after roles are
+assigned and before the same tick's play-area enforcement. No `startGame` mixin is used in M1.
+
+Editor screen: one page with text fields (id, name, author, icon resource path, color hex,
+min/max players, time of day, modes, default mode), toggles for static and play area, arrival
+and spectator anchor buttons, and a read-only 27-slot item table whose only write path is
+"copy held item". There is no drag-out, no icon capture, and no map-effect or weather field;
+those stay on the command defaults until M2. Icon paths are resource-pack assets; the mod
+ships no per-map icons.
+
