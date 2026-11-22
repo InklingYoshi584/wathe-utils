@@ -68,6 +68,12 @@ public final class ServerMapManager implements MapManager {
             INSTANCE.currentVariables = null;
             INSTANCE.currentMapId = null;
         });
+        ServerLifecycleEvents.SERVER_STOPPING.register(stopping -> {
+            // Restore the lobby's geometry before the world saves, so a staged custom map
+            // cannot permanently overwrite an official map's play area.
+            server = stopping;
+            INSTANCE.unstage();
+        });
         ServerLifecycleEvents.SERVER_STOPPED.register(stopped -> {
             server = null;
             INSTANCE.lastMin = null;
@@ -83,6 +89,11 @@ public final class ServerMapManager implements MapManager {
     private String lastFailure;
     private MapVariables currentVariables;
     private Identifier currentMapId;
+
+    /** Lobby geometry from before the first staged map, restored by {@link #unstage()}. */
+    private MapVariablesWorldComponent.PosWithOrientation savedSpectatorSpawn;
+    private Box savedPlayArea;
+    private Vec3i savedPlayAreaOffset;
 
     private ServerMapManager() {
     }
@@ -225,6 +236,7 @@ public final class ServerMapManager implements MapManager {
         MapVariables variables = map.variables();
         BlockPos origin = stageOrigin();
         MapVariablesWorldComponent areas = MapVariablesWorldComponent.KEY.get(world);
+        snapshotLobby(areas);
 
         MapPoint spectator = variables.spectator();
         Vec3i spectatorOffset = spectator.offset();
@@ -261,6 +273,36 @@ public final class ServerMapManager implements MapManager {
     private void setCurrent(MapDefinition map) {
         currentVariables = map.variables();
         currentMapId = map.id();
+    }
+
+    private void snapshotLobby(MapVariablesWorldComponent areas) {
+        if (savedPlayArea != null) {
+            return;
+        }
+        savedSpectatorSpawn = areas.getSpectatorSpawnPos();
+        savedPlayArea = areas.getPlayArea();
+        savedPlayAreaOffset = areas.getPlayAreaOffset();
+    }
+
+    /**
+     * Clears the staged map and restores the lobby geometry the first paste overwrote.
+     * Called by {@code /wathe_utils unstage} and before the world saves on shutdown.
+     */
+    public void unstage() {
+        MinecraftServer current = server;
+        if (current != null && savedPlayArea != null) {
+            MapVariablesWorldComponent areas = MapVariablesWorldComponent.KEY.get(current.getOverworld());
+            areas.setSpectatorSpawnPos(savedSpectatorSpawn);
+            areas.setPlayArea(savedPlayArea);
+            areas.setPlayAreaOffset(savedPlayAreaOffset);
+            areas.sync();
+            WatheUtils.LOGGER.info("Restored the lobby map variables");
+        }
+        savedSpectatorSpawn = null;
+        savedPlayArea = null;
+        savedPlayAreaOffset = null;
+        currentVariables = null;
+        currentMapId = null;
     }
 
     private static void applyWeather(ServerWorld world, String weather) {

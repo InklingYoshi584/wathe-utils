@@ -29,6 +29,11 @@ JAVA_HOME=$HOME/.local/jdk21 ./gradlew runClient
 JAVA_HOME=$HOME/.local/jdk21 ./gradlew runServer
 ```
 
+`runClient` needs a desktop display. From the user's Wayland session that is XWayland:
+`DISPLAY=:0 JAVA_HOME=$HOME/.local/jdk21 ./gradlew runClient`. The agent shell's
+`DISPLAY=:1` is an Xvfb virtual screen, so a client launched there is invisible on the
+desktop; native Wayland fails on this NVIDIA setup with an EGL context error.
+
 The first build downloads Minecraft, mappings, and mods, so it is slow. Loom requires
 JDK 21; a newer or older `JAVA_HOME` fails during configuration.
 

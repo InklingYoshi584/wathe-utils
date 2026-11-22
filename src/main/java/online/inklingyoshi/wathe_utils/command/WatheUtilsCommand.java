@@ -36,7 +36,15 @@ public final class WatheUtilsCommand {
                         .executes(WatheUtilsCommand::reload))
                 .then(literal("status")
                         .requires(source -> source.hasPermissionLevel(ADMIN_LEVEL))
-                        .executes(WatheUtilsCommand::status)));
+                        .executes(WatheUtilsCommand::status))
+                .then(literal("unstage")
+                        .requires(source -> source.hasPermissionLevel(ADMIN_LEVEL))
+                        .executes(context -> {
+                            ServerMapManager.get().unstage();
+                            context.getSource().sendFeedback(() -> Text.literal(
+                                    "Unstaged the map; the lobby's map variables are restored."), true);
+                            return 1;
+                        })));
 
         StageCommands.register(dispatcher);
         EditorCommands.register(dispatcher);
