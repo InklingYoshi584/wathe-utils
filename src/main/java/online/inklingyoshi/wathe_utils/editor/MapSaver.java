@@ -363,12 +363,14 @@ public final class MapSaver {
     }
 
     private static boolean enableGeneratedPack(MinecraftServer server) {
-        server.getDataPackManager().scanPacks();
-        if (server.getDataPackManager().enable(PACK_PROFILE_ID)) {
-            return true;
+        if (!server.getDataPackManager().getEnabledIds().contains(PACK_PROFILE_ID)) {
+            server.getDataPackManager().scanPacks();
+            if (!server.getDataPackManager().enable(PACK_PROFILE_ID)) {
+                WatheUtils.LOGGER.warn("Generated map pack {} was not found after saving", PACK_PROFILE_ID);
+                return false;
+            }
         }
-        WatheUtils.LOGGER.warn("Generated map pack {} was not found after saving", PACK_PROFILE_ID);
-        return false;
+        return true;
     }
 
     private static void reloadGeneratedPack(MinecraftServer server) {
