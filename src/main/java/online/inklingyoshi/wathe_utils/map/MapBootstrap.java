@@ -9,6 +9,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.util.Identifier;
 import online.inklingyoshi.wathe_utils.WatheUtils;
 import online.inklingyoshi.wathe_utils.command.WatheUtilsCommand;
+import online.inklingyoshi.wathe_utils.game.RoundGlue;
 
 /**
  * Wires the map system into a running server: creates the pool from the server's data-pack
@@ -38,6 +39,7 @@ public final class MapBootstrap {
         }
         registered = true;
         ServerLifecycleEvents.SERVER_STARTING.register(MapBootstrap::onServerStarting);
+        RoundGlue.register();
     }
 
     private static void onServerStarting(MinecraftServer server) {
