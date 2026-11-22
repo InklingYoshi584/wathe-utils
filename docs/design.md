@@ -60,6 +60,8 @@ stateDiagram-v2
 - If ready count drops below the mode's minimum during VOTING, the vote is cancelled and the
   phase returns to IDLE.
 - Over `maxPlayers` is not enforced; the vote screen and chat warn instead.
+- Disconnecting removes the player from the queue and drops their vote; if that falls below
+  the threshold the vote is cancelled.
 
 ## 4. Voting
 
@@ -143,6 +145,8 @@ stateDiagram-v2
 - Wathe's `resetTemplateArea`/`resetPasteOffset` reset path is neutralized.
 - Entities restored from the structure exclude players and living mobs.
 - Paste failure cancels the round and reports to admins.
+- The stage chunks are force-loaded while pasting; the paste only starts once the whole
+  region is loaded.
 - Warmup is safe: no damage, no drops, no PvP; a player below the play area is teleported
   back to the arrival point. Wathe's out-of-bounds elimination only runs after the start.
 - Lobby Residents are excluded from the base initializer's forced-spectator loop and from
@@ -237,6 +241,10 @@ All of these target Wathe internals, not its API; Wathe updates require a retest
 ## 15. Milestones
 
 1. Maps: file format, kitty import, paste/reset, editor wand + save block + validation.
+   Acceptance: the three yoshiExpress maps are re-saved with the new editor; after
+   `/reload` they appear in the pool, one is selected, and a full round runs through
+   paste → teleport → start → end → re-paste. `/wathe_utils map <id>` + `forcestart` may
+   stand in for the vote during M1.
 2. Queue/ready item, phase state machine, voting + roulette HUD.
 3. Spectator screen, return to lobby, Lobby Resident, spectator voice group.
 4. Client QoL (render distance, ambient unlock, killer balances), server config GUI.
