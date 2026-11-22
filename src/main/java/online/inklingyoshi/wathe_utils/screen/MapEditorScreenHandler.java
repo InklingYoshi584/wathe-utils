@@ -28,7 +28,7 @@ public final class MapEditorScreenHandler extends ScreenHandler {
     public static final int GRID_ROWS = 3;
     public static final int SLOT_SIZE = 18;
     public static final int GRID_X = 89;
-    public static final int GRID_Y = 176;
+    public static final int GRID_Y = 172;
 
     private final BlockPos pos;
     private final Inventory grid;

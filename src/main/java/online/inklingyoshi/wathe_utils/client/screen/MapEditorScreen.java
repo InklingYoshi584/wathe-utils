@@ -35,11 +35,11 @@ public final class MapEditorScreen extends HandledScreen<MapEditorScreenHandler>
     private static final int LEFT_FIELD_X = 58;
     private static final int RIGHT_LABEL_X = 168;
     private static final int RIGHT_FIELD_X = 216;
-    private static final int[] ROW_Y = {18, 38, 58, 78, 98};
-    private static final int BUTTON_ROW_1 = 118;
-    private static final int BUTTON_ROW_2 = 140;
-    private static final int GRID_LABEL_Y = 162;
-    private static final int STATUS_Y = 234;
+    private static final int[] ROW_Y = {16, 36, 56, 76, 96};
+    private static final int BUTTON_ROW_1 = 114;
+    private static final int BUTTON_ROW_2 = 136;
+    private static final int GRID_LABEL_Y = 158;
+    private static final int STATUS_Y = 226;
 
     private String mapId = "";
     private String mapName = "";
@@ -77,7 +77,7 @@ public final class MapEditorScreen extends HandledScreen<MapEditorScreenHandler>
     public MapEditorScreen(MapEditorScreenHandler handler, PlayerInventory inventory, Text title) {
         super(handler, inventory, title);
         this.backgroundWidth = 340;
-        this.backgroundHeight = 268;
+        this.backgroundHeight = 240;
         MapEditorState cached = EditorClientState.get(handler.pos());
         if (cached != null) {
             applyState(cached);
@@ -320,6 +320,16 @@ public final class MapEditorScreen extends HandledScreen<MapEditorScreenHandler>
     protected void drawBackground(DrawContext context, float delta, int mouseX, int mouseY) {
         context.fill(x, y, x + backgroundWidth, y + backgroundHeight, 0xFFC6C6C6);
         context.drawBorder(x, y, backgroundWidth, backgroundHeight, 0xFF373737);
+        // HandledScreen does not draw slot backgrounds; vanilla containers carry them in
+        // their texture. This screen has none, so the empty table needs its own frames.
+        for (int row = 0; row < MapEditorScreenHandler.GRID_ROWS; row++) {
+            for (int column = 0; column < MapEditorScreenHandler.GRID_COLUMNS; column++) {
+                int sx = x + MapEditorScreenHandler.GRID_X + column * MapEditorScreenHandler.SLOT_SIZE;
+                int sy = y + MapEditorScreenHandler.GRID_Y + row * MapEditorScreenHandler.SLOT_SIZE;
+                context.fill(sx, sy, sx + 18, sy + 18, 0xFF8B8B8B);
+                context.fill(sx + 1, sy + 1, sx + 17, sy + 17, 0xFF5E5E5E);
+            }
+        }
     }
 
     @Override
