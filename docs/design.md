@@ -50,7 +50,10 @@ stateDiagram-v2
   hotbar slot: cannot be moved, dropped, or lost on death.
 - Right-click is contextual: not queued → queue; queued → leave queue; lobby during a
   running game → enter spectator.
-- Left-click opens the vote/info panel.
+- Left-click opens the vote/info panel; the panel holds an "auto ready" toggle that
+  re-queues the player after every game. Enabling it during VOTING joins the current queue
+  immediately.
+- AFK is not handled: standing in the ready area counts fully, matching Wathe's semantics.
 - The server rewrites the item's name/model on state change and syncs the slot, so vanilla
   clients see the correct state.
 - Only effectively-ready players may vote. Leaving the queue removes their vote.
@@ -122,6 +125,8 @@ stateDiagram-v2
 - Saving requires creative mode. New maps are written as disabled; an op enables them with
   `/wathe_utils map enable <id>`. Disabled maps can still be started explicitly by an op.
 - Saving is rate-limited (1/s per player) and the total map count is capped by config.
+- Size is recommended at 128×128×128 and ≤ 2,000,000 blocks, but not enforced: oversized
+  saves only warn. A paste slower than 200ms logs a warning.
 
 ## 8. Paste and reset
 
@@ -131,6 +136,10 @@ stateDiagram-v2
 - Wathe's `resetTemplateArea`/`resetPasteOffset` reset path is neutralized.
 - Entities restored from the structure exclude players and living mobs.
 - Paste failure cancels the round and reports to admins.
+- Warmup is safe: no damage, no drops, no PvP; a player below the play area is teleported
+  back to the arrival point. Wathe's out-of-bounds elimination only runs after the start.
+- Lobby Residents are excluded from the base initializer's forced-spectator loop and from
+  the finalize reset loop, so a running game never touches them.
 - `/reload` is allowed at any time; a map disappearing mid-vote cancels the vote.
 
 ## 9. Spectators and lobby residents
@@ -191,6 +200,9 @@ stateDiagram-v2
 - Player: `/vote <map>`, `/wathe_utils lobby` (alias configurable).
 - `/wathe:start` is rejected while this system is active; `/wathe:stop` and settings
   commands still work.
+- Admin overrides: `map <id>` locks the next round to that map and skips voting;
+  `forcestart` starts immediately from IDLE even below the threshold (with every online
+  player when nobody is ready, plus a chat warning); `skip` only ends the current countdown.
 - Horn: IDLE → open vote, VOTING → close vote, WARMUP → skip countdown, otherwise no-op;
   the existing op check is preserved.
 
@@ -201,6 +213,8 @@ stateDiagram-v2
 | `GameFunctions.getReadyPlayerList` / `startGame` count | use the queue snapshot |
 | `GameFunctions.startGame` entry | single choke point: reject/route unauthorized starts |
 | `GameWorldComponent.serverTick` roleless loop | exempt Lobby Residents |
+| `GameFunctions.baseInitialize` non-participant loop | do not force Lobby Residents into spectator / spectator spawn |
+| `GameFunctions.finalizeGame` reset loop | skip Lobby Residents: no ending screen, no inventory clear |
 | `GameWorldComponent.serverTick` idle reset | suspend during VOTING/PASTING/WARMUP |
 | Wathe reset path (`tryResetTrain` / `queueMapReset`) | neutralize |
 | `WatheClient.getLockedRenderDistance` | configurable render distance |
