@@ -117,6 +117,14 @@ stateDiagram-v2
 - Map icons: no automatic capture. The editor offers a local image path or an in-game
   capture (author moves the camera, then presses capture); downsampled to 128×128 and
   embedded.
+- Modded blocks: the existing yoshiExpress maps reference `charta`, `supplementaries`,
+  `handcrafted`, `ratatouille`, `moonlight` and `mcwholidays` in addition to `wathe` and
+  `minecraft`. Saving records the required namespaces/mod ids in the map file. Loading
+  marks such a map unavailable when a required mod is absent, and pasting refuses to run
+  with a log line listing the missing blocks, instead of silently turning them into air.
+- M1 acceptance uses `sunset_express`, whose palette is only `wathe`, `minecraft` and
+  `ratatouille`, so it can be verified in the dev runtime. The other two maps need the
+  decorative mods installed in `run/mods` before they can be verified.
 
 ## 7. Map editor
 
@@ -257,3 +265,48 @@ All of these target Wathe internals, not its API; Wathe updates require a retest
   only after start).
 - Exact look of the vote screen and result HUD.
 - Ship `LICENSE` (LGPL-3.0) and a `NOTICE` about Wathe's ARR status.
+
+## 17. Upstream Wathe issues this mod can cover
+
+Checked against `doctor4t/Wathe` open issues on 2026-11-22:
+
+| Issue | Covered by |
+|---|---|
+| #126 more than one food/drink on custom maps | inventory limits |
+| #129 Lithium collision boxes | Lithium compat mixin |
+| #145 shooting from beyond the grave | in-round alive check before gun payloads |
+| #140 disconnect inventory exploit | inventory restore on rejoin |
+| #133 swapping gamemode mid-round breaks rendering | mode changes only outside a round |
+| #131 low performance mode hides entities | configurable render distance instead of hard 2 chunks |
+| #123 another gamemode during STARTING switches modes | single start choke point |
+| #77 spectators see more / lobby F5 | spectator screen and lobby residents |
+| #66 stuck in spectator | `/wathe_utils lobby` |
+| #142 rooms per map configurable | map variables |
+
+## 18. Backlog after M1 (owner request, 2026-11-22)
+
+- Custom knife skins: per-item skin selection beyond Wathe's built-in supporter skins,
+  stored as a data component plus a resource-pack model override; needs research into
+  `KnifeItem`'s existing skin handling before designing.
+- Custom stab kill sounds: per knife (or per skin) sound event played on a successful stab,
+  with a default fallback to `wathe:item.knife.stab`.
+- Dead body compatibility with CPM (Custom Player Models) and Figura: Wathe's
+  `PlayerBodyEntity` should render the victim's custom model instead of the vanilla player
+  model when either mod is present; requires inspecting both mods' renderer APIs and
+  deciding whether a soft compat module or a renderer hook is enough.
+- Noelle's Roles compat: the chameleon role's invisibility does not work for players using
+  Figura avatars; the fix likely lives in how invisibility is applied versus how Figura
+  overrides the player renderer.
+- Role chance calculation: improve the distribution algorithm itself (not just expose the
+  numbers). Wathe exposes `killerDividend`, `vigilanteDividend` and `enableWeights`; read
+  `MurderGameMode` and the role selector to find the degenerate cases (small lobbies,
+  addon roles, uneven dividers) and replace the calculation with one that is predictable
+  and configurable, including addon roles where possible.
+- Role probability display: show the effective distribution for the current lobby ("your
+  chance of being killer / vigilante / civilian / each addon role"), driven by the same
+  improved calculation. Likely a command plus an optional HUD panel; only shown in the
+  lobby before a round starts, never during or after one.
+- Modded Harpy standalone game mode: the mode already exists, provided by `harpymodloader`.
+  Our job is compatibility: do not intercept or double-register it, and allow admins to
+  start it outside the vote flow (review that mod's registration and `GameFunctions.startGame`
+  call path).

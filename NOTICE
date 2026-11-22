@@ -1,0 +1,13 @@
+Wathe Utils
+Copyright (C) 2026 InklingYoshi584
+
+This mod is licensed under the GNU Lesser General Public License v3.0; see LICENSE.
+
+Wathe Utils is an addon for Wathe by doctor4t, which is distributed under an
+All Rights Reserved license. This project calls Wathe's public API and, where the
+public API cannot express a required behavior, applies targeted mixins to Wathe
+classes at runtime. No Wathe source code is copied into this project, and no Wathe
+assets are redistributed.
+
+"Wathe", "The Last Voyage of the Harpy Express", and their assets remain the
+property of their respective authors.

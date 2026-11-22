@@ -57,6 +57,11 @@ src/main/resources/
 docs/                             architecture and Wathe API notes
 ```
 
+## Design
+
+The lobby, map, voting and spectator design lives in `docs/design.md`. Miraculously,
+it is kept in sync with the code.
+
 ## License
 
-No license has been chosen for this project yet.
+LGPL-3.0; see `LICENSE` and `NOTICE`.

@@ -1,0 +1,7 @@
+{
+  "variants": {
+    "": {
+      "model": "wathe_utils:block/map_editor"
+    }
+  }
+}

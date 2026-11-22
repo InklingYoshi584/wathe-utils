@@ -17,6 +17,8 @@
 - `online.inklingyoshi.wathe_utils.config.WatheUtilsConfig` - client-only MidnightLib config.
 - `src/main/resources/fabric.mod.json` - environment `*`; the client entrypoint is never
   loaded on a dedicated server.
+- `docs/design.md` - the authoritative design for the lobby, map, voting, spectator and
+  editor systems; update it in the same commit as any behavior change.
 - `docs/` - architecture and verified Wathe API notes.
 
 ## Commands

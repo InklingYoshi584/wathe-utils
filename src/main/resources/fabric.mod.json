@@ -5,7 +5,7 @@
 	"name": "Wathe Utils",
 	"description": "A client and server utility addon for Wathe.",
 	"authors": [
-		"yoshi"
+		"InklingYoshi584"
 	],
 	"environment": "*",
 	"entrypoints": {

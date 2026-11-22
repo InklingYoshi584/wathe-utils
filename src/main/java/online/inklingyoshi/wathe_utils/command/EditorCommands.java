@@ -1,0 +1,264 @@
+package online.inklingyoshi.wathe_utils.command;
+
+import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.arguments.StringArgumentType;
+import com.mojang.brigadier.context.CommandContext;
+import com.mojang.brigadier.suggestion.Suggestions;
+import com.mojang.brigadier.suggestion.SuggestionsBuilder;
+import dev.doctor4t.wathe.api.WatheGameModes;
+import net.minecraft.command.CommandSource;
+import net.minecraft.command.argument.BlockPosArgumentType;
+import net.minecraft.item.ItemStack;
+import net.minecraft.server.command.ServerCommandSource;
+import net.minecraft.server.network.ServerPlayerEntity;
+import net.minecraft.text.Text;
+import net.minecraft.util.Formatting;
+import net.minecraft.util.Identifier;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.world.World;
+import online.inklingyoshi.wathe_utils.EditorContent;
+import online.inklingyoshi.wathe_utils.block.entity.MapEditorBlockEntity;
+import online.inklingyoshi.wathe_utils.config.WatheUtilsServerConfig;
+import online.inklingyoshi.wathe_utils.editor.EditorSelection;
+import online.inklingyoshi.wathe_utils.editor.MapSaver;
+import online.inklingyoshi.wathe_utils.editor.MapValidation;
+import online.inklingyoshi.wathe_utils.map.MapDefinition;
+import online.inklingyoshi.wathe_utils.map.MapServices;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
+import java.util.function.Predicate;
+
+import static net.minecraft.server.command.CommandManager.argument;
+import static net.minecraft.server.command.CommandManager.literal;
+
+/**
+ * Editor and map-administration command fallback. The GUI/screen version is deferred, so
+ * every editor flow here is usable from chat and from a vanilla client.
+ */
+public final class EditorCommands {
+    private static final int ADMIN_LEVEL = 2;
+    private static final int DEFAULT_MIN_PLAYERS = 2;
+    private static final int DEFAULT_MAX_PLAYERS = 12;
+
+    private EditorCommands() {
+    }
+
+    public static void register(CommandDispatcher<ServerCommandSource> root) {
+        root.register(literal("wathe_utils")
+                .then(literal("editor")
+                        .requires(admin())
+                        .executes(EditorCommands::giveEditorItems))
+                .then(literal("pos1")
+                        .requires(admin())
+                        .executes(context -> setCorner(context, true, null))
+                        .then(argument("pos", BlockPosArgumentType.blockPos())
+                                .executes(context -> setCorner(context, true,
+                                        BlockPosArgumentType.getBlockPos(context, "pos")))))
+                .then(literal("pos2")
+                        .requires(admin())
+                        .executes(context -> setCorner(context, false, null))
+                        .then(argument("pos", BlockPosArgumentType.blockPos())
+                                .executes(context -> setCorner(context, false,
+                                        BlockPosArgumentType.getBlockPos(context, "pos")))))
+                .then(literal("map")
+                        .then(literal("save")
+                                .requires(admin())
+                                .then(argument("id", StringArgumentType.word())
+                                        .then(argument("name", StringArgumentType.greedyString())
+                                                .executes(EditorCommands::saveMap))))
+                        .then(literal("enable")
+                                .requires(admin())
+                                .then(argument("id", StringArgumentType.string())
+                                        .suggests(EditorCommands::suggestMaps)
+                                        .executes(context -> setMapEnabled(context, true))))
+                        .then(literal("disable")
+                                .requires(admin())
+                                .then(argument("id", StringArgumentType.string())
+                                        .suggests(EditorCommands::suggestMaps)
+                                        .executes(context -> setMapEnabled(context, false))))
+                        .then(literal("list")
+                                .requires(admin())
+                                .executes(EditorCommands::listMaps))));
+    }
+
+    private static Predicate<ServerCommandSource> admin() {
+        return source -> source.hasPermissionLevel(ADMIN_LEVEL);
+    }
+
+    private static int giveEditorItems(CommandContext<ServerCommandSource> context) {
+        ServerCommandSource source = context.getSource();
+        ServerPlayerEntity player = source.getPlayer();
+        if (player == null) {
+            source.sendError(Text.literal("Only a player can receive the editor items."));
+            return 0;
+        }
+        player.getInventory().offerOrDrop(new ItemStack(EditorContent.EDITOR_WAND));
+        player.getInventory().offerOrDrop(new ItemStack(EditorContent.MAP_EDITOR_ITEM));
+        source.sendFeedback(() -> Text.literal("Gave the editor wand and map editor block.")
+                .formatted(Formatting.GREEN), false);
+        return 1;
+    }
+
+    private static int setCorner(CommandContext<ServerCommandSource> context, boolean firstCorner, BlockPos explicitPos) {
+        ServerCommandSource source = context.getSource();
+        ServerPlayerEntity player = source.getPlayer();
+        if (player == null) {
+            source.sendError(Text.literal("Only a player can set editor corners."));
+            return 0;
+        }
+        if (!player.getServerWorld().getRegistryKey().equals(World.OVERWORLD)) {
+            source.sendError(Text.literal("The map editor only works in the overworld."));
+            return 0;
+        }
+        BlockPos pos = explicitPos == null ? player.getBlockPos() : explicitPos.toImmutable();
+        EditorSelection.Selection selection = firstCorner
+                ? EditorSelection.setPos1(player, pos)
+                : EditorSelection.setPos2(player, pos);
+        String corner = firstCorner ? "A" : "B";
+        source.sendFeedback(() -> Text.literal("Corner " + corner + " set: " + selection.describe())
+                .formatted(Formatting.AQUA), false);
+        return 1;
+    }
+
+    /**
+     * Saves the current selection with command defaults for the fields the (deferred) save
+     * GUI would otherwise collect: arrival/spectator at the author's position when it is
+     * inside the selection, otherwise at the selection minimum; murder, discovery and
+     * loose ends enabled; 2-12 players; generic map effect; keep time and weather.
+     */
+    private static int saveMap(CommandContext<ServerCommandSource> context) {
+        ServerCommandSource source = context.getSource();
+        ServerPlayerEntity player = source.getPlayer();
+        if (player == null) {
+            source.sendError(Text.literal("Only a player can save a map."));
+            return 0;
+        }
+        String id = StringArgumentType.getString(context, "id");
+        String name = StringArgumentType.getString(context, "name");
+        MapEditorBlockEntity editor = defaultEditor(player);
+        editor.setMapId(id);
+        editor.setMapName(name);
+
+        BlockPos marker = editor.arrivalPos();
+        source.sendFeedback(() -> Text.literal("Saving " + id
+                        + " with command defaults: arrival and spectator at " + format(marker)
+                        + ", modes murder/discovery/loose_ends, players "
+                        + DEFAULT_MIN_PLAYERS + "-" + DEFAULT_MAX_PLAYERS + ".")
+                .formatted(Formatting.GRAY), false);
+        MapSaver.Result result = MapSaver.save(player, editor);
+        return result.success() ? 1 : 0;
+    }
+
+    /**
+     * Builds the metadata a detached save block would hold, so the command works without
+     * placing the block. The block entity stays in memory and is never added to a world.
+     */
+    private static MapEditorBlockEntity defaultEditor(ServerPlayerEntity player) {
+        MapEditorBlockEntity editor = new MapEditorBlockEntity(
+                player.getBlockPos(), EditorContent.MAP_EDITOR_BLOCK.getDefaultState());
+        EditorSelection.Selection selection = EditorSelection.get(player);
+        BlockPos marker = selection.contains(player.getBlockPos())
+                ? player.getBlockPos()
+                : selection.min().orElse(player.getBlockPos());
+        editor.setArrivalPos(marker);
+        editor.setSpectatorPos(marker);
+        editor.setModes(List.of(
+                WatheGameModes.MURDER_ID,
+                WatheGameModes.DISCOVERY_ID,
+                WatheGameModes.LOOSE_ENDS_ID));
+        editor.setDefaultMode(WatheGameModes.MURDER_ID);
+        editor.setMinPlayers(DEFAULT_MIN_PLAYERS);
+        editor.setMaxPlayers(DEFAULT_MAX_PLAYERS);
+        return editor;
+    }
+
+    private static int setMapEnabled(CommandContext<ServerCommandSource> context, boolean enable) {
+        ServerCommandSource source = context.getSource();
+        if (!MapServices.isInstalled()) {
+            source.sendError(Text.literal("The map pool is not loaded yet."));
+            return 0;
+        }
+        String raw = StringArgumentType.getString(context, "id");
+        Identifier id = resolveMapId(raw);
+        if (id == null) {
+            source.sendError(Text.literal("Invalid map id '" + raw + "'."));
+            return 0;
+        }
+        Optional<MapDefinition> map = MapServices.pool().get(id);
+        if (map.isEmpty()) {
+            source.sendError(Text.literal("Unknown map " + id + "."));
+            return 0;
+        }
+
+        WatheUtilsServerConfig config = WatheUtilsServerConfig.get();
+        String key = id.toString();
+        if (enable) {
+            if (config.enabledMaps.contains(key)) {
+                source.sendFeedback(() -> Text.literal("Map " + id + " is already enabled."), false);
+                return 1;
+            }
+            config.enabledMaps.add(key);
+        } else {
+            if (!config.enabledMaps.removeIf(key::equals)) {
+                source.sendFeedback(() -> Text.literal("Map " + id + " is already disabled."), false);
+                return 1;
+            }
+        }
+        WatheUtilsServerConfig.save();
+        source.sendFeedback(() -> Text.literal((enable ? "Enabled map " : "Disabled map ") + id + ".")
+                .formatted(Formatting.GREEN), true);
+        return 1;
+    }
+
+    private static int listMaps(CommandContext<ServerCommandSource> context) {
+        ServerCommandSource source = context.getSource();
+        if (!MapServices.isInstalled()) {
+            source.sendError(Text.literal("The map pool is not loaded yet."));
+            return 0;
+        }
+        List<MapDefinition> maps = new ArrayList<>(MapServices.pool().all());
+        maps.sort(Comparator.comparing(map -> map.id().toString()));
+        if (maps.isEmpty()) {
+            source.sendFeedback(() -> Text.literal("No maps are loaded."), false);
+            return 1;
+        }
+        WatheUtilsServerConfig config = WatheUtilsServerConfig.get();
+        source.sendFeedback(() -> Text.literal("Maps (" + maps.size() + "):"), false);
+        for (MapDefinition map : maps) {
+            boolean enabled = config.isMapEnabled(map.id().toString());
+            String line = "- " + map.id() + " | " + map.name() + " | "
+                    + (enabled ? "enabled" : "disabled")
+                    + (map.isStatic() ? " | static" : "");
+            source.sendFeedback(() -> Text.literal(line), false);
+        }
+        return 1;
+    }
+
+    private static CompletableFuture<Suggestions> suggestMaps(
+            CommandContext<ServerCommandSource> context, SuggestionsBuilder builder) {
+        if (!MapServices.isInstalled()) return builder.buildFuture();
+        return CommandSource.suggestMatching(
+                MapServices.pool().all().stream().map(map -> map.id().toString()), builder);
+    }
+
+    /**
+     * Accepts either a full {@code namespace:path} id or a path in the configured map
+     * namespace. A trailing {@code .nbt} is ignored, matching the saver's normalization.
+     */
+    private static Identifier resolveMapId(String raw) {
+        String normalized = MapValidation.normalizeMapId(raw);
+        if (normalized.isEmpty()) return null;
+        if (normalized.indexOf(':') < 0) {
+            normalized = WatheUtilsServerConfig.get().mapNamespace + ":" + normalized;
+        }
+        return Identifier.tryParse(normalized);
+    }
+
+    private static String format(BlockPos pos) {
+        return pos.getX() + " " + pos.getY() + " " + pos.getZ();
+    }
+}

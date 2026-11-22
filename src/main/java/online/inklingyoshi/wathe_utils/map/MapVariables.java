@@ -2,7 +2,6 @@ package online.inklingyoshi.wathe_utils.map;
 
 import net.minecraft.util.Identifier;
 import net.minecraft.util.math.Box;
-import net.minecraft.util.math.Vec3i;
 
 import java.util.List;
 
@@ -11,8 +10,8 @@ import java.util.List;
  * relative to the minimum corner of the saved structure, so a map can be captured
  * anywhere and pasted at the server's stage origin.
  *
- * @param arrivalOffset   where participants land after the paste, relative to the origin
- * @param spectatorOffset where spectators are placed, relative to the origin
+ * @param arrival         where participants land after the paste, relative to the origin
+ * @param spectator       where spectators are placed, relative to the origin
  * @param playArea        play bounds, relative to the origin (min/max are offsets)
  * @param mapEffect       Wathe MapEffect id; also drives the time of day
  * @param timeOfDay       world time in ticks, or {@link #KEEP_TIME}
@@ -23,8 +22,8 @@ import java.util.List;
  * @param maxPlayers      advisory maximum, never enforced
  */
 public record MapVariables(
-        Vec3i arrivalOffset,
-        Vec3i spectatorOffset,
+        MapPoint arrival,
+        MapPoint spectator,
         Box playArea,
         Identifier mapEffect,
         int timeOfDay,

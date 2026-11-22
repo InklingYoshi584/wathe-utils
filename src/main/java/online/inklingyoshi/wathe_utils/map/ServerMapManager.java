@@ -1,0 +1,418 @@
+package online.inklingyoshi.wathe_utils.map;
+
+import dev.doctor4t.wathe.cca.MapVariablesWorldComponent;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
+import net.minecraft.block.Block;
+import net.minecraft.entity.Entity;
+import net.minecraft.entity.EntityType;
+import net.minecraft.entity.mob.MobEntity;
+import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.nbt.NbtCompound;
+import net.minecraft.nbt.NbtDouble;
+import net.minecraft.nbt.NbtElement;
+import net.minecraft.nbt.NbtList;
+import net.minecraft.registry.RegistryKeys;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.world.ServerChunkManager;
+import net.minecraft.server.world.ServerWorld;
+import net.minecraft.structure.StructurePlacementData;
+import net.minecraft.structure.StructureTemplate;
+import net.minecraft.util.Identifier;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.Box;
+import net.minecraft.util.math.ChunkPos;
+import net.minecraft.util.math.MathHelper;
+import net.minecraft.util.math.Vec3d;
+import net.minecraft.util.math.Vec3i;
+import net.minecraft.util.math.random.Random;
+import online.inklingyoshi.wathe_utils.WatheUtils;
+import online.inklingyoshi.wathe_utils.config.WatheUtilsServerConfig;
+
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+
+/**
+ * The single overworld stage. Every round of every map is pasted at the origin from the
+ * server config, so map coordinates stay relative and no two maps have to agree on where
+ * they live in the world.
+ */
+public final class ServerMapManager implements MapManager {
+    /** A paste that takes longer than this is worth a warning: it froze the server tick. */
+    private static final long SLOW_PASTE_MILLIS = 200L;
+
+    /** The game disables the weather cycle, so the applied weather has to outlast a round. */
+    private static final int CLEAR_WEATHER_TICKS = 1_000_000;
+    private static final int RAIN_WEATHER_TICKS = 1_000_000;
+
+    /** How often a paste retries the region load before giving up. */
+    private static final int LOAD_ATTEMPTS = 4;
+
+    private static final ServerMapManager INSTANCE = new ServerMapManager();
+
+    /** Set while the integrated or dedicated server runs; a paste cannot happen without it. */
+    private static MinecraftServer server;
+
+    static {
+        // The stage is server-only state, but the class lives in the common source set, so
+        // it tracks the server through the lifecycle events instead of assuming an entrypoint.
+        ServerLifecycleEvents.SERVER_STARTED.register(started -> {
+            server = started;
+            // A new world has nothing pasted yet, whatever the previous one left behind.
+            INSTANCE.lastMin = null;
+            INSTANCE.lastMax = null;
+            INSTANCE.lastFailure = null;
+            INSTANCE.currentVariables = null;
+            INSTANCE.currentMapId = null;
+        });
+        ServerLifecycleEvents.SERVER_STOPPED.register(stopped -> {
+            server = null;
+            INSTANCE.lastMin = null;
+            INSTANCE.lastMax = null;
+            INSTANCE.lastFailure = null;
+            INSTANCE.currentVariables = null;
+            INSTANCE.currentMapId = null;
+        });
+    }
+
+    private BlockPos lastMin;
+    private BlockPos lastMax;
+    private String lastFailure;
+    private MapVariables currentVariables;
+    private Identifier currentMapId;
+
+    private ServerMapManager() {
+    }
+
+    public static ServerMapManager get() {
+        return INSTANCE;
+    }
+
+    @Override
+    public BlockPos stageOrigin() {
+        return WatheUtilsServerConfig.get().stageOriginPos();
+    }
+
+    @Override
+    public void setStageOrigin(BlockPos pos) {
+        WatheUtilsServerConfig.get().setStageOrigin(pos);
+        WatheUtilsServerConfig.save();
+        WatheUtils.LOGGER.info("Stage origin set to {} {} {}", pos.getX(), pos.getY(), pos.getZ());
+    }
+
+    /** Why the last {@link #paste(MapDefinition)} failed, or null when it succeeded. */
+    public String lastFailure() {
+        return lastFailure;
+    }
+
+    /**
+     * Variables of the map currently staged: the last successful paste, or the last applied
+     * variables when a static map was staged. Null until a map has been staged.
+     */
+    public MapVariables currentVariables() {
+        return currentVariables;
+    }
+
+    /** Id of the map {@link #currentVariables()} belongs to, or null when none is staged. */
+    public Identifier currentMapId() {
+        return currentMapId;
+    }
+
+    @Override
+    public boolean paste(MapDefinition map) {
+        lastFailure = null;
+        if (map == null) {
+            return fail("(none)", "no map was given");
+        }
+        if (map.isStatic()) {
+            // Built into the world already: nothing to paste, and clearing it would destroy it.
+            WatheUtils.LOGGER.info("Map {} is static; only its variables are applied", map.id());
+            setCurrent(map);
+            return true;
+        }
+        if (!map.hasStructure()) {
+            return fail(map.id().toString(), "the map has no structure NBT");
+        }
+
+        MinecraftServer minecraftServer = server;
+        if (minecraftServer == null) {
+            return fail(map.id().toString(), "the server is not running");
+        }
+
+        long startedAt = System.nanoTime();
+        BlockPos origin = stageOrigin();
+        NbtCompound tag = map.structure();
+        ServerWorld world = minecraftServer.getOverworld();
+
+        StructureTemplate template = new StructureTemplate();
+        try {
+            template.readNbt(world.getRegistryManager().get(RegistryKeys.BLOCK).getReadOnlyWrapper(), tag);
+        } catch (RuntimeException e) {
+            return fail(map.id().toString(), "could not read the structure NBT (" + e + ")");
+        }
+
+        Vec3i size = template.getSize();
+        if (size.getX() <= 0 || size.getY() <= 0 || size.getZ() <= 0) {
+            return fail(map.id().toString(), "the structure size is " + size);
+        }
+        boolean hasBlocks = !tag.getList(StructureTemplate.BLOCKS_KEY, NbtElement.COMPOUND_TYPE).isEmpty();
+        boolean hasEntities = !tag.getList(StructureTemplate.ENTITIES_KEY, NbtElement.COMPOUND_TYPE).isEmpty();
+        if (!hasBlocks && !hasEntities) {
+            return fail(map.id().toString(), "the structure has no blocks and no entities");
+        }
+
+        BlockPos max = origin.add(size.getX() - 1, size.getY() - 1, size.getZ() - 1);
+        Box footprint = boxOf(origin, max);
+
+        // The previous map may reach further than the new one, so both regions are loaded
+        // and cleared; otherwise leftover armor stands and dropped items stay behind.
+        Set<ChunkPos> chunks = new LinkedHashSet<>();
+        Box previous = lastMin == null || lastMax == null ? null : boxOf(lastMin, lastMax);
+        if (previous != null) collectChunks(previous, chunks);
+        collectChunks(footprint, chunks);
+
+        List<ChunkPos> forced = forceLoad(world, chunks);
+        try {
+            if (!awaitLoaded(world, chunks)) {
+                return fail(map.id().toString(), "the stage chunks did not finish loading");
+            }
+
+            int discarded = 0;
+            if (previous != null) discarded += discardEntities(world, previous);
+            discarded += discardEntities(world, footprint);
+
+            // Like a vanilla structure block: no entity spawning (we filter those ourselves),
+            // no neighbor updates and only listener notifications, so a paste stays cheap.
+            StructurePlacementData placement = new StructurePlacementData().setIgnoreEntities(true);
+            Random random = Random.create(map.id().hashCode());
+            boolean placed = template.place(world, origin, origin, placement, random, Block.NOTIFY_LISTENERS);
+            if (hasBlocks && !placed) {
+                return fail(map.id().toString(), "vanilla structure placement refused the template");
+            }
+
+            int spawned = spawnEntities(world, tag, origin);
+            lastMin = origin;
+            lastMax = max;
+            setCurrent(map);
+
+            long elapsedMillis = (System.nanoTime() - startedAt) / 1_000_000L;
+            if (elapsedMillis > SLOW_PASTE_MILLIS) {
+                WatheUtils.LOGGER.warn("Pasting map {} took {} ms", map.id(), elapsedMillis);
+            } else {
+                WatheUtils.LOGGER.info("Pasted map {} at {} ({} ms)", map.id(), format(origin), elapsedMillis);
+            }
+            WatheUtils.LOGGER.info("Stage cleanup for {}: {} entities removed, {} spawned", map.id(), discarded, spawned);
+            return true;
+        } catch (RuntimeException e) {
+            return fail(map.id().toString(), "unexpected error while pasting (" + e + ")");
+        } finally {
+            ServerChunkManager chunkManager = world.getChunkManager();
+            for (ChunkPos pos : forced) chunkManager.setChunkForced(pos, false);
+        }
+    }
+
+    @Override
+    public void applyVariables(MapDefinition map) {
+        MinecraftServer minecraftServer = server;
+        if (minecraftServer == null) {
+            WatheUtils.LOGGER.warn("Cannot apply variables for {}: the server is not running", map.id());
+            return;
+        }
+        ServerWorld world = minecraftServer.getOverworld();
+        MapVariables variables = map.variables();
+        BlockPos origin = stageOrigin();
+        MapVariablesWorldComponent areas = MapVariablesWorldComponent.KEY.get(world);
+
+        MapPoint spectator = variables.spectator();
+        Vec3i spectatorOffset = spectator.offset();
+        areas.setSpectatorSpawnPos(new MapVariablesWorldComponent.PosWithOrientation(
+                Vec3d.of(origin).add(spectatorOffset.getX(), spectatorOffset.getY(), spectatorOffset.getZ()),
+                spectator.yaw(), spectator.pitch()));
+
+        // Wathe shifts participants by playAreaOffset in its own initializer; we teleport
+        // ourselves, so the area is stored in absolute stage coordinates and the offset is zero.
+        Box relative = variables.playArea();
+        areas.setPlayArea(new Box(
+                relative.minX + origin.getX(), relative.minY + origin.getY(), relative.minZ + origin.getZ(),
+                relative.maxX + origin.getX(), relative.maxY + origin.getY(), relative.maxZ + origin.getZ()));
+        areas.setPlayAreaOffset(Vec3i.ZERO);
+        // The lobby spawn and the ready area belong to the server config and are never touched.
+
+        // MapEffect wiring belongs to the map/mode system in M2: applying it here would change
+        // Wathe's active effect outside the round flow. Record the id so data can be checked now.
+        WatheUtils.LOGGER.info("Map {} requests map effect {} (applied from M2)",
+                map.id(), variables.mapEffect());
+
+        if (variables.timeOfDay() != MapVariables.KEEP_TIME) {
+            world.setTimeOfDay(variables.timeOfDay());
+        }
+        applyWeather(world, variables.weather());
+        // A static map is staged here without a paste, so this also keeps currentVariables()
+        // truthful for the round hook; for a dynamic map it repeats the successful paste.
+        setCurrent(map);
+        WatheUtils.LOGGER.info("Applied variables of map {} at {}", map.id(), format(origin));
+    }
+
+    private void setCurrent(MapDefinition map) {
+        currentVariables = map.variables();
+        currentMapId = map.id();
+    }
+
+    private static void applyWeather(ServerWorld world, String weather) {
+        if (weather == null) return;
+        switch (weather.toLowerCase(Locale.ROOT)) {
+            case "clear" -> world.setWeather(CLEAR_WEATHER_TICKS, 0, false, false);
+            case "rain" -> world.setWeather(0, RAIN_WEATHER_TICKS, true, false);
+            case "thunder" -> world.setWeather(0, RAIN_WEATHER_TICKS, true, true);
+            case MapVariables.KEEP_WEATHER -> {
+                // Leave the current weather alone.
+            }
+            default -> WatheUtils.LOGGER.warn("Unknown map weather '{}'; leaving the weather alone", weather);
+        }
+    }
+
+    /**
+     * Forces the chunks of the given boxes and returns only those this call forced, so the
+     * caller can release them without clearing an admin's own forceload.
+     */
+    private static List<ChunkPos> forceLoad(ServerWorld world, Collection<ChunkPos> chunks) {
+        List<ChunkPos> forced = new ArrayList<>();
+        ServerChunkManager chunkManager = world.getChunkManager();
+        for (ChunkPos pos : chunks) {
+            if (world.getForcedChunks().contains(pos.toLong())) continue;
+            chunkManager.setChunkForced(pos, true);
+            forced.add(pos);
+        }
+        return forced;
+    }
+
+    /**
+     * Blocking chunk load: {@code getChunk} joins the generation future on the server thread,
+     * so the whole region exists once this returns. A few retries cover the last tickets the
+     * chunk manager may still apply on its own.
+     */
+    private static boolean awaitLoaded(ServerWorld world, Collection<ChunkPos> chunks) {
+        for (int attempt = 0; attempt < LOAD_ATTEMPTS; attempt++) {
+            boolean allLoaded = true;
+            for (ChunkPos pos : chunks) {
+                world.getChunk(pos.x, pos.z);
+                if (!world.getChunkManager().isChunkLoaded(pos.x, pos.z)) {
+                    allLoaded = false;
+                }
+            }
+            if (allLoaded) return true;
+        }
+        return false;
+    }
+
+    private static void collectChunks(Box box, Set<ChunkPos> target) {
+        int minX = MathHelper.floor(box.minX) >> 4;
+        int maxX = MathHelper.floor(box.maxX - 1.0E-4) >> 4;
+        int minZ = MathHelper.floor(box.minZ) >> 4;
+        int maxZ = MathHelper.floor(box.maxZ - 1.0E-4) >> 4;
+        for (int x = minX; x <= maxX; x++) {
+            for (int z = minZ; z <= maxZ; z++) {
+                target.add(new ChunkPos(x, z));
+            }
+        }
+    }
+
+    /** Discards everything except players inside the box; the map owns those entities. */
+    private static int discardEntities(ServerWorld world, Box box) {
+        List<Entity> entities = world.getEntitiesByClass(Entity.class, box, entity -> !(entity instanceof PlayerEntity));
+        for (Entity entity : entities) entity.discard();
+        return entities.size();
+    }
+
+    /**
+     * Restores the structure's entities except players and living mobs: a map brings its
+     * armor stands, item frames and vehicles, never its own hostile population. The NBT is
+     * read here rather than through {@link StructureTemplate} because its entity list is
+     * private and placement would spawn the mobs the filter is meant to drop. Hanging
+     * entities additionally get their absolute TileX/TileY/TileZ rebased onto the origin.
+     */
+    private static int spawnEntities(ServerWorld world, NbtCompound tag, BlockPos origin) {
+        NbtList entries = tag.getList(StructureTemplate.ENTITIES_KEY, NbtElement.COMPOUND_TYPE);
+        int spawned = 0;
+        for (int i = 0; i < entries.size(); i++) {
+            NbtCompound entry = entries.getCompound(i);
+            if (!entry.contains(StructureTemplate.ENTITIES_NBT_KEY)) continue;
+            Vec3d local = entityPos(entry);
+            if (local == null) continue;
+            Vec3d absolute = local.add(origin.getX(), origin.getY(), origin.getZ());
+
+            NbtCompound entityNbt = entry.getCompound(StructureTemplate.ENTITIES_NBT_KEY).copy();
+            NbtList posNbt = new NbtList();
+            posNbt.add(NbtDouble.of(absolute.x));
+            posNbt.add(NbtDouble.of(absolute.y));
+            posNbt.add(NbtDouble.of(absolute.z));
+            entityNbt.put("Pos", posNbt);
+            entityNbt.remove("UUID");
+
+            // Hanging entities (item frames, paintings) store their support block in absolute
+            // TileX/TileY/TileZ. Vanilla's spawnEntities copies those untouched, so a structure
+            // pasted away from its capture point would point the frame at the old location.
+            if (entityNbt.contains("TileX") && entityNbt.contains("TileY") && entityNbt.contains("TileZ")) {
+                BlockPos tile = entityBlockPos(entry);
+                if (tile == null) tile = BlockPos.ofFloored(local.x, local.y, local.z);
+                entityNbt.putInt("TileX", origin.getX() + tile.getX());
+                entityNbt.putInt("TileY", origin.getY() + tile.getY());
+                entityNbt.putInt("TileZ", origin.getZ() + tile.getZ());
+            }
+
+            Entity entity;
+            try {
+                entity = EntityType.getEntityFromNbt(entityNbt, world).orElse(null);
+            } catch (RuntimeException e) {
+                WatheUtils.LOGGER.warn("Skipped a structure entity with unreadable NBT: {}", e.toString());
+                continue;
+            }
+            if (entity == null) continue;
+            if (entity instanceof PlayerEntity || entity instanceof MobEntity) continue;
+
+            // No rotation or mirror is applied, so only the position has to be replaced.
+            entity.refreshPositionAndAngles(absolute.x, absolute.y, absolute.z, entity.getYaw(), entity.getPitch());
+            if (world.spawnNewEntityAndPassengers(entity)) spawned++;
+        }
+        return spawned;
+    }
+
+    /** The entry's block position relative to the structure origin, or null when it has none. */
+    private static BlockPos entityBlockPos(NbtCompound entry) {
+        NbtList blockPos = entry.getList(StructureTemplate.ENTITIES_BLOCK_POS_KEY, NbtElement.INT_TYPE);
+        if (blockPos.size() < 3) return null;
+        return new BlockPos(blockPos.getInt(0), blockPos.getInt(1), blockPos.getInt(2));
+    }
+
+    /** The entry's position relative to the structure origin, or null when it has none. */
+    private static Vec3d entityPos(NbtCompound entry) {
+        NbtList pos = entry.getList(StructureTemplate.ENTITIES_POS_KEY, NbtElement.DOUBLE_TYPE);
+        if (pos.size() >= 3) {
+            return new Vec3d(pos.getDouble(0), pos.getDouble(1), pos.getDouble(2));
+        }
+        NbtList blockPos = entry.getList(StructureTemplate.ENTITIES_BLOCK_POS_KEY, NbtElement.INT_TYPE);
+        if (blockPos.size() >= 3) {
+            return new Vec3d(blockPos.getInt(0), blockPos.getInt(1), blockPos.getInt(2));
+        }
+        return null;
+    }
+
+    /** A box that includes the whole block column, so entity positions on the far edge match. */
+    private static Box boxOf(BlockPos min, BlockPos max) {
+        return new Box(min.getX(), min.getY(), min.getZ(),
+                max.getX() + 1.0, max.getY() + 1.0, max.getZ() + 1.0);
+    }
+
+    private boolean fail(String mapId, String reason) {
+        lastFailure = reason;
+        WatheUtils.LOGGER.error("Could not paste map {}: {}", mapId, reason);
+        return false;
+    }
+
+    private static String format(BlockPos pos) {
+        return pos.getX() + " " + pos.getY() + " " + pos.getZ();
+    }
+}

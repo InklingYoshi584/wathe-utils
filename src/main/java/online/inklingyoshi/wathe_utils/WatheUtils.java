@@ -1,6 +1,8 @@
 package online.inklingyoshi.wathe_utils;
 
 import net.fabricmc.api.ModInitializer;
+import online.inklingyoshi.wathe_utils.EditorContent;
+import online.inklingyoshi.wathe_utils.map.MapBootstrap;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -12,6 +14,8 @@ public class WatheUtils implements ModInitializer {
     public void onInitialize() {
         // The common half stays deliberately inert: everything client-specific lives in
         // the client entrypoint so a dedicated server can load this mod unchanged.
+        EditorContent.register();
+        MapBootstrap.register();
         LOGGER.info("Wathe Utils initialized");
     }
 }
