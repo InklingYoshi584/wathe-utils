@@ -32,6 +32,7 @@ public class WatheUtilsClient implements ClientModInitializer {
         MidnightConfig.init(WatheUtils.MOD_ID, WatheUtilsConfig.class);
         EditorClientNetwork.register();
         LobbyClientNetwork.register();
+        LobbyHudRenderer.register();
         HandledScreens.register(EditorContent.MAP_EDITOR_SCREEN_HANDLER, MapEditorScreen::new);
         ItemTooltipCallback.EVENT.register((stack, context, tooltipType, lines) -> {
             if (stack.isOf(EditorContent.EDITOR_WAND)) {

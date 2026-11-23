@@ -5,6 +5,7 @@ import dev.doctor4t.wathe.api.MapEffect;
 import dev.doctor4t.wathe.api.WatheGameModes;
 import dev.doctor4t.wathe.api.WatheMapEffects;
 import dev.doctor4t.wathe.api.event.GameEvents;
+import dev.doctor4t.wathe.cca.AutoStartComponent;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.cca.MapVariablesWorldComponent;
 import dev.doctor4t.wathe.game.GameConstants;
@@ -684,6 +685,7 @@ public final class RoundManager {
         GamePhase previous = phase;
         phase = next;
         ticksLeft = Math.max(0, ticks);
+        syncAutoStart(server);
         WatheUtils.LOGGER.info("Lobby phase {} -> {}{}", previous, next,
                 reason == null || reason.isBlank() ? "" : " (" + reason + ")");
         broadcastPhase();
@@ -704,9 +706,33 @@ public final class RoundManager {
         currentMapId = null;
     }
 
+    /**
+     * Suppresses Wathe's own lobby autostart text and countdown. Our client HUD draws the
+     * phase-specific line ("Voting ends in...", "Game starts in...") from the phase payload,
+     * so Wathe's component stays at zero and never starts a competing round. The component
+     * is optional: a missing world or an unregistered key must not disturb the phase machine.
+     */
+    private void syncAutoStart(MinecraftServer minecraftServer) {
+        if (minecraftServer == null) return;
+        try {
+            ServerWorld overworld = minecraftServer.getOverworld();
+            if (overworld == null) return;
+            AutoStartComponent autoStart = AutoStartComponent.KEY.get(overworld);
+            if (autoStart == null) return;
+            if (autoStart.getTime() == 0 && autoStart.startTime == 0) return;
+            autoStart.setStartTime(0);
+            autoStart.setTime(0);
+        } catch (RuntimeException e) {
+            // Wathe's component is optional; leave the HUD unsuppressed rather than fail a tick.
+        }
+    }
+
     private void broadcastPhase() {
         MinecraftServer current = server;
         if (current == null) return;
+        // Our client HUD draws the phase-specific countdown; Wathe's own autostart text
+        // must stay suppressed so the two never compete or trigger a second start.
+        syncAutoStart(current);
         Identifier mapId = currentMapId;
         LobbyNetwork.broadcastPhase(current, phase.name(), secondsLeft(),
                 readyCount(current, null), queuedCount(), maxPlayers(),

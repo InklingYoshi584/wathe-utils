@@ -21,5 +21,8 @@
   "command.wathe_utils.map.save": "Save the current selection as a map",
   "command.wathe_utils.map.enable": "Enable a map",
   "command.wathe_utils.map.disable": "Disable a map",
-  "command.wathe_utils.map.list": "List loaded maps"
+  "command.wathe_utils.map.list": "List loaded maps",
+  "hud.wathe_utils.phase.voting_ends": "Voting ends in %ss",
+  "hud.wathe_utils.phase.pasting": "Pasting the map...",
+  "hud.wathe_utils.phase.round_starts": "Game starts in %ss"
 }
