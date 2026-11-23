@@ -4,6 +4,7 @@ import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.text.Text;
+import online.inklingyoshi.wathe_utils.WatheUtils;
 import online.inklingyoshi.wathe_utils.client.LobbyClientState;
 import online.inklingyoshi.wathe_utils.network.ResultS2CPayload;
 import online.inklingyoshi.wathe_utils.network.VoteS2CPayload;
@@ -35,6 +36,8 @@ public final class RouletteScreen extends Screen {
         super(Text.literal("Round Result"));
         this.startedAtNanos = System.nanoTime();
         this.durationNanos = Math.max(0, seconds) * 1_000_000_000L;
+        WatheUtils.LOGGER.info(
+                "Roulette screen opened for {}s", seconds);
     }
 
     @Override
@@ -88,6 +91,7 @@ public final class RouletteScreen extends Screen {
     @Override
     public void close() {
         finished = true;
+        WatheUtils.LOGGER.info("Roulette screen closed");
         MinecraftClient client = this.client;
         if (client != null) {
             client.setScreen(null);

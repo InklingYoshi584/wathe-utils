@@ -30,6 +30,8 @@ public final class WatheUtilsServerConfig {
     public int maxMapFiles = 200;
     public int voteSeconds = 30;
     public int warmupSeconds = 20;
+    /** Round length in minutes; -1 uses the selected mode's own defaultStartTime. */
+    public int roundMinutes = -1;
     public int idleCooldownSeconds = 10;
     public int voteMinPlayers = 5;
     public String voteTallyMode = "MOST_VOTES";
@@ -63,6 +65,7 @@ public final class WatheUtilsServerConfig {
         if (loaded.mapNamespace == null || loaded.mapNamespace.isBlank()) loaded.mapNamespace = "wathe_utils";
         if (loaded.voteSeconds <= 0) loaded.voteSeconds = 30;
         if (loaded.warmupSeconds < 0) loaded.warmupSeconds = 20;
+        if (loaded.roundMinutes < -1) loaded.roundMinutes = -1;
         if (loaded.idleCooldownSeconds < 0) loaded.idleCooldownSeconds = 10;
         if (loaded.voteMinPlayers < 2) loaded.voteMinPlayers = 5;
         loaded.voteTallyMode = normalizeTallyMode(loaded.voteTallyMode);
