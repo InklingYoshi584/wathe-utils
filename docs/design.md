@@ -26,18 +26,52 @@ targeted mixins are used.
 ```mermaid
 stateDiagram-v2
     [*] --> IDLE
-    IDLE --> VOTING: effective ready >= minPlayerCount
+    IDLE --> COOLDOWN: effective ready >= max(2, voteMinPlayers)
+    COOLDOWN --> VOTING: idle cooldown ends / skip
+    COOLDOWN --> IDLE: ready drops below the minimum
     VOTING --> VOTING: ready/quit/change vote
-    VOTING --> IDLE: ready drops below threshold
-    VOTING --> PASTING: vote timer ends (roster+votes frozen)
-    PASTING --> WARMUP: paste + entity cleanup ok
+    VOTING --> IDLE: ready drops below the minimum / candidate lost
+    VOTING --> PASTING: vote timer ends / forcestart (roster+votes frozen)
+    PASTING --> WARMUP: paste + variables ok
     PASTING --> IDLE: paste failed
-    WARMUP --> RUNNING: 20s timer / skip / horn
-    RUNNING --> IDLE: Wathe game over (10s cooldown)
-    RUNNING --> IDLE: forced stop
+    WARMUP --> STARTING: warmup timer ends / skip / horn
+    STARTING --> RUNNING: Wathe initialized
+    STARTING --> IDLE: 5s watchdog expired
+    RUNNING --> IDLE: Wathe game over / forced stop
 ```
 
-- Phases are server-authoritative and synced to clients.
+- Phases are server-authoritative and synced to clients; only the round manager writes the
+  phase.
+- `IDLE` waits for effective readiness; once the effective ready count reaches
+  `max(2, voteMinPlayers)` with map services installed, at least two enabled maps and the
+  lobby enabled, the lobby enters `COOLDOWN` for `idleCooldownSeconds` (at least 1s). The
+  cooldown is the last window in which players may leave the queue; joining stays possible
+  during the vote.
+- `VOTING` runs for `voteSeconds`. The ballot closes into `PASTING` when the timer ends,
+  `skip` is used or an op `forcestart` closes it; the ready count dropping below the vote
+  minimum, a candidate map disappearing, map services being lost or a roster below the
+  chosen mode's own minimum return to `IDLE`.
+- `PASTING` is synchronous and paste-only: clear non-player entities in the stage, paste the
+  structure and apply the map variables. Any failure returns to `IDLE`; success enters
+  `WARMUP` for `warmupSeconds` (20s default). Wathe has not been started yet, so nobody
+  holds a role.
+- `WARMUP` counts down without roles; the timer, `skip` or the horn moves to `STARTING`.
+  `STARTING` is the only path that calls `GameFunctions.startGame` (through the
+  internal-start marker the start choke accepts) and watches Wathe for up to 5s. It becomes
+  `RUNNING` as soon as the round initializes and returns to `IDLE` with a chat warning if
+  the watchdog expires.
+- `RUNNING` ends on Wathe's game-stop event or a forced stop. Before returning to `IDLE`,
+  every online player with a Wathe role is teleported to the overworld lobby spawn (block
+  center, yaw 0, pitch 0); role-less players and spectators are left where they are. The
+  queue is cleared and the next round waits for the `IDLE -> COOLDOWN` gate again.
+- `forcestart` during `VOTING` closes the ballot and lets the normal close/paste path run;
+  from `IDLE` it samples a candidate map and starts the paste path directly, skipping the
+  cooldown and the vote, queueing every online player when nobody is ready and warning in
+  chat below the minimum. It refuses while the system is disabled, no map is available or
+  nobody is online.
+- `skip` only ends the current countdown: COOLDOWN opens the vote immediately, VOTING
+  closes the ballot immediately, WARMUP starts the round immediately; every other phase is
+  unchanged.
 - Server restart or unexpected break: back to IDLE, queue and votes cleared, online players
   returned to the lobby.
 - Clipboard/state persistence across restarts is explicitly not attempted.
@@ -46,36 +80,66 @@ stateDiagram-v2
 
 - Effective readiness = explicit item ready OR standing inside Wathe's `readyArea`.
   Leaving the area removes only the area contribution; the item flag persists.
+- Joining the queue is accepted in `IDLE`, `COOLDOWN` and `VOTING`; leaving is accepted
+  only in `IDLE` and `COOLDOWN`. The queue freezes when the ballot closes, so a queued
+  player cannot leave during `VOTING`; a disconnect still removes them and their ballot.
 - The ready item is a custom item given on join and after every game, locked in the last
-  hotbar slot: cannot be moved, dropped, or lost on death.
-- Right-click is contextual: not queued → queue; queued → leave queue; lobby during a
+  hotbar slot: cannot be moved, dropped, or lost on death. Its name, color and model are
+  rewritten only when the state changes, and the slot is synced, so vanilla clients see the
+  correct state:
+
+| State | When | Label | Color | Model |
+|---|---|---|---|---|
+| Ready | IDLE/COOLDOWN or VOTING, not queued | Ready | green | green check |
+| Unready | IDLE/COOLDOWN, queued | Unready | red | red quit |
+| Vote | VOTING, queued | Vote | white | white map |
+| Round starting | PASTING/WARMUP/STARTING, not queued | Round starting | gray | gray check |
+| You can't unready now | PASTING/WARMUP/STARTING, queued | You can't unready now | gray | gray quit |
+| Spectate | RUNNING | Spectate | aqua | aqua eye |
+
+- The models are selected with `custom_model_data` 1-6 in that order: green check, red
+  quit, white map, gray check, gray quit, aqua eye. `RUNNING` always shows Spectate,
+  whatever the queue state.
+- Right-click is contextual: not queued → queue (refused outside the open phases with "The
+  queue is closed right now." in the action bar); queued → leave queue; lobby during a
   running game → enter spectator.
 - Left-click opens the vote/info panel; the panel holds an "auto ready" toggle that
   re-queues the player after every game. Enabling it during VOTING joins the current queue
-  immediately.
+  immediately. The shipped version implements the vote entry: while a ballot is open, the
+  ready item's Vote state opens the vote screen, and `/vote <map>` remains the chat
+  fallback.
 - AFK is not handled: standing in the ready area counts fully, matching Wathe's semantics.
-- The server rewrites the item's name/model on state change and syncs the slot, so vanilla
-  clients see the correct state.
-- Only effectively-ready players may vote. Leaving the queue removes their vote.
-- If ready count drops below the mode's minimum during VOTING, the vote is cancelled and the
-  phase returns to IDLE.
+- Only effectively-ready players may vote. A player who stops being ready loses their
+  ballot on the next tick, and a queued player who leaves in `IDLE`/`COOLDOWN` drops it.
+- If the ready count drops below the vote minimum during VOTING, the vote is cancelled and
+  the phase returns to IDLE. At close, a roster below the chosen mode's own minimum also
+  cancels before the paste.
 - Over `maxPlayers` is not enforced; the vote screen and chat warn instead.
 - Disconnecting removes the player from the queue and drops their vote; if that falls below
   the threshold the vote is cancelled.
 
 ## 4. Voting
 
-- Start: automatic when effective ready >= the threshold of the mode that would be used.
+- Start: automatic after `COOLDOWN` once effective ready >= `max(2, voteMinPlayers)` and at
+  least two enabled maps are available.
 - Duration: 30s default, configurable.
-- Ballot: one vote per ready player, changeable until close.
+- Ballot: one vote per ready player, changeable until close; clicking another card (or
+  sending another `/vote <map>`) replaces the ballot.
 - Tally modes (config): `MOST_VOTES` (plurality, random tie-break) and `ROULETTE`
   (weighted random by vote count; uniform when nobody voted). The owner wants both.
-- Unvoted players are assigned a random map at close (no abstention).
-- If everyone abstains, ROULETTE over the pool decides.
+- No abstention: unvoted roster members are assigned a uniformly random candidate at close,
+  and a ROULETTE draw with no votes at all is uniform over the pool.
 - The pool contains all enabled maps, optionally excluding the last N played (default 1),
-  plus a "random map" entry.
-- Vote GUI (client): map cards with icon, name, author, live counts; closes with a result.
-  Chat fallback: clickable message + `/vote <map>`.
+  falling back to the full enabled list when that leaves nothing.
+- Vote GUI (client): map cards with icon, name, author, live counts. The screen does not
+  pause. Esc cannot close it until the player has cast a ballot; after that Esc closes it.
+  An accepted ballot closes it — the server confirms with `VotedS2CPayload` — and it stays
+  closable for the rest of the vote. Late joiners get the screen on the next per-second
+  phase snapshot when no other screen is open, and the phase leaving VOTING closes it.
+  Chat fallback: `/vote <map>`, which still changes an existing ballot.
+- Entry points: the ready item in its Vote state, the inventory's "Change vote" button
+  (shown only while VOTING and voted; it closes the inventory and opens the screen), and
+  the chat command.
 - After close: the Mario-Kart-style HUD scroll plays (no input lock, ~3s, configurable),
   then the map is pasted and players are teleported.
 
@@ -251,9 +315,9 @@ stateDiagram-v2
   the editor's Rooms tab scan.
 - Player: `/vote <map>` and `/lobby` are registered both at the command root and under
   `/wathe_utils`. They are the chat fallbacks for the vote screen and for returning to the
-  lobby; `/vote` requires the player to be queued and a vote to be open and answers every
-  refusal with an action-bar message, while `/lobby` teleports to the configured lobby
-  spawn facing south.
+  lobby; `/vote` requires the player to be effectively ready (queued or inside the ready
+  area) and a vote to be open and answers every refusal with an action-bar message, while
+  `/lobby` teleports to the configured lobby spawn facing south.
 - `/wathe:start` is rejected while this system is active; `/wathe:stop` and settings
   commands still work.
 - Admin overrides: `map <id>` locks the next round to that map and skips voting;
@@ -261,10 +325,13 @@ stateDiagram-v2
   and starts the paste path immediately even below the threshold (with every online player
   when nobody is ready, plus a chat warning below the minimum); it refuses while the
   system is disabled, no map is available or nobody is online. `stop` stops a running
-  Wathe game through Wathe, abandons a vote or warmup, clears the queue and starts the idle
-  cooldown; `skip` only ends a VOTING or WARMUP countdown and is a no-op elsewhere.
-- Horn: IDLE → open vote, VOTING → close vote, WARMUP → skip countdown, otherwise no-op;
-  the existing op check is preserved.
+  Wathe game through Wathe, abandons a cooldown, vote or warmup, clears the queue and
+  returns to IDLE; `skip` ends only the current countdown — COOLDOWN opens the vote
+  immediately, VOTING closes the ballot immediately, WARMUP starts the round immediately —
+  and is a no-op in IDLE, PASTING, STARTING and RUNNING, answering with "There is no
+  cooldown, vote or warmup countdown to skip."
+- Horn: IDLE → start the pre-vote cooldown, VOTING → close vote, WARMUP → skip countdown,
+  otherwise no-op; the existing op check is preserved.
 
 ## 14. Integration points (mixins and hooks)
 
@@ -434,16 +501,29 @@ staged map; it exists so console-driven tests and admin checks do not need a cli
 **Phase machine.** `RoundManager` is a singleton driven by the server tick and is the only
 writer of the phase; clients mirror it from the phase payload. The transitions are:
 
-- `IDLE` → `VOTING` once effective ready is at least `max(2, voteMinPlayers)`, at least two
-  maps are enabled, map services are installed and the idle cooldown has expired.
+- `IDLE` → `COOLDOWN` once effective ready is at least `max(2, voteMinPlayers)`, at least
+  two maps are enabled, map services are installed and the lobby is enabled. `COOLDOWN`
+  lasts `max(1, idleCooldownSeconds)` and is the last window to leave the queue; joining is
+  still accepted during the vote.
+- `COOLDOWN` → `VOTING` when the timer ends or `skip` is used, after re-validating map
+  services, the map count and the candidate pool; a ready count below the minimum returns
+  to `IDLE` without clearing participants.
 - `VOTING` → `IDLE` when the ready count drops below the minimum, a candidate map
-  disappears or map services are lost; otherwise the timer closes the ballot, freezes the
+  disappears or map services are lost; otherwise the timer (or `forcestart`) freezes the
   roster and enters `PASTING`.
-- `PASTING` is synchronous: paste, apply variables and hand the round to Wathe in one tick.
-  Any failure returns to `IDLE` with the idle cooldown.
-- `WARMUP` counts down `warmupSeconds` and becomes `RUNNING`; `skip` ends it early.
-- `RUNNING` → `IDLE` on Wathe's game-stop event or a forced stop, always with the idle
-  cooldown and cleared participants.
+- `PASTING` is synchronous and paste-only: paste, apply variables and clear non-player
+  entities in one tick, with no Wathe start. Any failure returns to `IDLE`; success enters
+  `WARMUP` for `warmupSeconds` with no roles assigned.
+- `WARMUP` counts down and becomes `STARTING`; `skip` ends it early. `STARTING` is the only
+  path that calls `GameFunctions.startGame` (with the internal-start marker) and arms a 5s
+  watchdog. It becomes `RUNNING` on the first tick where Wathe's status is no longer
+  INACTIVE or roles exist, and returns to `IDLE` with a chat warning if the watchdog
+  expires.
+- `RUNNING` → `IDLE` on Wathe's game-stop event or a forced stop, always with cleared
+  participants. Before `IDLE`, every online player with a non-null Wathe role is teleported
+  to the overworld lobby spawn at block center with yaw 0/pitch 0, matching `/lobby`;
+  role-less players and spectators are untouched. `RUNNING` also mirrors the phase once per
+  second so the alive count reaches clients.
 
 Timings and limits are read from the server config at each decision, so
 `/wathe_utils reload` applies without a restart: `voteSeconds` (30 s, minimum 1),
@@ -455,12 +535,14 @@ history.
 
 **Effective readiness.** A player is effectively ready when they explicitly joined the
 queue or stand inside Wathe's `readyArea` in the overworld. Leaving the area removes only
-the area contribution; the item flag persists. `join` is accepted only in `IDLE` and
-`VOTING`, so a ready item used mid-round cannot queue anyone. `leave` clears the queue
-flag, the explicit ready flag and the player's ballot, and a ready count that falls below
-the minimum during `VOTING` cancels the vote. Disconnecting does the same with the
-disconnecting player excluded from the count. Only effectively ready players can vote,
-and a player who stops being ready has their ballot pruned on the next tick.
+the area contribution; the item flag persists. `join` is accepted in `IDLE`, `COOLDOWN`
+and `VOTING`, so a ready item used mid-round cannot queue anyone; `leave` is accepted only
+in `IDLE` and `COOLDOWN` and clears the queue flag, the explicit ready flag and the
+player's ballot. A ready count that falls below the minimum during `VOTING` cancels the
+vote. Disconnecting removes the player from the queue and from the ballots with the
+disconnecting player excluded from the count; a count that then falls below the minimum
+cancels the vote. Only effectively ready players can vote, and a player who stops being
+ready has their ballot pruned on the next tick.
 
 **Vote rules.** The ballot stays open for `voteSeconds`; each ready player has one ballot
 and may change it until close. At close the roster is frozen and every participant without
@@ -469,56 +551,88 @@ picks the plurality and breaks ties uniformly at random; `ROULETTE` draws a cand
 probability proportional to its vote count and draws uniformly when nobody voted. The pool
 is every enabled map minus the last `excludeLastPlayedMaps` played maps, falling back to
 the full enabled list when that leaves nothing; the draft's separate "random map" entry is
-not shipped. The winner's card is mirrored to clients before the paste, which starts the
-result scroll immediately.
+not shipped. Every accepted ballot is confirmed to the voter with `VotedS2CPayload`
+(`wathe_utils:voted`, one map id) for both the screen and `/vote`, including a change; the
+client closes the vote screen on it and treats itself as voted. The winner's card is
+mirrored to clients before the paste, which starts the result scroll immediately.
 
 **Force start, stop and skip.** `forcestart` during `VOTING` closes the ballot and lets
 the normal close/paste path run. From `IDLE` it samples a map from the same candidate pool,
 queues every online player when nobody is ready, warns in chat when the count is below the
 minimum and starts the paste path directly. It refuses while the system is disabled, no
 map is available or nobody is online. `stop` stops a running Wathe game through
-`GameFunctions.stopGame`, abandons a vote or warmup, clears the queue and enters the idle
-cooldown. `skip` only ends a `VOTING` or `WARMUP` countdown and is a no-op elsewhere.
+`GameFunctions.stopGame`, abandons a cooldown, vote or warmup, clears the queue and returns
+to `IDLE`. `skip` ends only the current countdown: `COOLDOWN` opens the vote immediately,
+`VOTING` closes the ballot immediately, `WARMUP` starts the round immediately, and it is a
+no-op in `IDLE`, `PASTING`, `STARTING` and `RUNNING`.
 
 **Vote screen and result scroll.** `VoteScreen` is a dark, non-pausing overlay with one
 card per candidate showing name, author and live tally in a responsive grid. Clicking a
 card sends a ballot; the server echoes the new tallies and rejects ballots from players
-who are not ready. Esc closes the screen without voting. After close, `RouletteScreen`
-draws the same cards as a three-copy strip that travels and decelerates onto the winner
-for the three seconds the server announced, highlights the chosen card, pauses nothing and
-closes itself.
+who are not ready. The screen cannot be closed while the player has not voted: Esc is
+swallowed until the server confirms a ballot with `VotedS2CPayload`, which closes the
+screen and leaves it closable afterwards; the phase leaving VOTING also closes it. It opens
+for late joiners on the next per-second phase snapshot when no other screen is open.
+`/vote <map>` still casts and changes a ballot. While VOTING and voted, the inventory
+screen shows a "Change vote" button that closes the inventory and reopens the screen.
+After close, `RouletteScreen` draws the same cards as a three-copy strip that travels and
+decelerates onto the winner for the three seconds the server announced, highlights the
+chosen card, pauses nothing and closes itself.
 
-**Ready item.** `wathe_utils:ready_item` (paper model, stack size 1) is granted to every
-player. The server keeps hotbar slot 8 holding exactly one copy on every tick, on join and
-after `ON_FINISH_FINALIZE`: copies elsewhere in the inventory are removed, a missing slot
-is refilled, and the custom name is rewritten only when the label actually changes. The
-label depends on the phase and the player's queued state:
+**Client HUD.** Once a client has received at least one phase snapshot, it cancels
+Wathe's `LobbyPlayersRenderer.renderHud` and draws the lobby lines itself at Wathe's
+geometry, translated to the screen center at y=6. Line 1 at y=0 reads "Players Ready: %ss /
+%ss" (effective ready count / online player count) and, during `RUNNING`, "Game Running:
+%ss Alive" (the payload's alive count) with no second line. Line 2 at y=10 depends on the
+phase: "Waiting for players (%ss / %ss)" only while `IDLE` is below `minPlayers`, "Voting
+starts in %ss" in `COOLDOWN`, "Voting ends in %ss" in `VOTING`, "Loading map..." in
+`PASTING`, "Game starts in %ss" in `WARMUP`, "Game starting" in `STARTING`, and nothing in
+`RUNNING`. Line 1 is white, countdown lines teal and the waiting line gray; all text is
+centered. While Wathe's game is not running, the cancelled renderer's credits block is
+redrawn unchanged at the bottom of the screen. The phase payload carries `phase`,
+`secondsLeft`, `ready`, `queued`, `maxPlayers`, `minPlayers`, `alive` and `mapId`;
+`minPlayers` is the vote threshold and `alive` counts role-holding, non-eliminated online
+players.
 
-| State | Label |
-|---|---|
-| IDLE, not queued | Queue for the next round |
-| Queued | Leave the queue |
-| VOTING | Voting open |
-| PASTING or WARMUP | Round starting |
-| RUNNING | Spectate the round |
+**Ready item.** `wathe_utils:ready_item` (stack size 1) is granted to every player. The
+server keeps hotbar slot 8 holding exactly one copy on every tick, on join and after
+`ON_FINISH_FINALIZE`: copies elsewhere in the inventory are removed, a missing slot is
+refilled, and the name, color and `custom_model_data` are rewritten only when the state
+changes. Six states are selected by phase and queue membership:
+
+| State | When | Label | Color | Model (`custom_model_data`) |
+|---|---|---|---|---|
+| Ready | IDLE/COOLDOWN not queued; VOTING not queued | Ready | green | green check (1) |
+| Unready | IDLE/COOLDOWN queued | Unready | red | red quit (2) |
+| Vote | VOTING queued | Vote | white | white map (3) |
+| Round starting | PASTING/WARMUP/STARTING not queued | Round starting | gray | gray check (4) |
+| You can't unready now | PASTING/WARMUP/STARTING queued | You can't unready now | gray | gray quit (5) |
+| Spectate | RUNNING | Spectate | aqua | aqua eye (6) |
 
 Right-click is contextual on the server. During `RUNNING` it puts the player into
 spectator mode and teleports them to the map's spectator spawn in the overworld, with an
 action-bar error when the map has no spectator point. While queued it leaves the queue with
-"Left the queue."; otherwise it joins the queue and reports the result in the action bar.
-The use always reports success, so the hand animation plays and the click never interacts
-with a block.
+"Left the queue."; otherwise it joins the queue and reports the result in the action bar,
+answering "The queue is closed right now." during the closed phases. The use always reports
+success, so the hand animation plays and the click never interacts with a block.
+Left-click opens the vote screen while a ballot is open (the Vote state); the broader
+vote/info panel is not implemented.
 
-**Round start choke.** `RoundManager.beginRound` is the only legitimate start: it pastes
-the map, applies the variables, then calls `GameFunctions.startGame` with the map's default
-mode and map effect (Wathe's murder and generic defaults when the map names none). A mixin
-on `GameFunctions.startGame` cancels every call the manager did not authorize, so a
-command, block or another mod cannot bypass the vote, paste and warmup sequence.
+**Round start choke.** The map is pasted and has its variables applied in `PASTING`, before
+the warmup; `RoundManager.startWatheRound` is the only legitimate Wathe start. It stages
+every online participant (queued or standing in the ready area) inside the ready area
+first, because Wathe's own minimum check counts only players physically inside it and
+item-queued players would otherwise be dropped. It then sets
+`STARTING`, calls `GameFunctions.startGame` with the map's default mode, map effect and
+Wathe round length (Wathe's murder and generic defaults when the map names none) while the
+internal-start marker is set, and watches for initialization. A mixin on
+`GameFunctions.startGame` cancels every call the manager did not authorize, so a command,
+block or another mod cannot bypass the cooldown, vote, paste and warmup sequence.
 `ON_FINISH_INITIALIZE` spreads participants over the map's arrival points in the same tick,
 and `ON_FINISH_FINALIZE` refreshes the ready item after a game.
 
 **Known gaps.** Vote cards show a placeholder icon for every map except the latest
-result's winner. The ready item's left-click vote/info panel is not implemented; voting is
-screen-click or `/vote <map>` only. The vote screen auto-opens only when the client has no
-other screen open.
+result's winner. The ready item's left-click opens only the vote screen; the broader
+vote/info panel with the auto-ready toggle is not implemented. The vote screen auto-opens
+only when the client has no other screen open.
 

@@ -1,19 +1,36 @@
 package online.inklingyoshi.wathe_utils.client;
 
+import dev.doctor4t.ratatouille.util.TextUtils;
 import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gui.DrawContext;
+import net.minecraft.client.network.ClientPlayNetworkHandler;
+import net.minecraft.client.util.math.MatrixStack;
+import net.minecraft.text.MutableText;
 import net.minecraft.text.Text;
 
 /**
- * One top-centre line mirroring the lobby countdown. Wathe's own autostart line is
- * suppressed by the server, so the client draws the phase it already receives for the
- * vote screen; phases with nothing to wait for (IDLE, RUNNING) draw nothing.
+ * Draws the lobby phase in the two-line slot Wathe's own lobby HUD used, plus the bottom
+ * left credits block Wathe would have drawn there. {@code LobbyPlayersRendererMixin}
+ * cancels Wathe's renderer once a phase snapshot exists; this callback owns the visuals
+ * from then on, so the HUD shows our countdown and the Wathe credits stay intact.
  */
 public final class LobbyHudRenderer {
 
-    /** Below Wathe's "Players boarded" line. */
-    private static final int Y = 34;
+    private static final int WHITE = 0xFFFFFFFF;
+    private static final int TEAL = 0xFF00BC16;
+    private static final int GRAY = 0xFFAAAAAA;
+
+    /** Wathe's own literal, used when its translation key is untranslated. */
+    private static final String CREDITS_FALLBACK =
+            "Thank you for playing The Last Voyage of the Harpy Express!\n"
+                    + "Me and my team spent a lot of time working\n"
+                    + "on this mod and we hope you enjoy it.\n"
+                    + "If you do and wish to make a video or stream\n"
+                    + "please make sure to credit my channel,\n"
+                    + "video and the mod page!\n"
+                    + " - RAT / doctor4t";
 
     private static boolean registered;
 
@@ -30,17 +47,80 @@ public final class LobbyHudRenderer {
     private static void render(DrawContext context) {
         MinecraftClient client = MinecraftClient.getInstance();
         if (client.player == null || client.world == null) return;
+        if (!LobbyClientState.hasSnapshot()) return;
 
+        TextRenderer renderer = client.textRenderer;
+        MatrixStack matrices = context.getMatrices();
+        matrices.push();
+        matrices.translate(context.getScaledWindowWidth() / 2f, 6, 0);
+
+        String phase = LobbyClientState.phase();
+        if ("RUNNING".equals(phase)) {
+            drawCentered(context, renderer,
+                    Text.translatable("hud.wathe_utils.phase.running", LobbyClientState.alive()),
+                    0, WHITE);
+            matrices.pop();
+            return;
+        }
+
+        int online = 0;
+        ClientPlayNetworkHandler network = client.getNetworkHandler();
+        if (network != null) {
+            online = network.getPlayerList().size();
+        }
+        drawCentered(context, renderer, Text.translatable("hud.wathe_utils.phase.players_ready",
+                LobbyClientState.ready(), online), 0, WHITE);
+
+        Text detail = detailLine(phase);
+        if (detail != null) {
+            int color = "IDLE".equals(phase) ? GRAY : TEAL;
+            drawCentered(context, renderer, detail, 10, color);
+        }
+        matrices.pop();
+    }
+
+    private static Text detailLine(String phase) {
         int seconds = LobbyClientState.secondsLeft();
-        Text line = switch (LobbyClientState.phase()) {
+        return switch (phase) {
+            case "IDLE" -> LobbyClientState.ready() < LobbyClientState.minPlayers()
+                    ? Text.translatable("hud.wathe_utils.phase.waiting",
+                            LobbyClientState.ready(), LobbyClientState.minPlayers())
+                    : null;
+            case "COOLDOWN" -> Text.translatable("hud.wathe_utils.phase.voting_starts", seconds);
             case "VOTING" -> Text.translatable("hud.wathe_utils.phase.voting_ends", seconds);
             case "PASTING" -> Text.translatable("hud.wathe_utils.phase.pasting");
             case "WARMUP" -> Text.translatable("hud.wathe_utils.phase.round_starts", seconds);
+            case "STARTING" -> Text.translatable("hud.wathe_utils.phase.starting");
             default -> null;
         };
-        if (line == null) return;
+    }
 
-        context.drawCenteredTextWithShadow(client.textRenderer, line,
-                context.getScaledWindowWidth() / 2, Y, 0xFFFFFFFF);
+    /**
+     * Wathe's bottom-left credits block, reproduced because cancelling its renderer removes
+     * it. The caller only reaches this while Wathe's game is not running, matching Wathe's
+     * own guard.
+     */
+    public static void renderCredits(DrawContext context, TextRenderer renderer) {
+        MatrixStack matrices = context.getMatrices();
+        matrices.push();
+        matrices.translate(0, context.getScaledWindowHeight(), 0);
+        matrices.scale(0.75f, 0.75f, 1f);
+
+        int line = 0;
+        MutableText thanks = Text.translatable("credits.wathe.thank_you");
+        if (!thanks.getString().contains(" - RAT / doctor4t")) {
+            thanks = Text.literal(CREDITS_FALLBACK);
+        }
+        for (Text text : TextUtils.getWithLineBreaks(thanks)) {
+            line++;
+            context.drawTextWithShadow(renderer, text, 10, -90 + 10 * line, WHITE);
+        }
+        matrices.pop();
+    }
+
+    /** Draws at x=0, which is the screen centre inside the translated HUD matrix. */
+    private static void drawCentered(DrawContext context, TextRenderer renderer, Text text,
+                                     int y, int color) {
+        context.drawTextWithShadow(renderer, text, -renderer.getWidth(text) / 2, y, color);
     }
 }

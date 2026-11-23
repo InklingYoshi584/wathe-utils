@@ -22,7 +22,12 @@
   "command.wathe_utils.map.enable": "Enable a map",
   "command.wathe_utils.map.disable": "Disable a map",
   "command.wathe_utils.map.list": "List loaded maps",
+  "hud.wathe_utils.phase.players_ready": "Players Ready: %s / %s",
+  "hud.wathe_utils.phase.waiting": "Waiting for players (%s / %s)",
+  "hud.wathe_utils.phase.voting_starts": "Voting starts in %ss",
   "hud.wathe_utils.phase.voting_ends": "Voting ends in %ss",
-  "hud.wathe_utils.phase.pasting": "Pasting the map...",
-  "hud.wathe_utils.phase.round_starts": "Game starts in %ss"
+  "hud.wathe_utils.phase.pasting": "Loading map...",
+  "hud.wathe_utils.phase.round_starts": "Game starts in %ss",
+  "hud.wathe_utils.phase.starting": "Game starting",
+  "hud.wathe_utils.phase.running": "Game Running: %s Alive"
 }

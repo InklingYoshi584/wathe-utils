@@ -6,7 +6,11 @@
 		"GameFunctionsStartMixin",
 		"GameWorldComponentMixin"
 	],
-	"client": [],
+	"client": [
+		"LobbyPlayersRendererMixin",
+		"InventoryScreenMixin",
+		"ScreenAccessor"
+	],
 	"injectors": {
 		"defaultRequire": 1
 	}

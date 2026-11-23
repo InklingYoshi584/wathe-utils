@@ -14,6 +14,7 @@ import online.inklingyoshi.wathe_utils.client.LobbyClientState;
 import online.inklingyoshi.wathe_utils.network.ResultS2CPayload;
 import online.inklingyoshi.wathe_utils.network.VoteC2SPayload;
 import online.inklingyoshi.wathe_utils.network.VoteS2CPayload;
+import org.lwjgl.glfw.GLFW;
 
 import java.io.IOException;
 import java.util.ArrayList;
@@ -84,7 +85,7 @@ public final class VoteScreen extends Screen {
         }
 
         context.drawCenteredTextWithShadow(textRenderer,
-                "Click a map to vote. Esc closes.", width / 2, height - 16, 0xFF808090);
+                "Click a map to vote.", width / 2, height - 16, 0xFF808090);
     }
 
     @Override
@@ -102,6 +103,21 @@ public final class VoteScreen extends Screen {
             }
         }
         return super.mouseClicked(mouseX, mouseY, button);
+    }
+
+    @Override
+    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        // Esc may only close the screen after the server accepted a ballot; the repeating
+        // phase snapshot would otherwise reopen an unvoted screen on the next second.
+        if (keyCode == GLFW.GLFW_KEY_ESCAPE && !LobbyClientState.voted()) {
+            return true;
+        }
+        return super.keyPressed(keyCode, scanCode, modifiers);
+    }
+
+    @Override
+    public boolean shouldCloseOnEsc() {
+        return LobbyClientState.voted();
     }
 
     @Override

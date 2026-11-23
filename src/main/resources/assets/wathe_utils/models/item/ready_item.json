@@ -1,3 +1,38 @@
 {
-  "parent": "minecraft:item/paper"
+  "parent": "minecraft:item/generated",
+  "textures": {
+    "layer0": "wathe_utils:item/ready_check"
+  },
+  "overrides": [
+    {
+      "predicate": {
+        "custom_model_data": 2
+      },
+      "model": "wathe_utils:item/ready_unready"
+    },
+    {
+      "predicate": {
+        "custom_model_data": 3
+      },
+      "model": "wathe_utils:item/ready_vote"
+    },
+    {
+      "predicate": {
+        "custom_model_data": 4
+      },
+      "model": "wathe_utils:item/ready_starting"
+    },
+    {
+      "predicate": {
+        "custom_model_data": 5
+      },
+      "model": "wathe_utils:item/ready_frozen"
+    },
+    {
+      "predicate": {
+        "custom_model_data": 6
+      },
+      "model": "wathe_utils:item/ready_spectate"
+    }
+  ]
 }

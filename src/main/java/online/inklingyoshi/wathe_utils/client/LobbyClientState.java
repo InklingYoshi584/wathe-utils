@@ -3,6 +3,7 @@ package online.inklingyoshi.wathe_utils.client;
 import online.inklingyoshi.wathe_utils.network.PhaseS2CPayload;
 import online.inklingyoshi.wathe_utils.network.ResultS2CPayload;
 import online.inklingyoshi.wathe_utils.network.VoteS2CPayload;
+import online.inklingyoshi.wathe_utils.network.VotedS2CPayload;
 
 import java.util.List;
 
@@ -16,17 +17,33 @@ public final class LobbyClientState {
     private static volatile PhaseS2CPayload phase;
     private static volatile VoteS2CPayload vote;
     private static volatile ResultS2CPayload result;
+    private static volatile boolean hasSnapshot;
+    private static volatile boolean voted;
+    private static volatile String votedMapId = "";
 
     private LobbyClientState() {
     }
 
     public static void acceptPhase(PhaseS2CPayload payload) {
         phase = payload;
+        hasSnapshot = true;
+        // A ballot only exists for the open vote. Every payload outside VOTING means the
+        // previous ballot is gone, including a fresh session's first snapshot.
+        if (!"VOTING".equals(payload.phase())) {
+            voted = false;
+            votedMapId = "";
+        }
     }
 
     /** Replaces the live tally snapshot; an open vote screen re-reads it. */
     public static void acceptVote(VoteS2CPayload payload) {
         vote = payload;
+    }
+
+    /** Records the server's confirmation that this player's ballot was accepted. */
+    public static void acceptVoted(VotedS2CPayload payload) {
+        voted = true;
+        votedMapId = payload.mapId();
     }
 
     /**
@@ -43,6 +60,14 @@ public final class LobbyClientState {
         phase = null;
         vote = null;
         result = null;
+        hasSnapshot = false;
+        voted = false;
+        votedMapId = "";
+    }
+
+    /** Whether a phase snapshot has arrived since the last {@link #clear()}. */
+    public static boolean hasSnapshot() {
+        return hasSnapshot;
     }
 
     /** Raw phase snapshot, or null before the first phase payload. */
@@ -76,6 +101,18 @@ public final class LobbyClientState {
         return current == null ? 0 : current.maxPlayers();
     }
 
+    /** Vote threshold of the current mode, i.e. the minimum ready count. */
+    public static int minPlayers() {
+        PhaseS2CPayload current = phase;
+        return current == null ? 0 : current.minPlayers();
+    }
+
+    /** Players holding a role who have not been eliminated. */
+    public static int alive() {
+        PhaseS2CPayload current = phase;
+        return current == null ? 0 : current.alive();
+    }
+
     /** Current or most recently started map id, empty when there is none. */
     public static String mapId() {
         PhaseS2CPayload current = phase;
@@ -84,6 +121,16 @@ public final class LobbyClientState {
 
     public static boolean voting() {
         return "VOTING".equals(phase());
+    }
+
+    /** Whether the server accepted a ballot from this player in the open vote. */
+    public static boolean voted() {
+        return voted;
+    }
+
+    /** Map id of the last accepted ballot, empty when none. */
+    public static String votedMapId() {
+        return votedMapId;
     }
 
     /** Raw tally snapshot, or null before the first vote payload. */

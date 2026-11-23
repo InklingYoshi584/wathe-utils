@@ -33,6 +33,7 @@ public class WatheUtilsClient implements ClientModInitializer {
         EditorClientNetwork.register();
         LobbyClientNetwork.register();
         LobbyHudRenderer.register();
+        ReadyItemClient.register();
         HandledScreens.register(EditorContent.MAP_EDITOR_SCREEN_HANDLER, MapEditorScreen::new);
         ItemTooltipCallback.EVENT.register((stack, context, tooltipType, lines) -> {
             if (stack.isOf(EditorContent.EDITOR_WAND)) {

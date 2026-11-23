@@ -18,9 +18,11 @@ import online.inklingyoshi.wathe_utils.game.RoundManager;
 
 /**
  * The lobby ready item. Its right-click action follows the phase: during a running round it
- * turns the holder into a spectator at the map's spectator point, otherwise it toggles the
- * holder's queue membership. The name shown in the hotbar is rewritten by
- * {@code LobbyContent} whenever the phase or queue state changes.
+ * turns the holder into a spectator at the map's spectator point; during a vote an already
+ * queued holder's use is left to the client, which opens the ballot, while an unqueued
+ * holder joins the queue; during pasting, warmup and start-up it only shows a hint. In idle
+ * and cooldown it toggles the holder's queue membership. The appearance shown in the hotbar
+ * is rewritten by {@code LobbyContent} whenever the phase or queue state changes.
  */
 public class ReadyItem extends Item {
 
@@ -43,17 +45,36 @@ public class ReadyItem extends Item {
 
     private static void handleUse(ServerPlayerEntity player) {
         RoundManager rounds = RoundManager.get();
-        if (rounds.phase() == GamePhase.RUNNING) {
+        GamePhase phase = rounds.phase();
+        if (phase == GamePhase.RUNNING) {
             spectate(player);
             return;
         }
-        if (rounds.isQueued(player.getUuid())) {
-            rounds.leave(player.getUuid());
-            actionBar(player, "Left the queue.", false);
+        if (phase == GamePhase.VOTING) {
+            // A queued voter's use opens the vote screen on the client; the server must not
+            // mistake it for a request to leave the queue.
+            if (rounds.isQueued(player.getUuid())) return;
+            if (rounds.join(player.getUuid())) {
+                actionBar(player, "Joined the queue.", false);
+            } else {
+                actionBar(player, "The queue is closed right now.", true);
+            }
             return;
         }
-        // join() refuses PASTING and WARMUP itself, so the result already encodes whether the
-        // queue is open at this phase.
+        if (phase == GamePhase.PASTING || phase == GamePhase.WARMUP
+                || phase == GamePhase.STARTING) {
+            actionBar(player, "The round is starting.", true);
+            return;
+        }
+        if (rounds.isQueued(player.getUuid())) {
+            // leave() refuses outside IDLE and COOLDOWN, so only announce a real departure.
+            if (rounds.leave(player.getUuid())) {
+                actionBar(player, "Left the queue.", false);
+            }
+            return;
+        }
+        // join() refuses while the queue is closed, so its result encodes whether the use
+        // actually queued the player.
         if (rounds.join(player.getUuid())) {
             actionBar(player, "Joined the queue.", false);
         } else {

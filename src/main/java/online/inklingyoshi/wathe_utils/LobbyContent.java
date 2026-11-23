@@ -5,6 +5,7 @@ import dev.doctor4t.wathe.cca.GameWorldComponent;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.minecraft.component.DataComponentTypes;
+import net.minecraft.component.type.CustomModelDataComponent;
 import net.minecraft.entity.player.PlayerInventory;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
@@ -13,6 +14,7 @@ import net.minecraft.registry.Registry;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.text.Text;
+import net.minecraft.util.Formatting;
 import net.minecraft.util.Identifier;
 import net.minecraft.world.World;
 import online.inklingyoshi.wathe_utils.game.GamePhase;
@@ -24,9 +26,9 @@ import online.inklingyoshi.wathe_utils.item.ReadyItem;
  * slot. The slot is rewritten on join, after a game, and on every server tick so moving,
  * dropping or losing the item cannot take it away for more than a tick.
  *
- * <p>The displayed name is the only client-visible state: it is rewritten only when the
- * phase or queue state gives it a different label, and the inventory is synced only when
- * something actually changed.
+ * <p>The displayed name, its color and the custom model data are the only client-visible
+ * state: they are rewritten only when the phase or queue state gives a different ready
+ * state, and the inventory is synced only when something actually changed.
  */
 public final class LobbyContent {
     public static final Identifier READY_ITEM_ID = Identifier.of(WatheUtils.MOD_ID, "ready_item");
@@ -69,13 +71,14 @@ public final class LobbyContent {
 
     /**
      * Gives the player one ready item in the last hotbar slot, removes extra copies from
-     * the rest of the inventory, and refreshes the label. Does nothing observable when the
-     * slot already holds exactly one correctly named ready item and there are no copies.
+     * the rest of the inventory, and refreshes the display state. Does nothing observable
+     * when the slot already holds exactly one ready item in the right state and there are
+     * no copies.
      */
     public static void enforce(ServerPlayerEntity player) {
         PlayerInventory inventory = player.getInventory();
         ItemStack hotbar = inventory.getStack(READY_SLOT);
-        String label = labelFor(player);
+        ReadyState state = stateFor(player);
         boolean changed = false;
 
         for (int slot = 0; slot < MAIN_INVENTORY_SIZE; slot++) {
@@ -90,13 +93,15 @@ public final class LobbyContent {
             changed = true;
         }
 
-        if (!hotbar.isOf(READY_ITEM) || hotbar.getCount() != 1 || !hasLabel(hotbar, label)) {
+        if (!hotbar.isOf(READY_ITEM) || hotbar.getCount() != 1 || !hasState(hotbar, state)) {
             // Never delete a player's own stack just because the locked slot was occupied.
             if (!hotbar.isEmpty() && !hotbar.isOf(READY_ITEM)) {
                 stash(player, inventory, hotbar);
             }
             ItemStack ready = new ItemStack(READY_ITEM);
-            ready.set(DataComponentTypes.CUSTOM_NAME, Text.literal(label));
+            ready.set(DataComponentTypes.CUSTOM_NAME, state.displayName());
+            ready.set(DataComponentTypes.CUSTOM_MODEL_DATA,
+                    new CustomModelDataComponent(state.modelData));
             inventory.setStack(READY_SLOT, ready);
             changed = true;
         }
@@ -106,9 +111,11 @@ public final class LobbyContent {
         }
     }
 
-    private static boolean hasLabel(ItemStack stack, String label) {
+    private static boolean hasState(ItemStack stack, ReadyState state) {
         Text name = stack.get(DataComponentTypes.CUSTOM_NAME);
-        return name != null && label.equals(name.getString());
+        if (name == null || !state.label.equals(name.getString())) return false;
+        CustomModelDataComponent modelData = stack.get(DataComponentTypes.CUSTOM_MODEL_DATA);
+        return modelData != null && modelData.value() == state.modelData;
     }
 
     private static void stash(ServerPlayerEntity player, PlayerInventory inventory, ItemStack stack) {
@@ -123,13 +130,42 @@ public final class LobbyContent {
         player.dropItem(copy, false);
     }
 
-    private static String labelFor(ServerPlayerEntity player) {
+    private static ReadyState stateFor(ServerPlayerEntity player) {
         RoundManager rounds = RoundManager.get();
         GamePhase phase = rounds.phase();
-        if (phase == GamePhase.RUNNING) return "Spectate the round";
-        if (phase == GamePhase.PASTING || phase == GamePhase.WARMUP) return "Round starting";
-        if (rounds.isQueued(player.getUuid())) return "Leave the queue";
-        if (phase == GamePhase.VOTING) return "Voting open";
-        return "Queue for the next round";
+        boolean queued = rounds.isQueued(player.getUuid());
+        if (phase == GamePhase.RUNNING) return ReadyState.SPECTATE;
+        if (phase == GamePhase.PASTING || phase == GamePhase.WARMUP
+                || phase == GamePhase.STARTING) {
+            return queued ? ReadyState.CANNOT_UNREADY : ReadyState.ROUND_STARTING;
+        }
+        if (phase == GamePhase.VOTING) {
+            return queued ? ReadyState.VOTE : ReadyState.READY;
+        }
+        return queued ? ReadyState.UNREADY : ReadyState.READY;
+    }
+
+    /** Client-visible ready-item appearance; the model data picks the matching item model. */
+    private enum ReadyState {
+        READY("Ready", Formatting.GREEN, 1),
+        UNREADY("Unready", Formatting.RED, 2),
+        VOTE("Vote", Formatting.WHITE, 3),
+        ROUND_STARTING("Round starting", Formatting.GRAY, 4),
+        CANNOT_UNREADY("You can't unready now", Formatting.GRAY, 5),
+        SPECTATE("Spectate", Formatting.AQUA, 6);
+
+        final String label;
+        final Formatting color;
+        final int modelData;
+
+        ReadyState(String label, Formatting color, int modelData) {
+            this.label = label;
+            this.color = color;
+            this.modelData = modelData;
+        }
+
+        Text displayName() {
+            return Text.literal(label).formatted(color);
+        }
     }
 }

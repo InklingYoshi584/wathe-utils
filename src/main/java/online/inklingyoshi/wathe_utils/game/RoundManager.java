@@ -23,6 +23,7 @@ import net.minecraft.util.Formatting;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Box;
+import net.minecraft.util.math.Vec3d;
 import online.inklingyoshi.wathe_utils.WatheUtils;
 import online.inklingyoshi.wathe_utils.config.WatheUtilsServerConfig;
 import online.inklingyoshi.wathe_utils.map.MapDefinition;
@@ -130,6 +131,9 @@ public final class RoundManager {
 
         ServerTickEvents.END_SERVER_TICK.register(INSTANCE::onServerTick);
         GameEvents.ON_GAME_STOP.register(INSTANCE::onGameStop);
+        ServerPlayConnectionEvents.JOIN.register(
+                (handler, sender, minecraftServer) -> minecraftServer.execute(
+                        () -> INSTANCE.sendSnapshotTo(handler.player)));
         ServerPlayConnectionEvents.DISCONNECT.register(
                 (handler, minecraftServer) -> INSTANCE.onDisconnect(handler.player));
         ServerLifecycleEvents.SERVER_STOPPED.register(INSTANCE::onServerStopped);
@@ -457,6 +461,37 @@ public final class RoundManager {
     }
 
     /**
+     * Wathe only counts players who are physically inside the ready area when
+     * startGame checks the mode minimum, so a player who queued with the item from
+     * somewhere else in the lobby would be dropped even though the vote counted them.
+     * Staging every participant inside the area first keeps both views of "ready"
+     * in agreement.
+     */
+    private void stageParticipants(MinecraftServer minecraftServer) {
+        Box area = readyArea(minecraftServer);
+        ServerWorld overworld = minecraftServer.getOverworld();
+        if (area == null || overworld == null) return;
+        Vec3d center = area.getCenter();
+        double y = Math.max(area.minY, Math.min(area.maxY, area.minY + 2.0));
+        int index = 0;
+        int staged = 0;
+        for (ServerPlayerEntity player : minecraftServer.getPlayerManager().getPlayerList()) {
+            boolean inArea = player.getServerWorld() == overworld && area.contains(player.getPos());
+            if (!inArea && !isQueued(player.getUuid())) continue;
+            double x = center.x + (index % 4) * 1.25;
+            double z = center.z + (index / 4) * 1.25;
+            x = Math.max(area.minX + 0.5, Math.min(area.maxX - 0.5, x));
+            z = Math.max(area.minZ + 0.5, Math.min(area.maxZ - 0.5, z));
+            player.teleport(overworld, x, y, z, 0.0F, 0.0F);
+            index++;
+            staged++;
+        }
+        if (staged > 0) {
+            WatheUtils.LOGGER.info("Staged {} participant(s) inside the ready area", staged);
+        }
+    }
+
+    /**
      * Hands the pasted map to Wathe. Wathe does not necessarily initialize inside
      * startGame: on the dev server the participants were placed about three seconds after
      * it returned. STARTING therefore watches the component until it initializes.
@@ -473,6 +508,7 @@ public final class RoundManager {
         }
         GameMode mode = resolveMode(map);
         MapEffect effect = resolveEffect(map);
+        stageParticipants(minecraftServer);
         setPhase(GamePhase.STARTING, 0, "starting " + map.id());
 
         internalStart = true;
@@ -838,6 +874,24 @@ public final class RoundManager {
             alive++;
         }
         return alive;
+    }
+
+    /**
+     * Gives a joining player the current phase immediately, plus the open tallies when a
+     * vote is already running. A client that joins between transitions would otherwise
+     * keep Wathe's lobby HUD until the next phase change.
+     */
+    private void sendSnapshotTo(ServerPlayerEntity player) {
+        MinecraftServer current = server;
+        if (player == null || current == null) return;
+        Identifier mapId = currentMapId;
+        LobbyNetwork.sendPhase(player, phase.name(), secondsLeft(),
+                readyCount(current, null), queuedCount(), maxPlayers(), voteMinPlayers(),
+                aliveCount(), mapId == null ? "" : mapId.toString());
+        Voting.Session session = voting;
+        if (phase == GamePhase.VOTING && session != null) {
+            LobbyNetwork.sendVotes(player, true, secondsLeft(), entriesFrom(session.counts()));
+        }
     }
 
     private void broadcastPhase() {
