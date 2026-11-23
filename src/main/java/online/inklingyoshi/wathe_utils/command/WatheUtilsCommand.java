@@ -119,7 +119,8 @@ public final class WatheUtilsCommand {
     private static int skip(CommandContext<ServerCommandSource> context) {
         ServerCommandSource source = context.getSource();
         if (!RoundManager.get().skip()) {
-            source.sendError(Text.literal("There is no vote or warmup countdown to skip."));
+            source.sendError(Text.literal(
+                    "There is no cooldown, vote or warmup countdown to skip."));
             return 0;
         }
         source.sendFeedback(() -> Text.literal("Skipped the current countdown."), true);

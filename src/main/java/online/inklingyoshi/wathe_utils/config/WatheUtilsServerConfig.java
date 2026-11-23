@@ -66,7 +66,7 @@ public final class WatheUtilsServerConfig {
         if (loaded.voteSeconds <= 0) loaded.voteSeconds = 30;
         if (loaded.warmupSeconds < 0) loaded.warmupSeconds = 20;
         if (loaded.roundMinutes < -1) loaded.roundMinutes = -1;
-        if (loaded.idleCooldownSeconds < 0) loaded.idleCooldownSeconds = 10;
+        if (loaded.idleCooldownSeconds < 1) loaded.idleCooldownSeconds = 1;
         if (loaded.voteMinPlayers < 2) loaded.voteMinPlayers = 5;
         loaded.voteTallyMode = normalizeTallyMode(loaded.voteTallyMode);
         if (loaded.excludeLastPlayedMaps < 0) loaded.excludeLastPlayedMaps = 1;

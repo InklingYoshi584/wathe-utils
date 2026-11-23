@@ -8,11 +8,14 @@ import online.inklingyoshi.wathe_utils.WatheUtils;
 
 /**
  * Server to client: the current lobby phase and its counters, so the client HUD can
- * render the phase name, countdown and player capacity. The phase is a plain string
- * so this payload stays independent of the server's phase state machine.
+ * render the phase name, countdown, player capacity and the round's live player count.
+ * {@code minPlayers} is the vote threshold and {@code alive} counts players holding a
+ * Wathe role who are not eliminated. The phase is a plain string so this payload stays
+ * independent of the server's phase state machine.
  */
 public record PhaseS2CPayload(String phase, int secondsLeft, int ready, int queued,
-                              int maxPlayers, String mapId) implements CustomPayload {
+                              int maxPlayers, int minPlayers, int alive, String mapId)
+        implements CustomPayload {
 
     public static final Id<PhaseS2CPayload> ID =
             new Id<>(Identifier.of(WatheUtils.MOD_ID, "phase"));
@@ -24,10 +27,14 @@ public record PhaseS2CPayload(String phase, int secondsLeft, int ready, int queu
                 buf.writeVarInt(payload.ready());
                 buf.writeVarInt(payload.queued());
                 buf.writeVarInt(payload.maxPlayers());
+                buf.writeVarInt(payload.minPlayers());
+                buf.writeVarInt(payload.alive());
                 buf.writeString(payload.mapId());
             },
             buf -> new PhaseS2CPayload(
                     buf.readString(),
+                    buf.readVarInt(),
+                    buf.readVarInt(),
                     buf.readVarInt(),
                     buf.readVarInt(),
                     buf.readVarInt(),

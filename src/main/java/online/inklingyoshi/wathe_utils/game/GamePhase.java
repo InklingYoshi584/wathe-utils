@@ -11,12 +11,16 @@ package online.inklingyoshi.wathe_utils.game;
 public enum GamePhase {
     /** No vote and no round; ready players may gather. */
     IDLE,
+    /** Enough players are ready; the short wait before a vote opens. */
+    COOLDOWN,
     /** A map vote is open and the ballot can still change. */
     VOTING,
     /** The winner is being pasted and applied; no input is accepted. */
     PASTING,
-    /** Wathe's game has started but the round is not live yet. */
+    /** The map is pasted; the lobby waits out the warmup before Wathe starts. */
     WARMUP,
+    /** Wathe's game start was requested; the round is initializing. */
+    STARTING,
     /** The round is live until Wathe stops it or an admin forces a stop. */
     RUNNING
 }

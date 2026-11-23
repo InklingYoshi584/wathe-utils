@@ -21,6 +21,7 @@ import net.minecraft.server.world.ServerWorld;
 import net.minecraft.text.Text;
 import net.minecraft.util.Formatting;
 import net.minecraft.util.Identifier;
+import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Box;
 import online.inklingyoshi.wathe_utils.WatheUtils;
 import online.inklingyoshi.wathe_utils.config.WatheUtilsServerConfig;
@@ -49,11 +50,12 @@ import java.util.concurrent.ThreadLocalRandom;
  * Owns the server-authoritative lobby and round lifecycle.
  *
  * <p>The manager runs on every server tick. It counts effective ready players (the
- * explicit ready flag or standing inside Wathe's ready area), opens a map vote once the
- * configured ready threshold is met, freezes the roster at close, pastes and applies
- * the chosen map, hands the round to Wathe through {@link GameFunctions#startGame}, and
- * then counts down a warmup before declaring the round live. Wathe's stop event returns
- * the lobby to {@link GamePhase#IDLE}.
+ * explicit ready flag or standing inside Wathe's ready area), waits out a short cooldown
+ * once the configured ready threshold is met, opens a map vote, freezes the roster at
+ * close, pastes and applies the chosen map, runs the warmup countdown, hands the round to
+ * Wathe through {@link GameFunctions#startGame}, and waits in {@link GamePhase#STARTING}
+ * until Wathe initializes the round. Wathe's stop event returns the lobby to
+ * {@link GamePhase#IDLE}.
  *
  * <p>All state is in memory: a server restart deliberately loses the queue, votes and
  * last-played history. The manager is a singleton because it is the one place that may
@@ -63,7 +65,7 @@ public final class RoundManager {
 
     private static final int TICKS_PER_SECOND = 20;
 
-    /** How long WARMUP waits for Wathe to initialize the round before giving up. */
+    /** How long STARTING waits for Wathe to initialize the round before giving up. */
     private static final int INITIALIZE_WATCHDOG_TICKS = 5 * TICKS_PER_SECOND;
 
     /** How long the client scrolls the winning-map card before the round is pasted. */
@@ -86,7 +88,8 @@ public final class RoundManager {
 
     private GamePhase phase = GamePhase.IDLE;
     private int ticksLeft;
-    private int cooldownTicks;
+    /** Ticks spent in RUNNING; drives the once-per-second phase mirror. */
+    private int runningTicks;
     private Voting.Session voting;
     private List<Identifier> voteCandidates = List.of();
     private Identifier currentMapId;
@@ -140,16 +143,19 @@ public final class RoundManager {
 
     /**
      * Whether a Wathe game start may proceed. Our own round start sets {@link #internalStart}
-     * for the duration of the call; anyone else may only start from IDLE, where there is no
-     * vote, paste or warmup in progress to bypass.
+     * for the duration of the call; anyone else may only start from IDLE, where no cooldown,
+     * vote, paste, warmup or initialization is in progress to bypass.
      */
     public boolean allowsExternalStart() {
         return internalStart || phase() == GamePhase.IDLE;
     }
 
-    /** Seconds left in the current VOTING or WARMUP countdown, otherwise zero. */
+    /** Seconds left in the current COOLDOWN, VOTING or WARMUP countdown, otherwise zero. */
     public int secondsLeft() {
-        if (phase != GamePhase.VOTING && phase != GamePhase.WARMUP) return 0;
+        if (phase != GamePhase.COOLDOWN && phase != GamePhase.VOTING
+                && phase != GamePhase.WARMUP) {
+            return 0;
+        }
         return Math.max(0, (ticksLeft + TICKS_PER_SECOND - 1) / TICKS_PER_SECOND);
     }
 
@@ -182,15 +188,23 @@ public final class RoundManager {
         return playerId != null && queue.contains(playerId);
     }
 
+    /** Whether the player currently holds an accepted ballot in the open vote. */
+    public boolean hasVoted(UUID playerId) {
+        return playerId != null && votes.containsKey(playerId);
+    }
+
     /**
      * Adds an online player to the queue and sets the explicit ready flag. Joining is only
-     * meaningful while the lobby can still accept participants (IDLE or VOTING).
+     * meaningful while the lobby can still accept participants (IDLE, COOLDOWN or VOTING).
      *
      * @return true when the player is now queued
      */
     public boolean join(UUID playerId) {
         if (playerId == null) return false;
-        if (phase != GamePhase.IDLE && phase != GamePhase.VOTING) return false;
+        if (phase != GamePhase.IDLE && phase != GamePhase.COOLDOWN
+                && phase != GamePhase.VOTING) {
+            return false;
+        }
         MinecraftServer current = server;
         if (current == null || current.getPlayerManager().getPlayer(playerId) == null) return false;
 
@@ -201,39 +215,24 @@ public final class RoundManager {
     }
 
     /**
-     * Removes the player from the queue, clears the explicit ready flag and drops their
-     * ballot. During VOTING this cancels the vote if the ready count falls below the
-     * threshold. The ready-area contribution is untouched.
+     * Removes the player from the queue and clears the explicit ready flag. The queue is
+     * closed once the ballot opens, so leaving is refused outside IDLE and COOLDOWN; the
+     * ready-area contribution is untouched.
      *
-     * @return true when any player state was removed
+     * @return true when the player was queued
      */
     public boolean leave(UUID playerId) {
         if (playerId == null) return false;
+        if (phase != GamePhase.IDLE && phase != GamePhase.COOLDOWN) return false;
         boolean changed = queue.remove(playerId);
         changed |= explicitReady.remove(playerId);
-        changed |= votes.remove(playerId) != null;
-        if (changed) rebuildVoting();
-
-        MinecraftServer current = server;
-        if (phase == GamePhase.VOTING && current != null) {
-            int minimum = voteMinPlayers();
-            if (readyCount(current, null) < minimum) {
-                cancelVote(current, "ready count dropped below " + minimum);
-                return changed;
-            }
-            if (changed) {
-                broadcastPhase();
-                broadcastVotes(true);
-            }
-        } else if (changed) {
-            broadcastPhase();
-        }
+        if (changed) broadcastPhase();
         return changed;
     }
 
     /**
-     * Toggles the player's explicit ready state. Joining is refused outside IDLE/VOTING,
-     * so a later ready-item use during a round cannot silently queue someone for the next.
+     * Toggles the player's explicit ready state. Both directions follow the queue phase
+     * rules, so a ready-item use during a closed phase cannot change the queue.
      *
      * @return the new queued state
      */
@@ -241,7 +240,7 @@ public final class RoundManager {
         if (playerId == null) return false;
         if (queue.contains(playerId)) {
             leave(playerId);
-            return false;
+            return queue.contains(playerId);
         }
         return join(playerId);
     }
@@ -266,13 +265,15 @@ public final class RoundManager {
         if (!mapId.equals(previous)) {
             broadcastVotes(true);
         }
+        LobbyNetwork.sendVoted(player, mapId.toString());
         return true;
     }
 
     /**
-     * Admin override: starts a round immediately, ignoring the vote threshold and the
-     * countdown. Inside VOTING it closes the ballot; from IDLE it picks a map from the
-     * candidate pool and, when nobody is ready, enters every online player.
+     * Admin override: starts a round immediately, ignoring the ready threshold and the
+     * COOLDOWN/VOTING path. Inside VOTING it closes the ballot; from IDLE it picks a map
+     * from the candidate pool and, when nobody is ready, enters every online player. Any
+     * other phase refuses.
      *
      * @return true when a round was started or an open ballot was closed
      */
@@ -312,9 +313,9 @@ public final class RoundManager {
     }
 
     /**
-     * Forced stop. A running Wathe game is stopped through Wathe; a vote or an unfinished
-     * warmup is simply abandoned. The queue is cleared so the lobby does not immediately
-     * re-vote.
+     * Forced stop. A running or initializing Wathe game is stopped through Wathe; a
+     * cooldown, vote or warmup is simply abandoned. The queue is cleared so the lobby does
+     * not immediately re-vote.
      *
      * @return true when a phase was actually stopped
      */
@@ -323,7 +324,7 @@ public final class RoundManager {
         if (current == null || phase == GamePhase.IDLE) return false;
 
         GamePhase previous = phase;
-        if (previous == GamePhase.WARMUP || previous == GamePhase.RUNNING) {
+        if (previous == GamePhase.STARTING || previous == GamePhase.RUNNING) {
             try {
                 GameFunctions.stopGame(current.getOverworld());
             } catch (RuntimeException e) {
@@ -331,14 +332,15 @@ public final class RoundManager {
             }
         }
         if (phase != GamePhase.IDLE) {
-            enterIdle(current, true, idleCooldownTicks(), "forced stop");
+            enterIdle(current, true, "forced stop");
         }
         return true;
     }
 
     /**
-     * Ends only the current countdown: VOTING closes the ballot immediately, WARMUP starts
-     * the round immediately. Any other phase is unchanged.
+     * Ends only the current countdown: COOLDOWN opens the vote immediately, VOTING closes
+     * the ballot immediately, WARMUP starts the round immediately. Any other phase is
+     * unchanged.
      *
      * @return true when a countdown was ended
      */
@@ -346,12 +348,16 @@ public final class RoundManager {
         MinecraftServer current = server;
         if (current == null) return false;
         return switch (phase) {
+            case COOLDOWN -> {
+                openVote(current);
+                yield true;
+            }
             case VOTING -> {
                 closeVote(current);
                 yield true;
             }
             case WARMUP -> {
-                setPhase(GamePhase.RUNNING, 0, "warmup skipped");
+                startWatheRound(current);
                 yield true;
             }
             default -> false;
@@ -360,26 +366,53 @@ public final class RoundManager {
 
     private void onServerTick(MinecraftServer minecraftServer) {
         server = minecraftServer;
-        if (cooldownTicks > 0) cooldownTicks--;
         switch (phase) {
             case IDLE -> tickIdle(minecraftServer);
+            case COOLDOWN -> tickCooldown(minecraftServer);
             case VOTING -> tickVoting(minecraftServer);
             case WARMUP -> tickWarmup(minecraftServer);
-            case PASTING, RUNNING -> {
-                // PASTING is synchronous inside the transition; RUNNING ends via Wathe.
+            case STARTING -> tickStarting(minecraftServer);
+            case RUNNING -> tickRunning();
+            case PASTING -> {
+                // PASTING is synchronous inside the transition.
             }
         }
     }
 
+    private void tickRunning() {
+        if (++runningTicks % TICKS_PER_SECOND != 0) return;
+        broadcastPhase();
+    }
+
     private void tickIdle(MinecraftServer minecraftServer) {
         if (!WatheUtilsServerConfig.get().enabled) return;
-        if (cooldownTicks > 0) return;
         if (!MapServices.isInstalled()) return;
 
         List<MapDefinition> enabled = MapServices.pool().enabled();
         if (enabled.size() < MIN_ENABLED_MAPS) return;
         if (readyCount(minecraftServer, null) < voteMinPlayers()) return;
-        openVote(minecraftServer, enabled);
+        setPhase(GamePhase.COOLDOWN, cooldownTicks(), "ready threshold reached");
+    }
+
+    private void tickCooldown(MinecraftServer minecraftServer) {
+        if (!WatheUtilsServerConfig.get().enabled) {
+            enterIdle(minecraftServer, false, "the lobby was disabled");
+            return;
+        }
+        int minimum = voteMinPlayers();
+        if (readyCount(minecraftServer, null) < minimum) {
+            enterIdle(minecraftServer, false, "ready count dropped below " + minimum);
+            return;
+        }
+
+        if (ticksLeft > 0) ticksLeft--;
+        if (ticksLeft <= 0) {
+            openVote(minecraftServer);
+            return;
+        }
+        if (ticksLeft % TICKS_PER_SECOND == 0) {
+            broadcastPhase();
+        }
     }
 
     private void tickVoting(MinecraftServer minecraftServer) {
@@ -413,28 +446,70 @@ public final class RoundManager {
     }
 
     private void tickWarmup(MinecraftServer minecraftServer) {
-        // Wathe does not necessarily initialize inside startGame: on the dev server the
-        // participants were placed about three seconds after it returned. Watching the
-        // component on every warmup tick tolerates that delay; the timeout still catches
-        // a call Wathe never acted on, which would otherwise sit in WARMUP forever.
-        if (pendingInitializeTicks > 0) {
-            if (watheInitialized(minecraftServer)) {
-                pendingInitializeTicks = 0;
-                pendingInitializeMode = null;
-            } else if (--pendingInitializeTicks <= 0) {
-                failUninitializedRound(minecraftServer);
-                return;
-            }
-        }
         if (ticksLeft > 0) ticksLeft--;
-        // Do not outrun the watchdog: a zero-second warmup would otherwise enter RUNNING
-        // while Wathe is still INACTIVE, and that state never fires ON_GAME_STOP.
-        if (ticksLeft <= 0 && pendingInitializeTicks == 0) {
-            setPhase(GamePhase.RUNNING, 0, "warmup finished");
+        if (ticksLeft <= 0) {
+            startWatheRound(minecraftServer);
             return;
         }
-        if (ticksLeft > 0 && ticksLeft % TICKS_PER_SECOND == 0) {
+        if (ticksLeft % TICKS_PER_SECOND == 0) {
             broadcastPhase();
+        }
+    }
+
+    /**
+     * Hands the pasted map to Wathe. Wathe does not necessarily initialize inside
+     * startGame: on the dev server the participants were placed about three seconds after
+     * it returned. STARTING therefore watches the component until it initializes.
+     */
+    private boolean startWatheRound(MinecraftServer minecraftServer) {
+        MapDefinition map = MapServices.isInstalled() && currentMapId != null
+                ? MapServices.pool().get(currentMapId).orElse(null)
+                : null;
+        if (map == null) {
+            WatheUtils.LOGGER.error("Cannot start the round: map {} is no longer available",
+                    currentMapId);
+            enterIdle(minecraftServer, false, "the round map disappeared");
+            return false;
+        }
+        GameMode mode = resolveMode(map);
+        MapEffect effect = resolveEffect(map);
+        setPhase(GamePhase.STARTING, 0, "starting " + map.id());
+
+        internalStart = true;
+        try {
+            // Wathe's startGame takes the round length in ticks, not minutes.
+            GameFunctions.startGame(minecraftServer.getOverworld(), mode, effect,
+                    GameConstants.getInTicks(roundMinutes(mode), 0));
+        } catch (RuntimeException e) {
+            WatheUtils.LOGGER.error("Starting the Wathe game for {} failed", map.id(), e);
+            enterIdle(minecraftServer, false, "startGame failed");
+            return false;
+        } finally {
+            internalStart = false;
+        }
+        // Wathe may reject the start immediately (for example, when it fires its stop
+        // event from inside startGame); do not watch a state it already reset.
+        if (phase != GamePhase.STARTING) return false;
+
+        rememberPlayed(map.id());
+        pendingInitializeMode = mode.identifier;
+        pendingInitializeTicks = INITIALIZE_WATCHDOG_TICKS;
+        WatheUtils.LOGGER.info("Round {} started with mode {} and effect {}",
+                map.id(), mode.identifier, effect.identifier);
+        return true;
+    }
+
+    private void tickStarting(MinecraftServer minecraftServer) {
+        if (watheInitialized(minecraftServer)) {
+            pendingInitializeTicks = 0;
+            pendingInitializeMode = null;
+            setPhase(GamePhase.RUNNING, 0, "Wathe round initialized");
+            return;
+        }
+        // The timeout catches a startGame call Wathe never acted on, which would
+        // otherwise sit in STARTING forever.
+        if (pendingInitializeTicks > 0 && --pendingInitializeTicks <= 0) {
+            failUninitializedRound(minecraftServer);
         }
     }
 
@@ -449,7 +524,7 @@ public final class RoundManager {
         }
     }
 
-    /** Abandons a warmup whose Wathe round never initialized. */
+    /** Abandons a start whose Wathe round never initialized. */
     private void failUninitializedRound(MinecraftServer minecraftServer) {
         Identifier modeId = pendingInitializeMode;
         Identifier mapId = currentMapId;
@@ -460,12 +535,25 @@ public final class RoundManager {
         minecraftServer.getPlayerManager().broadcast(Text.literal(
                 "Wathe did not start " + modeId + " for map " + mapId
                         + "; returning to the lobby.").formatted(Formatting.YELLOW), false);
-        enterIdle(minecraftServer, false, idleCooldownTicks(), "Wathe did not start the round");
+        enterIdle(minecraftServer, false, "Wathe did not start the round");
     }
 
-    private void openVote(MinecraftServer minecraftServer, List<MapDefinition> enabled) {
+    private void openVote(MinecraftServer minecraftServer) {
+        if (!MapServices.isInstalled()) {
+            enterIdle(minecraftServer, false, "map services are no longer installed");
+            return;
+        }
+        List<MapDefinition> enabled = MapServices.pool().enabled();
+        if (enabled.size() < MIN_ENABLED_MAPS) {
+            enterIdle(minecraftServer, false,
+                    "fewer than " + MIN_ENABLED_MAPS + " maps are enabled");
+            return;
+        }
         List<MapDefinition> pool = candidateMaps(enabled);
-        if (pool.isEmpty()) return;
+        if (pool.isEmpty()) {
+            enterIdle(minecraftServer, false, "no candidate maps are available");
+            return;
+        }
         List<Identifier> ids = new ArrayList<>(pool.size());
         for (MapDefinition map : pool) ids.add(map.id());
 
@@ -475,7 +563,7 @@ public final class RoundManager {
         votes.clear();
         voteCandidates = List.copyOf(ids);
         currentMapId = null;
-        setPhase(GamePhase.VOTING, voteSeconds() * TICKS_PER_SECOND, "ready threshold reached");
+        setPhase(GamePhase.VOTING, voteSeconds() * TICKS_PER_SECOND, "cooldown finished");
         broadcastVotes(true);
         WatheUtils.LOGGER.info("Vote opened over {} map(s): {} ready, minimum {}",
                 ids.size(), ready, voteMinPlayers());
@@ -518,7 +606,7 @@ public final class RoundManager {
             return;
         }
         // Wathe silently refuses to initialize a mode below its own minimum: the round
-        // would stay INACTIVE and never fire ON_GAME_STOP, leaving the manager in WARMUP
+        // would stay INACTIVE and never fire ON_GAME_STOP, leaving the manager in STARTING
         // forever. Refuse before pasting so the world is not overwritten for nothing.
         GameMode mode = resolveMode(map);
         int modeMinimum = mode.minPlayerCount;
@@ -530,7 +618,7 @@ public final class RoundManager {
                     "Mode " + mode.identifier + " needs " + modeMinimum + " players; "
                             + (modeMinimum - ready) + " more needed. Vote cancelled.")
                     .formatted(Formatting.YELLOW), false);
-            enterIdle(minecraftServer, false, idleCooldownTicks(), "mode minimum not met");
+            enterIdle(minecraftServer, false, "mode minimum not met");
             return;
         }
         currentMapId = winner;
@@ -552,14 +640,12 @@ public final class RoundManager {
             pasted = manager.paste(map);
         } catch (RuntimeException e) {
             WatheUtils.LOGGER.error("Pasting {} failed", map.id(), e);
-            enterIdle(minecraftServer, false,
-                    idleCooldownTicks(), "paste failed");
+            enterIdle(minecraftServer, false, "paste failed");
             return false;
         }
         if (!pasted) {
             WatheUtils.LOGGER.error("Could not paste {}; cancelling the round", map.id());
-            enterIdle(minecraftServer, false,
-                    idleCooldownTicks(), "paste failed");
+            enterIdle(minecraftServer, false, "paste failed");
             return false;
         }
 
@@ -567,39 +653,15 @@ public final class RoundManager {
             manager.applyVariables(map);
         } catch (RuntimeException e) {
             WatheUtils.LOGGER.error("Applying variables for {} failed", map.id(), e);
-            enterIdle(minecraftServer, false,
-                    idleCooldownTicks(), "variable apply failed");
+            enterIdle(minecraftServer, false, "variable apply failed");
             return false;
         }
         if (phase != GamePhase.PASTING) return false;
 
-        GameMode mode = resolveMode(map);
-        MapEffect effect = resolveEffect(map);
-        internalStart = true;
-        try {
-            // Wathe's startGame takes the round length in ticks, not minutes.
-            GameFunctions.startGame(minecraftServer.getOverworld(), mode, effect,
-                    GameConstants.getInTicks(roundMinutes(mode), 0));
-        } catch (RuntimeException e) {
-            WatheUtils.LOGGER.error("Starting the Wathe game for {} failed", map.id(), e);
-            enterIdle(minecraftServer, false,
-                    idleCooldownTicks(), "startGame failed");
-            return false;
-        } finally {
-            internalStart = false;
-        }
-        // Wathe may reject the start immediately (for example, when it fires its stop
-        // event from inside startGame); do not force a warmup over a state it reset.
-        if (phase != GamePhase.PASTING) return false;
-
-        // Wathe may also initialize a tick or more after startGame returns, so the round
-        // state is not judged here; WARMUP watches it for five seconds instead.
-        rememberPlayed(map.id());
-        pendingInitializeMode = mode.identifier;
-        pendingInitializeTicks = INITIALIZE_WATCHDOG_TICKS;
-        setPhase(GamePhase.WARMUP, warmupSeconds() * TICKS_PER_SECOND, "Wathe round started");
-        WatheUtils.LOGGER.info("Round {} started with mode {} and effect {}",
-                map.id(), mode.identifier, effect.identifier);
+        // Wathe is not started yet: the lobby sees the pasted map during WARMUP and only
+        // receives roles when startWatheRound hands the map over.
+        setPhase(GamePhase.WARMUP, warmupSeconds() * TICKS_PER_SECOND, "map pasted");
+        WatheUtils.LOGGER.info("Map {} pasted; warmup started", map.id());
         return true;
     }
 
@@ -607,16 +669,41 @@ public final class RoundManager {
         WatheUtils.LOGGER.info("Wathe game stopped{}",
                 mode == null ? "" : " (" + mode.identifier + ")");
         MinecraftServer current = server;
-        int cooldown = idleCooldownTicks();
         if (current == null) {
             resetAll();
             return;
         }
-        if (phase == GamePhase.IDLE) {
-            cooldownTicks = Math.max(cooldownTicks, cooldown);
+        teleportParticipantsToLobby(current);
+        if (phase == GamePhase.IDLE) return;
+        enterIdle(current, true, "Wathe game over");
+    }
+
+    /**
+     * Returns every player Wathe still considers part of the round to the lobby spawn.
+     * Lobby bystanders and spectators without a role are left where they are.
+     */
+    private static void teleportParticipantsToLobby(MinecraftServer minecraftServer) {
+        ServerWorld overworld = minecraftServer.getOverworld();
+        if (overworld == null) return;
+        GameWorldComponent game;
+        try {
+            game = GameWorldComponent.KEY.get(overworld);
+        } catch (RuntimeException e) {
             return;
         }
-        enterIdle(current, true, cooldown, "Wathe game over");
+        if (game == null) return;
+
+        BlockPos spawn = config().lobbySpawnPos();
+        int returned = 0;
+        for (ServerPlayerEntity player : minecraftServer.getPlayerManager().getPlayerList()) {
+            if (game.getRole(player) == null) continue;
+            player.teleport(overworld, spawn.getX() + 0.5, spawn.getY(), spawn.getZ() + 0.5,
+                    0.0F, 0.0F);
+            returned++;
+        }
+        if (returned > 0) {
+            WatheUtils.LOGGER.info("Returned {} round participant(s) to the lobby", returned);
+        }
     }
 
     private void onServerStopped(MinecraftServer stopped) {
@@ -662,7 +749,7 @@ public final class RoundManager {
     }
 
     private void enterIdle(MinecraftServer minecraftServer, boolean clearParticipants,
-                           int cooldown, String reason) {
+                           String reason) {
         boolean wasVoting = voting != null;
         voting = null;
         votes.clear();
@@ -674,7 +761,6 @@ public final class RoundManager {
             explicitReady.clear();
         }
         currentMapId = null;
-        cooldownTicks = Math.max(cooldownTicks, cooldown);
         if (wasVoting) {
             broadcastVotes(false, List.of());
         }
@@ -685,6 +771,7 @@ public final class RoundManager {
         GamePhase previous = phase;
         phase = next;
         ticksLeft = Math.max(0, ticks);
+        if (next == GamePhase.RUNNING) runningTicks = 0;
         syncAutoStart(server);
         WatheUtils.LOGGER.info("Lobby phase {} -> {}{}", previous, next,
                 reason == null || reason.isBlank() ? "" : " (" + reason + ")");
@@ -694,7 +781,7 @@ public final class RoundManager {
     private void resetAll() {
         phase = GamePhase.IDLE;
         ticksLeft = 0;
-        cooldownTicks = 0;
+        runningTicks = 0;
         voting = null;
         voteCandidates = List.of();
         votes.clear();
@@ -727,6 +814,32 @@ public final class RoundManager {
         }
     }
 
+    /**
+     * Number of online players Wathe considers part of the round: a non-null role and not
+     * eliminated. The component is read defensively because it may not be attached yet.
+     */
+    private int aliveCount() {
+        MinecraftServer current = server;
+        if (current == null) return 0;
+        ServerWorld overworld = current.getOverworld();
+        if (overworld == null) return 0;
+        GameWorldComponent game;
+        try {
+            game = GameWorldComponent.KEY.get(overworld);
+        } catch (RuntimeException e) {
+            return 0;
+        }
+        if (game == null) return 0;
+
+        int alive = 0;
+        for (ServerPlayerEntity player : current.getPlayerManager().getPlayerList()) {
+            if (game.getRole(player) == null) continue;
+            if (GameFunctions.isPlayerEliminated(player)) continue;
+            alive++;
+        }
+        return alive;
+    }
+
     private void broadcastPhase() {
         MinecraftServer current = server;
         if (current == null) return;
@@ -735,8 +848,8 @@ public final class RoundManager {
         syncAutoStart(current);
         Identifier mapId = currentMapId;
         LobbyNetwork.broadcastPhase(current, phase.name(), secondsLeft(),
-                readyCount(current, null), queuedCount(), maxPlayers(),
-                mapId == null ? "" : mapId.toString());
+                readyCount(current, null), queuedCount(), maxPlayers(), voteMinPlayers(),
+                aliveCount(), mapId == null ? "" : mapId.toString());
     }
 
     private void broadcastVotes(boolean open) {
@@ -950,8 +1063,9 @@ public final class RoundManager {
         return configured > 0 ? configured : mode.defaultStartTime;
     }
 
-    private static int idleCooldownTicks() {
-        return Math.max(0, config().idleCooldownSeconds) * TICKS_PER_SECOND;
+    /** How long IDLE waits in COOLDOWN before the vote opens. */
+    private static int cooldownTicks() {
+        return Math.max(1, config().idleCooldownSeconds) * TICKS_PER_SECOND;
     }
 
     private static int voteMinPlayers() {
