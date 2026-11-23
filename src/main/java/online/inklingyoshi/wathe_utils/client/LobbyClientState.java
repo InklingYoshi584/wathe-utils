@@ -19,6 +19,7 @@ public final class LobbyClientState {
     private static volatile ResultS2CPayload result;
     private static volatile boolean hasSnapshot;
     private static volatile boolean voted;
+    private static volatile boolean canVote;
     private static volatile String votedMapId = "";
 
     private LobbyClientState() {
@@ -27,6 +28,8 @@ public final class LobbyClientState {
     public static void acceptPhase(PhaseS2CPayload payload) {
         phase = payload;
         hasSnapshot = true;
+        // Per-player: the server decides whether this recipient may cast a ballot.
+        canVote = payload.canVote();
         // A ballot only exists for the open vote. Every payload outside VOTING means the
         // previous ballot is gone, including a fresh session's first snapshot.
         if (!"VOTING".equals(payload.phase())) {
@@ -62,6 +65,7 @@ public final class LobbyClientState {
         result = null;
         hasSnapshot = false;
         voted = false;
+        canVote = false;
         votedMapId = "";
     }
 
@@ -111,6 +115,11 @@ public final class LobbyClientState {
     public static int alive() {
         PhaseS2CPayload current = phase;
         return current == null ? 0 : current.alive();
+    }
+
+    /** Whether the server says this player may cast a ballot in the open vote. */
+    public static boolean canVote() {
+        return canVote;
     }
 
     /** Current or most recently started map id, empty when there is none. */

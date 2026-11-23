@@ -134,8 +134,10 @@ stateDiagram-v2
 - Vote GUI (client): map cards with icon, name, author, live counts. The screen does not
   pause. Esc cannot close it until the player has cast a ballot; after that Esc closes it.
   An accepted ballot closes it — the server confirms with `VotedS2CPayload` — and it stays
-  closable for the rest of the vote. Late joiners get the screen on the next per-second
-  phase snapshot when no other screen is open, and the phase leaving VOTING closes it.
+  closable for the rest of the vote. The screen is offered only to effectively-ready
+  players (queued or inside the ready area): the phase payload carries a per-player
+  `canVote`, late joiners get it on the next per-second snapshot when no other screen is
+  open, and losing readiness closes it. The phase leaving VOTING closes it.
   Chat fallback: `/vote <map>`, which still changes an existing ballot.
 - Entry points: the ready item in its Vote state, the inventory's "Change vote" button
   (shown only while VOTING and voted; it closes the inventory and opens the screen), and
@@ -571,8 +573,11 @@ card per candidate showing name, author and live tally in a responsive grid. Cli
 card sends a ballot; the server echoes the new tallies and rejects ballots from players
 who are not ready. The screen cannot be closed while the player has not voted: Esc is
 swallowed until the server confirms a ballot with `VotedS2CPayload`, which closes the
-screen and leaves it closable afterwards; the phase leaving VOTING also closes it. It opens
-for late joiners on the next per-second phase snapshot when no other screen is open.
+screen and leaves it closable afterwards; the phase leaving VOTING also closes it. It
+opens only for effectively-ready players (a per-player `canVote` in the phase payload),
+for late joiners on the next per-second phase snapshot when no other screen is open, and
+losing readiness closes it, so a player outside the ready area is never trapped behind an
+unclosable screen.
 `/vote <map>` still casts and changes a ballot. While VOTING and voted, the inventory
 screen shows a "Change vote" button that closes the inventory and reopens the screen.
 After close, `RouletteScreen` draws the same cards as a three-copy strip that travels and
@@ -615,7 +620,7 @@ action-bar error when the map has no spectator point. While queued it leaves the
 "Left the queue."; otherwise it joins the queue and reports the result in the action bar,
 answering "The queue is closed right now." during the closed phases. The use always reports
 success, so the hand animation plays and the click never interacts with a block.
-Left-click opens the vote screen while a ballot is open (the Vote state); the broader
+Right-click opens the vote screen while a ballot is open (the Vote state); the broader
 vote/info panel is not implemented.
 
 **Round start choke.** The map is pasted and has its variables applied in `PASTING`, before
@@ -632,7 +637,7 @@ block or another mod cannot bypass the cooldown, vote, paste and warmup sequence
 and `ON_FINISH_FINALIZE` refreshes the ready item after a game.
 
 **Known gaps.** Vote cards show a placeholder icon for every map except the latest
-result's winner. The ready item's left-click opens only the vote screen; the broader
+result's winner. The ready item's right-click opens only the vote screen; the broader
 vote/info panel with the auto-ready toggle is not implemented. The vote screen auto-opens
 only when the client has no other screen open.
 

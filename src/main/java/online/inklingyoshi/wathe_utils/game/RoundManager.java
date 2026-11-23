@@ -887,7 +887,7 @@ public final class RoundManager {
         Identifier mapId = currentMapId;
         LobbyNetwork.sendPhase(player, phase.name(), secondsLeft(),
                 readyCount(current, null), queuedCount(), maxPlayers(), voteMinPlayers(),
-                aliveCount(), mapId == null ? "" : mapId.toString());
+                aliveCount(), isEffectivelyReady(player), mapId == null ? "" : mapId.toString());
         Voting.Session session = voting;
         if (phase == GamePhase.VOTING && session != null) {
             LobbyNetwork.sendVotes(player, true, secondsLeft(), entriesFrom(session.counts()));
@@ -901,9 +901,20 @@ public final class RoundManager {
         // must stay suppressed so the two never compete or trigger a second start.
         syncAutoStart(current);
         Identifier mapId = currentMapId;
-        LobbyNetwork.broadcastPhase(current, phase.name(), secondsLeft(),
-                readyCount(current, null), queuedCount(), maxPlayers(), voteMinPlayers(),
-                aliveCount(), mapId == null ? "" : mapId.toString());
+        String phaseName = phase.name();
+        int seconds = secondsLeft();
+        int ready = readyCount(current, null);
+        int queued = queuedCount();
+        int max = maxPlayers();
+        int min = voteMinPlayers();
+        int alive = aliveCount();
+        String map = mapId == null ? "" : mapId.toString();
+        // Readiness is per player, so each player needs their own payload: only a player
+        // who can actually cast a ballot may have the vote screen opened for them.
+        for (ServerPlayerEntity player : current.getPlayerManager().getPlayerList()) {
+            LobbyNetwork.sendPhase(player, phaseName, seconds, ready, queued, max, min, alive,
+                    isEffectivelyReady(player), map);
+        }
     }
 
     private void broadcastVotes(boolean open) {

@@ -31,22 +31,10 @@ public final class LobbyNetwork {
     /** Mirrors the current phase and its counters to one player. */
     public static void sendPhase(ServerPlayerEntity player, String phase, int secondsLeft,
                                  int ready, int queued, int maxPlayers, int minPlayers,
-                                 int alive, String mapId) {
+                                 int alive, boolean canVote, String mapId) {
         if (!ServerPlayNetworking.canSend(player, PhaseS2CPayload.ID)) return;
         ServerPlayNetworking.send(player, new PhaseS2CPayload(phase, secondsLeft, ready,
-                queued, maxPlayers, minPlayers, alive, mapId));
-    }
-
-    /** Mirrors the current phase and its counters to every connected player. */
-    public static void broadcastPhase(MinecraftServer server, String phase, int secondsLeft,
-                                      int ready, int queued, int maxPlayers, int minPlayers,
-                                      int alive, String mapId) {
-        PhaseS2CPayload payload = new PhaseS2CPayload(phase, secondsLeft, ready, queued,
-                maxPlayers, minPlayers, alive, mapId);
-        for (ServerPlayerEntity player : server.getPlayerManager().getPlayerList()) {
-            if (!ServerPlayNetworking.canSend(player, PhaseS2CPayload.ID)) continue;
-            ServerPlayNetworking.send(player, payload);
-        }
+                queued, maxPlayers, minPlayers, alive, canVote, mapId));
     }
 
     /** Mirrors the open vote session's tallies to one player. */
