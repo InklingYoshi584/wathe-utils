@@ -26,7 +26,7 @@ targeted mixins are used.
 ```mermaid
 stateDiagram-v2
     [*] --> IDLE
-    IDLE --> COOLDOWN: effective ready >= max(2, voteMinPlayers)
+    IDLE --> COOLDOWN: effective ready >= effective vote threshold
     COOLDOWN --> VOTING: idle cooldown ends / skip
     COOLDOWN --> IDLE: ready drops below the minimum
     VOTING --> VOTING: ready/quit/change vote
@@ -42,8 +42,9 @@ stateDiagram-v2
 
 - Phases are server-authoritative and synced to clients; only the round manager writes the
   phase.
-- `IDLE` waits for effective readiness; once the effective ready count reaches
-  `max(2, voteMinPlayers)` with map services installed, at least two enabled maps and the
+- `IDLE` waits for effective readiness; once the effective ready count reaches the
+  effective vote threshold (`max(2, voteMinPlayers)` raised to the smallest mode minimum
+  among the candidate maps) with map services installed, at least two enabled maps and the
   lobby enabled, the lobby enters `COOLDOWN` for `idleCooldownSeconds` (at least 1s). The
   cooldown is the last window in which players may leave the queue; joining stays possible
   during the vote.
@@ -120,8 +121,9 @@ stateDiagram-v2
 
 ## 4. Voting
 
-- Start: automatic after `COOLDOWN` once effective ready >= `max(2, voteMinPlayers)` and at
-  least two enabled maps are available.
+- Start: automatic after `COOLDOWN` once effective ready reaches the effective vote
+  threshold — `max(2, voteMinPlayers)` raised to the smallest mode `minPlayerCount` among
+  the candidate maps — and at least two enabled maps are available.
 - Duration: 30s default, configurable.
 - Ballot: one vote per ready player, changeable until close; clicking another card (or
   sending another `/vote <map>`) replaces the ballot.
@@ -130,7 +132,11 @@ stateDiagram-v2
 - No abstention: unvoted roster members are assigned a uniformly random candidate at close,
   and a ROULETTE draw with no votes at all is uniform over the pool.
 - The pool contains all enabled maps, optionally excluding the last N played (default 1),
-  falling back to the full enabled list when that leaves nothing.
+  falling back to the full enabled list when that leaves nothing. The ballot then drops
+  every map whose mode `minPlayerCount` exceeds the ready count, because Wathe would refuse
+  to start it at close; if no map remains the lobby returns to `IDLE` without opening a
+  vote, logged as "no map can start with N ready players". The winning map's mode minimum
+  is still re-checked at close as a safety net.
 - Vote GUI (client): map cards with icon, name, author, live counts. The screen does not
   pause. Esc cannot close it until the player has cast a ballot; after that Esc closes it.
   An accepted ballot closes it — the server confirms with `VotedS2CPayload` — and it stays
@@ -218,8 +224,10 @@ stateDiagram-v2
 - The Items tab is creative+op only like the rest of the editor, and its slots are hidden
   and non-interactive on the other tabs.
 - Rooms are recorded from the world, not designed by hand only: Scan walks the player's
-  current wand selection, reads only already-loaded chunks, collects Wathe
-  `DoorBlockEntity.getKeyName()` values, and merges them into the list. The chat fallback
+  current wand selection, loads the selected chunks (up to 1024 chunks; larger selections
+  are refused), collects Wathe `DoorBlockEntity.getKeyName()` values, and merges them into
+  the list. An incomplete selection is answered with a chat line instead of a silent no-op,
+  and the client reports when the merged list is empty. The chat fallback
   `/wathe_utils scankeys` prints the same names.
 - Closing the screen (Esc) writes the current metadata, the four role lists and the room
   list to the block entity as a draft; it never writes a map file. Save is the only path
@@ -462,11 +470,14 @@ name, author, icon resource path, color hex and time of day. The Players tab has
 two-handle recommended-player-range slider, static and play-area toggles, and arrival and
 spectator capture buttons. The Rooms tab lists up to six sorted door-key rows with a
 per-row Remove button, a text field with Add (trim; reject empty and case-sensitive
-duplicates), Clear all, and Scan. Scan reads only loaded chunks in the player's current wand
-selection, collects Wathe `DoorBlockEntity` key names, merges unique names, writes them to
-the block entity and replies with the updated list. The Items tab has four role columns of
-five slots each (`all`, `civ`, `vigi`, `killer`) plus the author's real 9×3 main inventory
-and hotbar; vanilla drag/drop, stacking, swapping and shift-click are enabled, every slot
+duplicates), Clear all, and Scan. Scan requires both wand corners, loads the selected
+chunks (capped at 1024), collects Wathe `DoorBlockEntity` key names, merges unique names,
+writes them to the block entity and replies with the updated list; the client refuses
+sending without a selection and shows "No keyed doors found in the selection." for an empty
+result. The Items tab has four role columns of five slots each (`all`, `civ`, `vigi`,
+`killer`) plus the author's real 9x3 main inventory and hotbar; the shift-click hint wraps
+in the left column beside the slot grid and the status sits right of the inventory so no
+text overlaps a slot. Vanilla drag/drop, stacking, swapping and shift-click are enabled, every slot
 change lands in the block entity immediately, and a "Copy held item" button fills the first
 empty role slot. The item slots are hidden and non-interactive on the other tabs. Ctrl+1..4
 switch tabs without a pointer. The Save button is always visible at the bottom and is the
@@ -503,13 +514,18 @@ staged map; it exists so console-driven tests and admin checks do not need a cli
 **Phase machine.** `RoundManager` is a singleton driven by the server tick and is the only
 writer of the phase; clients mirror it from the phase payload. The transitions are:
 
-- `IDLE` → `COOLDOWN` once effective ready is at least `max(2, voteMinPlayers)`, at least
-  two maps are enabled, map services are installed and the lobby is enabled. `COOLDOWN`
-  lasts `max(1, idleCooldownSeconds)` and is the last window to leave the queue; joining is
-  still accepted during the vote.
+- `IDLE` → `COOLDOWN` once effective ready reaches the effective vote threshold: `max(2,
+  voteMinPlayers)` raised to the smallest mode `minPlayerCount` among the candidate maps
+  (last-played exclusion applied, falling back to every enabled map), with at least two
+  maps enabled, map services installed and the lobby enabled. With two ready players and
+  only six-player modes the lobby therefore stays in `IDLE` instead of opening a vote that
+  must cancel. `COOLDOWN` lasts `max(1, idleCooldownSeconds)` and is the last window to
+  leave the queue; joining is still accepted during the vote.
 - `COOLDOWN` → `VOTING` when the timer ends or `skip` is used, after re-validating map
-  services, the map count and the candidate pool; a ready count below the minimum returns
-  to `IDLE` without clearing participants.
+  services, the map count and the candidate pool; the same effective threshold is
+  re-checked, and a ready count below it returns to `IDLE` without clearing participants.
+  Opening the ballot drops every candidate whose mode minimum exceeds the ready count; if
+  none remains the lobby returns to `IDLE` with "no map can start with N ready players".
 - `VOTING` → `IDLE` when the ready count drops below the minimum, a candidate map
   disappears or map services are lost; otherwise the timer (or `forcestart`) freezes the
   roster and enters `PASTING`.
@@ -552,7 +568,10 @@ a ballot receives a uniformly random candidate, so there is no abstention. `MOST
 picks the plurality and breaks ties uniformly at random; `ROULETTE` draws a candidate with
 probability proportional to its vote count and draws uniformly when nobody voted. The pool
 is every enabled map minus the last `excludeLastPlayedMaps` played maps, falling back to
-the full enabled list when that leaves nothing; the draft's separate "random map" entry is
+the full enabled list when that leaves nothing, with maps whose mode `minPlayerCount`
+exceeds the ready count dropped from the ballot; when that empties the ballot the lobby
+returns to `IDLE` instead of opening it. The winning map's mode minimum is re-checked at
+close as a safety net. The draft's separate "random map" entry is
 not shipped. Every accepted ballot is confirmed to the voter with `VotedS2CPayload`
 (`wathe_utils:voted`, one map id) for both the screen and `/vote`, including a change; the
 client closes the vote screen on it and treats itself as voted. The winner's card is
@@ -596,7 +615,8 @@ starts in %ss" in `COOLDOWN`, "Voting ends in %ss" in `VOTING`, "Loading map..."
 centered. While Wathe's game is not running, the cancelled renderer's credits block is
 redrawn unchanged at the bottom of the screen. The phase payload carries `phase`,
 `secondsLeft`, `ready`, `queued`, `maxPlayers`, `minPlayers`, `alive` and `mapId`;
-`minPlayers` is the vote threshold and `alive` counts role-holding, non-eliminated online
+`minPlayers` is the effective vote threshold (so the `IDLE` waiting line shows the count
+that will actually open a vote) and `alive` counts role-holding, non-eliminated online
 players.
 
 **Ready item.** `wathe_utils:ready_item` (stack size 1) is granted to every player. The

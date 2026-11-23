@@ -5,6 +5,7 @@ import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
+import net.minecraft.text.Text;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.util.math.ChunkPos;
@@ -27,6 +28,8 @@ import java.util.TreeSet;
  */
 public final class EditorNetwork {
     private static final int ADMIN_LEVEL = 2;
+    /** Maximum number of chunks a room scan may synchronously load. */
+    private static final int MAX_SCAN_CHUNKS = 1024;
     private static boolean registered;
 
     private EditorNetwork() {
@@ -154,11 +157,23 @@ public final class EditorNetwork {
                     player.getName().getString(), payload.pos());
             return;
         }
+        EditorSelection.Selection selection = EditorSelection.get(player);
+        if (selection == null || !selection.isComplete()) {
+            player.sendMessage(
+                    Text.literal("Set both wand corners with the wand before scanning."), false);
+            WatheUtils.LOGGER.info("Room scan from {} at {} rejected: selection {}",
+                    player.getName().getString(), payload.pos(),
+                    selection == null ? "missing" : selection.describe());
+            return;
+        }
+        List<String> scanned = scanDoorKeys(player, selection);
         List<String> merged = new ArrayList<>(payload.rooms());
-        merged.addAll(scanDoorKeys(player, EditorSelection.get(player)));
+        merged.addAll(scanned);
         editor.setRooms(merged);
-        WatheUtils.LOGGER.info("Room scan from {} at {}: {} room(s) {}", player.getName().getString(),
-                payload.pos(), editor.rooms().size(), editor.rooms());
+        WatheUtils.LOGGER.info(
+                "Room scan from {} at {}: {} existing + {} scanned -> {} room(s) {}",
+                player.getName().getString(), payload.pos(), payload.rooms().size(), scanned.size(),
+                editor.rooms().size(), editor.rooms());
         sendRooms(player, editor);
     }
 
@@ -179,14 +194,21 @@ public final class EditorNetwork {
     }
 
     /**
-     * Collects the Wathe door key names inside a selection. Only chunks that are already
-     * loaded are inspected, and their block entity maps are read directly so an oversized
-     * selection does not turn into a per-block lookup. Names are trimmed, de-duplicated and
-     * sorted with natural string order.
+     * Collects the Wathe door key names inside a selection. Up to {@link #MAX_SCAN_CHUNKS}
+     * chunks are loaded synchronously on the server thread, and their block entity maps are
+     * read directly so an oversized selection does not turn into a per-block lookup. Names are
+     * trimmed, de-duplicated and sorted with natural string order. The selection bounds,
+     * already-loaded and newly-loaded chunk counts, door entity counts and merged key count
+     * are logged to diagnose empty scans.
      */
     public static List<String> scanDoorKeys(ServerPlayerEntity player,
                                             EditorSelection.Selection selection) {
-        if (selection == null || !selection.isComplete()) return List.of();
+        if (selection == null || !selection.isComplete()) {
+            WatheUtils.LOGGER.info("Room scan for {} skipped: selection {}",
+                    player.getName().getString(),
+                    selection == null ? "missing" : selection.describe());
+            return List.of();
+        }
         BlockPos min = selection.min().orElseThrow();
         BlockPos max = selection.max().orElseThrow();
         ServerWorld world = player.getServerWorld();
@@ -194,26 +216,52 @@ public final class EditorNetwork {
         int maxChunkX = max.getX() >> 4;
         int minChunkZ = min.getZ() >> 4;
         int maxChunkZ = max.getZ() >> 4;
+        long chunkCount = (long) (maxChunkX - minChunkX + 1) * (maxChunkZ - minChunkZ + 1);
+        if (chunkCount > MAX_SCAN_CHUNKS) {
+            player.sendMessage(
+                    Text.literal("Scan selection is too large; pick a smaller area."), false);
+            WatheUtils.LOGGER.info(
+                    "Room scan for {} in {} skipped: {} chunk(s) exceeds the {} chunk limit",
+                    player.getName().getString(), selection.describe(), chunkCount, MAX_SCAN_CHUNKS);
+            return List.of();
+        }
 
         TreeSet<String> names = new TreeSet<>();
+        int loadedChunks = 0;
+        int newlyLoadedChunks = 0;
+        int chunkDoorEntities = 0;
+        int doorEntities = 0;
+        int keyedDoors = 0;
         for (int chunkX = minChunkX; chunkX <= maxChunkX; chunkX++) {
             for (int chunkZ = minChunkZ; chunkZ <= maxChunkZ; chunkZ++) {
-                if (!world.isChunkLoaded(ChunkPos.toLong(chunkX, chunkZ))) {
-                    continue;
+                if (world.isChunkLoaded(ChunkPos.toLong(chunkX, chunkZ))) {
+                    loadedChunks++;
+                } else {
+                    newlyLoadedChunks++;
                 }
+                // getChunk loads the chunk synchronously when it is not loaded yet.
                 WorldChunk chunk = world.getChunk(chunkX, chunkZ);
                 for (var blockEntity : chunk.getBlockEntities().values()) {
                     if (!(blockEntity instanceof DoorBlockEntity door)) continue;
+                    chunkDoorEntities++;
                     if (!selection.contains(door.getPos())) continue;
+                    doorEntities++;
                     String key = door.getKeyName();
                     if (key == null) continue;
                     String name = key.trim();
                     if (!name.isEmpty()) {
+                        keyedDoors++;
                         names.add(name);
                     }
                 }
             }
         }
+        WatheUtils.LOGGER.info(
+                "Room scan for {} in {}: {} chunk(s) already loaded, {} newly loaded, "
+                        + "{} door entities in loaded chunks, {} inside selection, "
+                        + "{} with a key, {} merged key(s) {}",
+                player.getName().getString(), selection.describe(), loadedChunks, newlyLoadedChunks,
+                chunkDoorEntities, doorEntities, keyedDoors, names.size(), names);
         return List.copyOf(names);
     }
 

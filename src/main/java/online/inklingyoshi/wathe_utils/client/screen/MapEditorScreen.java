@@ -14,8 +14,10 @@ import net.minecraft.client.gui.widget.TextFieldWidget;
 import net.minecraft.client.network.ClientPlayerEntity;
 import net.minecraft.entity.player.PlayerInventory;
 import net.minecraft.screen.slot.Slot;
+import net.minecraft.text.OrderedText;
 import net.minecraft.text.Text;
 import net.minecraft.util.math.BlockPos;
+import online.inklingyoshi.wathe_utils.client.ClientSelectionState;
 import online.inklingyoshi.wathe_utils.client.EditorClientState;
 import online.inklingyoshi.wathe_utils.network.MapEditorState;
 import online.inklingyoshi.wathe_utils.network.RequestEditorStateC2SPayload;
@@ -471,7 +473,11 @@ public final class MapEditorScreen extends HandledScreen<MapEditorScreenHandler>
     public void applyRooms(List<String> newRooms) {
         rooms = newRooms == null ? List.of() : List.copyOf(newRooms);
         refreshRoomWidgets();
-        setStatus("Rooms updated (" + rooms.size() + ").", true);
+        if (rooms.isEmpty()) {
+            setStatus("No keyed doors found in the selection.", false);
+        } else {
+            setStatus("Rooms updated (" + rooms.size() + ").", true);
+        }
     }
 
     public void showResult(boolean success, List<String> problems, String savedMapId) {
@@ -581,6 +587,10 @@ public final class MapEditorScreen extends HandledScreen<MapEditorScreenHandler>
     private void scanRooms() {
         if (!ClientPlayNetworking.canSend(ScanRoomsC2SPayload.ID)) {
             setStatus("The server does not support room scanning.", false);
+            return;
+        }
+        if (ClientSelectionState.a() == null || ClientSelectionState.b() == null) {
+            setStatus("Select both corners with the wand first.", false);
             return;
         }
         ClientPlayNetworking.send(new ScanRoomsC2SPayload(handler.pos(), rooms));
@@ -758,17 +768,23 @@ public final class MapEditorScreen extends HandledScreen<MapEditorScreenHandler>
             context.drawText(textRenderer, label, centerX - textRenderer.getWidth(label) / 2,
                     ROLE_LABEL_Y, 0x404040, false);
         }
-        context.drawText(textRenderer, "Drag items between the role columns",
-                LEFT_LABEL_X, 168, 0x707070, false);
-        context.drawText(textRenderer, "and your inventory; shift-click moves.",
-                LEFT_LABEL_X, 178, 0x707070, false);
+        // The left column is free from the role-label row down to the Copy held button
+        // at y=142. 76px keeps the text left of the inventory slots (x=89) and role
+        // grid (x=125); at 10px line pitch the block ends well above y=136.
+        List<OrderedText> hint = textRenderer.wrapLines(Text.literal(
+                        "Drag items between the role columns and your inventory; shift-click moves."),
+                76);
+        for (int line = 0; line < hint.size(); line++) {
+            context.drawText(textRenderer, hint.get(line),
+                    LEFT_LABEL_X, 46 + line * 10, 0x707070, false);
+        }
     }
 
     private void drawStatus(DrawContext context) {
         boolean items = activeTab == Tab.ITEMS;
         int statusX = items ? ITEM_STATUS_X : PAGE_STATUS_X;
         int statusY = items ? ITEM_STATUS_Y : PAGE_STATUS_Y;
-        int width = items ? 76 : 240;
+        int width = items ? 78 : 240;
         int color = statusSuccess ? 0x006400 : 0xAA0000;
         context.drawText(textRenderer, textRenderer.trimToWidth(status, width),
                 statusX, statusY, color, false);

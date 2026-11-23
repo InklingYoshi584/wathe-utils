@@ -394,7 +394,7 @@ public final class RoundManager {
 
         List<MapDefinition> enabled = MapServices.pool().enabled();
         if (enabled.size() < MIN_ENABLED_MAPS) return;
-        if (readyCount(minecraftServer, null) < voteMinPlayers()) return;
+        if (readyCount(minecraftServer, null) < effectiveVoteThreshold(enabled)) return;
         setPhase(GamePhase.COOLDOWN, cooldownTicks(), "ready threshold reached");
     }
 
@@ -403,7 +403,7 @@ public final class RoundManager {
             enterIdle(minecraftServer, false, "the lobby was disabled");
             return;
         }
-        int minimum = voteMinPlayers();
+        int minimum = effectiveVoteThreshold(enabledMaps());
         if (readyCount(minecraftServer, null) < minimum) {
             enterIdle(minecraftServer, false, "ready count dropped below " + minimum);
             return;
@@ -585,15 +585,32 @@ public final class RoundManager {
                     "fewer than " + MIN_ENABLED_MAPS + " maps are enabled");
             return;
         }
-        List<MapDefinition> pool = candidateMaps(enabled);
-        if (pool.isEmpty()) {
+        List<MapDefinition> candidates = candidateMaps(enabled);
+        if (candidates.isEmpty()) {
             enterIdle(minecraftServer, false, "no candidate maps are available");
+            return;
+        }
+        int ready = readyCount(minecraftServer, null);
+        // A map whose mode needs more players than are ready would open a ballot that can
+        // only cancel at close, so it is left off this ballot.
+        List<MapDefinition> pool = new ArrayList<>(candidates.size());
+        int smallestModeMinimum = Integer.MAX_VALUE;
+        for (MapDefinition map : candidates) {
+            int modeMinimum = resolveMode(map).minPlayerCount;
+            smallestModeMinimum = Math.min(smallestModeMinimum, modeMinimum);
+            if (ready >= modeMinimum) pool.add(map);
+        }
+        if (pool.isEmpty()) {
+            WatheUtils.LOGGER.info(
+                    "No candidate map can start with {} ready player(s); smallest mode minimum is {}",
+                    ready, smallestModeMinimum);
+            enterIdle(minecraftServer, false,
+                    "no map can start with " + ready + " ready players");
             return;
         }
         List<Identifier> ids = new ArrayList<>(pool.size());
         for (MapDefinition map : pool) ids.add(map.id());
 
-        int ready = readyCount(minecraftServer, null);
         voting = new Voting.Session();
         voting.open(ids);
         votes.clear();
@@ -602,7 +619,7 @@ public final class RoundManager {
         setPhase(GamePhase.VOTING, voteSeconds() * TICKS_PER_SECOND, "cooldown finished");
         broadcastVotes(true);
         WatheUtils.LOGGER.info("Vote opened over {} map(s): {} ready, minimum {}",
-                ids.size(), ready, voteMinPlayers());
+                ids.size(), ready, Math.max(voteMinPlayers(), smallestModeMinimum));
         warnIfOverQueueMax(minecraftServer, ready);
     }
 
@@ -886,7 +903,8 @@ public final class RoundManager {
         if (player == null || current == null) return;
         Identifier mapId = currentMapId;
         LobbyNetwork.sendPhase(player, phase.name(), secondsLeft(),
-                readyCount(current, null), queuedCount(), maxPlayers(), voteMinPlayers(),
+                readyCount(current, null), queuedCount(), maxPlayers(),
+                effectiveVoteThreshold(enabledMaps()),
                 aliveCount(), isEffectivelyReady(player), mapId == null ? "" : mapId.toString());
         Voting.Session session = voting;
         if (phase == GamePhase.VOTING && session != null) {
@@ -906,7 +924,7 @@ public final class RoundManager {
         int ready = readyCount(current, null);
         int queued = queuedCount();
         int max = maxPlayers();
-        int min = voteMinPlayers();
+        int min = effectiveVoteThreshold(enabledMaps());
         int alive = aliveCount();
         String map = mapId == null ? "" : mapId.toString();
         // Readiness is per player, so each player needs their own payload: only a player
@@ -1011,6 +1029,26 @@ public final class RoundManager {
             if (!excluded.contains(map.id())) candidates.add(map);
         }
         return candidates.isEmpty() ? List.copyOf(enabled) : List.copyOf(candidates);
+    }
+
+    /**
+     * The ready count a vote needs: the configured vote minimum, raised to the smallest
+     * mode minimum among the maps the ballot would offer. Opening below it would show a
+     * ballot whose maps Wathe refuses to start, which then cancels at close.
+     */
+    private int effectiveVoteThreshold(List<MapDefinition> enabled) {
+        int smallest = Integer.MAX_VALUE;
+        for (MapDefinition map : candidateMaps(enabled)) {
+            smallest = Math.min(smallest, resolveMode(map).minPlayerCount);
+        }
+        return smallest == Integer.MAX_VALUE
+                ? voteMinPlayers()
+                : Math.max(voteMinPlayers(), smallest);
+    }
+
+    /** Enabled maps, or an empty list while map services are not installed. */
+    private static List<MapDefinition> enabledMaps() {
+        return MapServices.isInstalled() ? MapServices.pool().enabled() : List.of();
     }
 
     private void rememberPlayed(Identifier mapId) {
