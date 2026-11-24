@@ -20,6 +20,7 @@ import java.util.List;
 import online.inklingyoshi.wathe_utils.EditorContent;
 import online.inklingyoshi.wathe_utils.WatheUtils;
 import online.inklingyoshi.wathe_utils.client.screen.MapEditorScreen;
+import online.inklingyoshi.wathe_utils.client.ui.MapCardRenderer;
 import online.inklingyoshi.wathe_utils.config.WatheUtilsConfig;
 import eu.midnightdust.lib.config.MidnightConfig;
 import net.fabricmc.api.ClientModInitializer;
@@ -52,6 +53,8 @@ public class WatheUtilsClient implements ClientModInitializer {
             LobbyClientState.clear();
             ClientSelectionState.clear();
             ClientAnchorsState.clear();
+            MapVisualsCache.clear();
+            MapCardRenderer.clear();
         });
         // AFTER_ENTITIES: the vertex consumers still accept quads here. AFTER_TRANSLUCENT
         // is too late, its buffered geometry has already been drawn.

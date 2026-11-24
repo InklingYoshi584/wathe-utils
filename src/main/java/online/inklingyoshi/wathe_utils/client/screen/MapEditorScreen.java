@@ -12,33 +12,48 @@ import net.minecraft.client.gui.widget.ButtonWidget;
 import net.minecraft.client.gui.widget.ClickableWidget;
 import net.minecraft.client.gui.widget.TextFieldWidget;
 import net.minecraft.client.network.ClientPlayerEntity;
+import net.minecraft.client.texture.NativeImage;
 import net.minecraft.entity.player.PlayerInventory;
 import net.minecraft.screen.slot.Slot;
 import net.minecraft.text.OrderedText;
 import net.minecraft.text.Text;
+import net.minecraft.util.Identifier;
 import net.minecraft.util.math.BlockPos;
+import online.inklingyoshi.wathe_utils.WatheUtils;
+import online.inklingyoshi.wathe_utils.client.Blurhash;
 import online.inklingyoshi.wathe_utils.client.EditorClientState;
+import online.inklingyoshi.wathe_utils.client.MapImagePicker;
+import online.inklingyoshi.wathe_utils.client.MapVisualsCache;
+import online.inklingyoshi.wathe_utils.client.ui.MapCardRenderer;
 import online.inklingyoshi.wathe_utils.map.MapDefinition;
 import online.inklingyoshi.wathe_utils.network.MapEditorState;
+import online.inklingyoshi.wathe_utils.network.MapVisualsS2CPayload;
 import online.inklingyoshi.wathe_utils.network.RequestEditorStateC2SPayload;
 import online.inklingyoshi.wathe_utils.network.SaveDraftC2SPayload;
 import online.inklingyoshi.wathe_utils.network.SaveEditorC2SPayload;
 import online.inklingyoshi.wathe_utils.network.ScanRoomsC2SPayload;
+import online.inklingyoshi.wathe_utils.network.UploadMapImageC2SPayload;
 import online.inklingyoshi.wathe_utils.screen.MapEditorScreenHandler;
 import org.lwjgl.glfw.GLFW;
 
+import java.io.IOException;
+import java.nio.file.InvalidPathException;
+import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.function.Consumer;
 import java.util.function.Predicate;
 
 /**
- * Tabbed editor for a placed save block. The Map, Players and Rooms tabs edit the draft
- * fields; the Items tab exposes the four role item lists and the player's real inventory
- * with vanilla drag/drop. Save is always available at the bottom and is the only path
- * that validates and writes a map file; closing the screen only saves the draft to the
- * block entity.
+ * Tabbed editor for a placed save block. The Map, Players, Rooms and Look tabs edit the
+ * draft fields; the Items tab exposes the four role item lists and the player's real
+ * inventory with vanilla drag/drop. The Look tab owns the icon, background and the three
+ * card colors and shows the two card designs live. Save is always available at the bottom
+ * and is the only path that validates and writes a map file; closing the screen only saves
+ * the draft to the block entity.
  */
 public final class MapEditorScreen extends HandledScreen<MapEditorScreenHandler> {
     private static final String DEFAULT_MODES = WatheGameModes.MURDER_ID + ","
@@ -49,7 +64,8 @@ public final class MapEditorScreen extends HandledScreen<MapEditorScreenHandler>
         MAP("Map"),
         PLAYERS("Players"),
         ROOMS("Rooms"),
-        ITEMS("Items");
+        ITEMS("Items"),
+        LOOK("Look");
 
         private final String label;
 
@@ -102,13 +118,51 @@ public final class MapEditorScreen extends HandledScreen<MapEditorScreenHandler>
     private static final int PAGE_STATUS_X = 90;
     private static final int PAGE_STATUS_Y = 194;
 
+    // Look tab. The left column holds the previews, the path fallback and the three
+    // color rows; the right column shows the two live cards at 270..410.
+    private static final int LOOK_ICON_X = 10;
+    private static final int LOOK_ICON_Y = 40;
+    private static final int LOOK_ICON_SIZE = 64;
+    private static final int LOOK_BACKGROUND_X = 84;
+    private static final int LOOK_BACKGROUND_Y = 40;
+    private static final int LOOK_BACKGROUND_W = 96;
+    private static final int LOOK_BACKGROUND_H = 72;
+    private static final int LOOK_CHOOSE_Y = 112;
+    private static final int LOOK_CHOOSE_W = 70;
+    private static final int LOOK_BACKGROUND_CHOOSE_W = 96;
+    private static final int LOOK_CHOOSE_H = 18;
+    private static final int LOOK_PATH_X = 10;
+    private static final int LOOK_PATH_Y = 132;
+    private static final int LOOK_PATH_W = 170;
+    private static final int LOOK_COLOR_LEFT_X = 10;
+    private static final int LOOK_COLOR_RIGHT_X = 134;
+    private static final int LOOK_COLOR_ROW_1_Y = 150;
+    private static final int LOOK_COLOR_ROW_2_Y = 172;
+    private static final int LOOK_COLOR_LABEL_W = 42;
+    private static final int LOOK_COLOR_FIELD_OFFSET = 44;
+    private static final int LOOK_COLOR_FIELD_W = 56;
+    private static final int LOOK_COLOR_SWATCH_OFFSET = 102;
+    private static final int LOOK_COLOR_SWATCH = 12;
+    private static final int LOOK_HINT_X = 134;
+    private static final int LOOK_HINT_Y = 176;
+    private static final int LOOK_HINT_W = 126;
+    private static final int LOOK_RIGHT_X = 270;
+    private static final int LOOK_RIGHT_W = 140;
+    private static final int LOOK_ROULETTE_Y = 40;
+    private static final int LOOK_ROULETTE_H = 105;
+    private static final int LOOK_VOTE_Y = 150;
+    private static final int LOOK_VOTE_H = 72;
+
     private Tab activeTab = Tab.MAP;
 
     private String mapId = "";
     private String mapName = "";
     private String author = "";
     private String iconPath = "";
-    private String colorHex = "#FFFFFF";
+    private String borderColorHex = "#FFFFFF";
+    private String textColorHex = "#FFFFFF";
+    private String fallbackColorHex = "#101018";
+    private String imagePath = "";
     private String modesCsv = DEFAULT_MODES;
     private String defaultMode = DEFAULT_MODE;
     private int color = 0xFFFFFF;
@@ -117,6 +171,9 @@ public final class MapEditorScreen extends HandledScreen<MapEditorScreenHandler>
     private String blurhash = "";
     private byte[] iconBytes = new byte[0];
     private byte[] backgroundBytes = new byte[0];
+    private boolean awaitingVisuals;
+    private String awaitingMapId = "";
+    private long awaitingVisualsSince;
     private boolean isStatic;
     private boolean playAreaFromSelection = true;
     private BlockPos arrival;
@@ -135,9 +192,13 @@ public final class MapEditorScreen extends HandledScreen<MapEditorScreenHandler>
     private TextFieldWidget idBox;
     private TextFieldWidget nameBox;
     private TextFieldWidget authorBox;
-    private TextFieldWidget iconBox;
-    private TextFieldWidget colorBox;
     private TextFieldWidget timeBox;
+    private TextFieldWidget imagePathBox;
+    private TextFieldWidget textColorBox;
+    private TextFieldWidget borderColorBox;
+    private TextFieldWidget fallbackColorBox;
+    private ButtonWidget chooseIconButton;
+    private ButtonWidget chooseBackgroundButton;
     private PlayerRangeSlider playersSlider;
     private ButtonWidget staticButton;
     private ButtonWidget playAreaButton;
@@ -156,7 +217,7 @@ public final class MapEditorScreen extends HandledScreen<MapEditorScreenHandler>
 
     public MapEditorScreen(MapEditorScreenHandler handler, PlayerInventory inventory, Text title) {
         super(handler, inventory, title);
-        this.backgroundWidth = 340;
+        this.backgroundWidth = 420;
         this.backgroundHeight = 224;
         MapEditorState cached = EditorClientState.get(handler.pos());
         if (cached != null) {
@@ -187,6 +248,7 @@ public final class MapEditorScreen extends HandledScreen<MapEditorScreenHandler>
         createPlayerWidgets();
         createRoomWidgets();
         createItemWidgets();
+        createLookWidgets();
         createSaveWidget();
 
         applyToWidgets();
@@ -213,16 +275,7 @@ public final class MapEditorScreen extends HandledScreen<MapEditorScreenHandler>
                 "Author", null);
         authorBox.setPlaceholder(Text.literal("author"));
         authorBox.setTooltip(Tooltip.of(Text.literal("Map author.")));
-        iconBox = addField(x + RIGHT_FIELD_X, y + MAP_ROW_Y + MAP_ROW_PITCH, FIELD_W, 256,
-                "Icon path", null);
-        iconBox.setPlaceholder(Text.literal("wathe_utils:textures/gui/map_icons/icon.png"));
-        iconBox.setTooltip(Tooltip.of(Text.literal(
-                "Optional PNG shipped by a resource pack; empty means no icon.")));
-        colorBox = addField(x + LEFT_FIELD_X, y + MAP_ROW_Y + MAP_ROW_PITCH * 2, FIELD_W, 7,
-                "Color", value -> value.matches("#?[0-9a-fA-F]{0,6}"));
-        colorBox.setPlaceholder(Text.literal("#FFFFFF"));
-        colorBox.setTooltip(Tooltip.of(Text.literal("Map list color, #RRGGBB.")));
-        timeBox = addField(x + RIGHT_FIELD_X, y + MAP_ROW_Y + MAP_ROW_PITCH * 2, FIELD_W, 8,
+        timeBox = addField(x + RIGHT_FIELD_X, y + MAP_ROW_Y + MAP_ROW_PITCH, FIELD_W, 8,
                 "Time of day", value -> value.matches("-?\\d{0,6}"));
         timeBox.setPlaceholder(Text.literal("-1 = keep"));
         timeBox.setTooltip(Tooltip.of(Text.literal(
@@ -316,6 +369,54 @@ public final class MapEditorScreen extends HandledScreen<MapEditorScreenHandler>
         addDrawableChild(copyHeldButton);
     }
 
+    private void createLookWidgets() {
+        chooseIconButton = ButtonWidget.builder(Text.literal("Choose icon"),
+                        button -> chooseImage(UploadMapImageC2SPayload.KIND_ICON))
+                .dimensions(x + LOOK_ICON_X, y + LOOK_CHOOSE_Y, LOOK_CHOOSE_W, LOOK_CHOOSE_H)
+                .tooltip(Tooltip.of(Text.literal(
+                        "Crop a PNG into the 256x256 map icon.")))
+                .build();
+        chooseBackgroundButton = ButtonWidget.builder(Text.literal("Choose background"),
+                        button -> chooseImage(UploadMapImageC2SPayload.KIND_BACKGROUND))
+                .dimensions(x + LOOK_BACKGROUND_X, y + LOOK_CHOOSE_Y,
+                        LOOK_BACKGROUND_CHOOSE_W, LOOK_CHOOSE_H)
+                .tooltip(Tooltip.of(Text.literal(
+                        "Crop a PNG into the 512x384 card background.")))
+                .build();
+        addDrawableChild(chooseIconButton);
+        addDrawableChild(chooseBackgroundButton);
+
+        // Used only when the native dialog is unavailable; otherwise it is a shortcut.
+        imagePathBox = addField(x + LOOK_PATH_X, y + LOOK_PATH_Y, LOOK_PATH_W, 256,
+                "Image path", null);
+        imagePathBox.setPlaceholder(Text.literal("PNG path fallback"));
+        imagePathBox.setTooltip(Tooltip.of(Text.literal(
+                "Type a PNG path here, then click a Choose button.")));
+
+        textColorBox = addColorField(LOOK_COLOR_LEFT_X, LOOK_COLOR_ROW_1_Y,
+                textColorHex, "Text color");
+        textColorBox.setTooltip(Tooltip.of(Text.literal(
+                "Name, author and vote color on the cards, #RRGGBB.")));
+        borderColorBox = addColorField(LOOK_COLOR_RIGHT_X, LOOK_COLOR_ROW_1_Y,
+                borderColorHex, "Icon border color");
+        borderColorBox.setTooltip(Tooltip.of(Text.literal(
+                "Accent border of the icon and of the selected card, #RRGGBB.")));
+        fallbackColorBox = addColorField(LOOK_COLOR_LEFT_X, LOOK_COLOR_ROW_2_Y,
+                fallbackColorHex, "Fallback color");
+        fallbackColorBox.setTooltip(Tooltip.of(Text.literal(
+                "Background color when a map has no background image, #RRGGBB.")));
+    }
+
+    private TextFieldWidget addColorField(int groupX, int rowY, String value,
+                                          String narration) {
+        TextFieldWidget box = addField(x + groupX + LOOK_COLOR_FIELD_OFFSET,
+                y + rowY, LOOK_COLOR_FIELD_W, 7, narration,
+                text -> text.matches("#?[0-9a-fA-F]{0,6}"));
+        box.setPlaceholder(Text.literal("#RRGGBB"));
+        box.setText(value);
+        return box;
+    }
+
     private void createSaveWidget() {
         saveButton = ButtonWidget.builder(Text.literal("Save map"), button -> save())
                 .dimensions(x + SAVE_X, y + SAVE_Y, SAVE_W, SAVE_H)
@@ -339,11 +440,21 @@ public final class MapEditorScreen extends HandledScreen<MapEditorScreenHandler>
         mapId = idBox.getText();
         mapName = nameBox.getText();
         author = authorBox.getText();
-        iconPath = iconBox.getText();
-        colorHex = colorBox.getText();
-        Integer parsedColor = parseColor(colorHex);
-        if (parsedColor != null) {
-            color = parsedColor & 0xFFFFFF;
+        imagePath = imagePathBox == null ? "" : imagePathBox.getText();
+        borderColorHex = borderColorBox == null ? borderColorHex : borderColorBox.getText();
+        textColorHex = textColorBox == null ? textColorHex : textColorBox.getText();
+        fallbackColorHex = fallbackColorBox == null ? fallbackColorHex : fallbackColorBox.getText();
+        Integer parsedBorder = parseColor(borderColorHex);
+        if (parsedBorder != null) {
+            color = parsedBorder & 0xFFFFFF;
+        }
+        Integer parsedText = parseColor(textColorHex);
+        if (parsedText != null) {
+            textColor = 0xFF000000 | (parsedText & 0xFFFFFF);
+        }
+        Integer parsedFallback = parseColor(fallbackColorHex);
+        if (parsedFallback != null) {
+            fallbackColor = 0xFF000000 | (parsedFallback & 0xFFFFFF);
         }
         Integer parsedTime = parseInt(timeBox.getText());
         if (parsedTime != null) {
@@ -363,9 +474,11 @@ public final class MapEditorScreen extends HandledScreen<MapEditorScreenHandler>
         idBox.setText(mapId);
         nameBox.setText(mapName);
         authorBox.setText(author);
-        iconBox.setText(iconPath);
-        colorBox.setText(colorHex);
         timeBox.setText(Integer.toString(timeOfDay));
+        if (imagePathBox != null) imagePathBox.setText(imagePath);
+        if (borderColorBox != null) borderColorBox.setText(borderColorHex);
+        if (textColorBox != null) textColorBox.setText(textColorHex);
+        if (fallbackColorBox != null) fallbackColorBox.setText(fallbackColorHex);
         if (playersSlider != null) {
             playersSlider.setRange(minPlayers, maxPlayers);
         }
@@ -386,8 +499,6 @@ public final class MapEditorScreen extends HandledScreen<MapEditorScreenHandler>
         setWidgetVisible(idBox, map);
         setWidgetVisible(nameBox, map);
         setWidgetVisible(authorBox, map);
-        setWidgetVisible(iconBox, map);
-        setWidgetVisible(colorBox, map);
         setWidgetVisible(timeBox, map);
 
         boolean players = activeTab == Tab.PLAYERS;
@@ -402,6 +513,14 @@ public final class MapEditorScreen extends HandledScreen<MapEditorScreenHandler>
         setWidgetVisible(addRoomButton, roomsTab);
         setWidgetVisible(scanRoomsButton, roomsTab);
         setWidgetVisible(clearRoomsButton, roomsTab);
+
+        boolean look = activeTab == Tab.LOOK;
+        setWidgetVisible(imagePathBox, look);
+        setWidgetVisible(textColorBox, look);
+        setWidgetVisible(borderColorBox, look);
+        setWidgetVisible(fallbackColorBox, look);
+        setWidgetVisible(chooseIconButton, look);
+        setWidgetVisible(chooseBackgroundButton, look);
 
         setWidgetVisible(copyHeldButton, activeTab == Tab.ITEMS);
         setWidgetVisible(saveButton, true);
@@ -442,7 +561,8 @@ public final class MapEditorScreen extends HandledScreen<MapEditorScreenHandler>
     }
 
     private void clearFocus() {
-        ClickableWidget[] textFields = {idBox, nameBox, authorBox, iconBox, colorBox, timeBox, roomField};
+        ClickableWidget[] textFields = {idBox, nameBox, authorBox, timeBox, imagePathBox,
+                textColorBox, borderColorBox, fallbackColorBox, roomField};
         for (ClickableWidget widget : textFields) {
             if (widget != null) widget.setFocused(false);
         }
@@ -461,7 +581,9 @@ public final class MapEditorScreen extends HandledScreen<MapEditorScreenHandler>
         blurhash = state.blurhash();
         iconBytes = state.iconBytes();
         backgroundBytes = state.backgroundBytes();
-        colorHex = String.format(Locale.ROOT, "#%06X", color);
+        borderColorHex = hexOf(color);
+        textColorHex = hexOf(textColor);
+        fallbackColorHex = hexOf(fallbackColor);
         isStatic = state.isStatic();
         arrival = state.arrival();
         spectator = state.spectator();
@@ -474,6 +596,7 @@ public final class MapEditorScreen extends HandledScreen<MapEditorScreenHandler>
         rooms = List.copyOf(state.rooms());
         requestedState = true;
         applyToWidgets();
+        refreshVisualCache();
         if (status.equals("Loading editor state...")) {
             setStatus("Loaded editor state.", true);
         }
@@ -501,10 +624,158 @@ public final class MapEditorScreen extends HandledScreen<MapEditorScreenHandler>
         }
     }
 
+    /**
+     * Applies a confirmed crop locally before the server answers, so the preview and the
+     * blurhash update even when the server cannot store uploads.
+     */
+    public void applyLocalUpload(int kind, byte[] png, String encodedBlurhash, boolean sent) {
+        if (png == null || png.length == 0) return;
+        if (kind == UploadMapImageC2SPayload.KIND_ICON) {
+            iconBytes = png;
+        } else {
+            backgroundBytes = png;
+            if (encodedBlurhash != null && !encodedBlurhash.isBlank()) {
+                this.blurhash = encodedBlurhash;
+            }
+        }
+        awaitingVisuals = sent;
+        awaitingMapId = mapId;
+        awaitingVisualsSince = System.nanoTime();
+        refreshVisualCache();
+        setStatus(sent ? "Uploading image..." :
+                "Image applied locally; the server cannot store it.", sent);
+    }
+
+    /**
+     * Receives the server's copy of the draft images after an upload. The local blurhash
+     * is kept when the bytes are the ones just uploaded; otherwise it is re-encoded from
+     * the new background so the cards stay in sync.
+     */
+    public void applyVisuals(MapVisualsS2CPayload payload) {
+        if (payload == null) return;
+        boolean awaiting = awaitingVisuals
+                && System.nanoTime() - awaitingVisualsSince < 15_000_000_000L
+                && payload.mapId().equals(awaitingMapId);
+        boolean sameMap = !mapId.isBlank() && payload.mapId().equals(mapId);
+        if (!awaiting && !sameMap) return;
+        byte[] nextIcon = payload.icon();
+        byte[] nextBackground = payload.background();
+        if (!Arrays.equals(backgroundBytes, nextBackground)) {
+            String encoded = encodeBackgroundBlurhash(nextBackground);
+            if (!encoded.isBlank()) {
+                blurhash = encoded;
+            }
+        }
+        iconBytes = nextIcon;
+        backgroundBytes = nextBackground;
+        awaitingVisuals = false;
+        refreshVisualCache();
+        setStatus("Image updated.", true);
+    }
+
+    /** Mirrors the local images and colors into the shared texture cache. */
+    private void refreshVisualCache() {
+        MapVisualsCache.acceptLocal(mapId, iconBytes, backgroundBytes,
+                color, textColor, fallbackColor, blurhash);
+    }
+
+    private void chooseImage(int kind) {
+        String typed = imagePathBox == null ? "" : imagePathBox.getText().trim();
+        Consumer<byte[]> onPng = png -> openCrop(kind, png);
+        Consumer<String> onUnavailable = message -> {
+            setStatus("Image unavailable: " + message
+                    + ". Type a PNG path and click again.", false);
+            if (imagePathBox != null) {
+                setFocused(imagePathBox);
+            }
+        };
+        if (typed.isEmpty()) {
+            String title = kind == UploadMapImageC2SPayload.KIND_ICON
+                    ? "Choose map icon (PNG)" : "Choose map background (PNG)";
+            MapImagePicker.pickPng(title, onPng, onUnavailable);
+            return;
+        }
+        Path path;
+        try {
+            path = Path.of(typed);
+        } catch (InvalidPathException e) {
+            setStatus("That path is not valid.", false);
+            return;
+        }
+        MapImagePicker.readPng(path, onPng, onUnavailable);
+    }
+
+    private void openCrop(int kind, byte[] png) {
+        if (client == null || client.currentScreen != this
+                || png == null || png.length == 0) {
+            return;
+        }
+        NativeImage image;
+        try {
+            image = NativeImage.read(png);
+        } catch (IOException | RuntimeException e) {
+            setStatus("Could not read that PNG.", false);
+            return;
+        }
+        if (image.getWidth() < 16 || image.getHeight() < 16) {
+            image.close();
+            setStatus("That image is too small to crop.", false);
+            return;
+        }
+        client.setScreen(new CropScreen(this, kind, image));
+    }
+
+    /** Re-encodes the preview from a 32x24 downsample of the server's background PNG. */
+    private static String encodeBackgroundBlurhash(byte[] png) {
+        if (png == null || png.length == 0) {
+            return "";
+        }
+        NativeImage image = null;
+        try {
+            image = NativeImage.read(png);
+            int[] argb = new int[32 * 24];
+            for (int y = 0; y < 24; y++) {
+                int sourceY = Math.min(image.getHeight() - 1, y * image.getHeight() / 24);
+                for (int x = 0; x < 32; x++) {
+                    int sourceX = Math.min(image.getWidth() - 1, x * image.getWidth() / 32);
+                    argb[y * 32 + x] = abgrToArgb(image.getColor(sourceX, sourceY));
+                }
+            }
+            return Blurhash.encode(argb, 32, 24, 4, 4);
+        } catch (IOException | RuntimeException e) {
+            WatheUtils.LOGGER.warn("Could not encode the map background blurhash", e);
+            return "";
+        } finally {
+            if (image != null) {
+                image.close();
+            }
+        }
+    }
+
+    private static String hexOf(int argb) {
+        return String.format(Locale.ROOT, "#%06X", argb & 0xFFFFFF);
+    }
+
+    private static int opaque(int argb) {
+        return (argb & 0xFF000000) == 0 ? argb | 0xFF000000 : argb;
+    }
+
+    /** NativeImage stores RGBA bytes; Minecraft reads them as ABGR ints. */
+    private static int abgrToArgb(int abgr) {
+        int alpha = (abgr >>> 24) & 0xFF;
+        int blue = (abgr >>> 16) & 0xFF;
+        int green = (abgr >>> 8) & 0xFF;
+        int red = abgr & 0xFF;
+        return (alpha << 24) | (red << 16) | (green << 8) | blue;
+    }
+
     private void save() {
         captureFields();
         Integer parsedTime = parseInt(timeBox.getText());
-        Integer parsedColor = parseColor(colorBox.getText());
+        Integer parsedBorder = parseColor(borderColorBox == null ? "" : borderColorBox.getText());
+        Integer parsedText = parseColor(textColorBox == null ? "" : textColorBox.getText());
+        Integer parsedFallback = parseColor(
+                fallbackColorBox == null ? "" : fallbackColorBox.getText());
         if (parsedTime == null) {
             setStatus("Time must be a whole number.", false);
             return;
@@ -513,12 +784,14 @@ public final class MapEditorScreen extends HandledScreen<MapEditorScreenHandler>
             setStatus("Time of day must be -1 (keep) or at least 0.", false);
             return;
         }
-        if (parsedColor == null) {
-            setStatus("Color must be a six-digit hex value.", false);
+        if (parsedBorder == null || parsedText == null || parsedFallback == null) {
+            setStatus("Colors must be six-digit hex values.", false);
             return;
         }
         timeOfDay = parsedTime;
-        color = parsedColor & 0xFFFFFF;
+        color = parsedBorder & 0xFFFFFF;
+        textColor = 0xFF000000 | (parsedText & 0xFFFFFF);
+        fallbackColor = 0xFF000000 | (parsedFallback & 0xFFFFFF);
         if (!ClientPlayNetworking.canSend(SaveEditorC2SPayload.ID)) {
             setStatus("The server does not support editor saving.", false);
             return;
@@ -653,8 +926,8 @@ public final class MapEditorScreen extends HandledScreen<MapEditorScreenHandler>
 
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
-        // Ctrl+1..4 jump between tabs so the editor stays usable without a pointer.
-        if (hasControlDown() && keyCode >= GLFW.GLFW_KEY_1 && keyCode <= GLFW.GLFW_KEY_4) {
+        // Ctrl+1..5 jump between tabs so the editor stays usable without a pointer.
+        if (hasControlDown() && keyCode >= GLFW.GLFW_KEY_1 && keyCode <= GLFW.GLFW_KEY_5) {
             selectTab(TABS[keyCode - GLFW.GLFW_KEY_1]);
             return true;
         }
@@ -721,6 +994,7 @@ public final class MapEditorScreen extends HandledScreen<MapEditorScreenHandler>
             case PLAYERS -> drawPlayersTab(context);
             case ROOMS -> drawRoomsTab(context);
             case ITEMS -> drawItemsTab(context);
+            case LOOK -> drawLookTab(context);
         }
         drawStatus(context);
     }
@@ -729,12 +1003,13 @@ public final class MapEditorScreen extends HandledScreen<MapEditorScreenHandler>
         drawLabel(context, "Id", LEFT_LABEL_X, MAP_ROW_Y);
         drawLabel(context, "Name", RIGHT_LABEL_X, MAP_ROW_Y);
         drawLabel(context, "Author", LEFT_LABEL_X, MAP_ROW_Y + MAP_ROW_PITCH);
-        drawLabel(context, "Icon", RIGHT_LABEL_X, MAP_ROW_Y + MAP_ROW_PITCH);
-        drawLabel(context, "Color", LEFT_LABEL_X, MAP_ROW_Y + MAP_ROW_PITCH * 2);
-        drawLabel(context, "Time", RIGHT_LABEL_X, MAP_ROW_Y + MAP_ROW_PITCH * 2);
+        drawLabel(context, "Time", RIGHT_LABEL_X, MAP_ROW_Y + MAP_ROW_PITCH);
         context.drawText(textRenderer,
                 "Coordinates are stored relative to the selection minimum corner.",
                 LEFT_LABEL_X, MAP_HINT_Y, 0x707070, false);
+        context.drawText(textRenderer,
+                "Icon, colors and background live on the Look tab.",
+                LEFT_LABEL_X, MAP_HINT_Y + 10, 0x707070, false);
     }
 
     private void drawPlayersTab(DrawContext context) {
@@ -787,11 +1062,107 @@ public final class MapEditorScreen extends HandledScreen<MapEditorScreenHandler>
         }
     }
 
+    private void drawLookTab(DrawContext context) {
+        syncLookColors();
+        MapCardRenderer.Style style = new MapCardRenderer.Style(
+                color, textColor, fallbackColor, blurhash,
+                MapVisualsCache.iconTexture(mapId),
+                MapVisualsCache.backgroundTexture(mapId));
+
+        drawLookPreview(context, x + LOOK_ICON_X, y + LOOK_ICON_Y,
+                LOOK_ICON_SIZE, LOOK_ICON_SIZE,
+                MapVisualsCache.iconTexture(mapId), fallbackColor, "No icon");
+        drawLookPreview(context, x + LOOK_BACKGROUND_X, y + LOOK_BACKGROUND_Y,
+                LOOK_BACKGROUND_W, LOOK_BACKGROUND_H,
+                MapVisualsCache.backgroundTexture(mapId), fallbackColor, "No background");
+
+        drawColorRow(context, "Text", LOOK_COLOR_LEFT_X, LOOK_COLOR_ROW_1_Y, textColor);
+        drawColorRow(context, "Border", LOOK_COLOR_RIGHT_X, LOOK_COLOR_ROW_1_Y, color);
+        drawColorRow(context, "Fallback", LOOK_COLOR_LEFT_X, LOOK_COLOR_ROW_2_Y,
+                fallbackColor);
+
+        // The row-2 right half is the only free area left of the Save button, so the
+        // blurhash note lives there instead of under the fields.
+        String hint = "Blurhash: " + (blurhash.isBlank() ? "none" : blurhash);
+        context.drawText(textRenderer, textRenderer.trimToWidth(hint, LOOK_HINT_W),
+                x + LOOK_HINT_X, y + LOOK_HINT_Y, 0x707070, false);
+
+        // The renderer works in screen space (it scissors the rounded corners), while
+        // drawForeground runs translated by the panel origin; cancel that translation so
+        // fills, text and scissors all agree on the same coordinates.
+        context.getMatrices().push();
+        context.getMatrices().translate(-x, -y, 0.0f);
+        MapCardRenderer.drawRouletteCard(context, textRenderer,
+                x + LOOK_RIGHT_X, y + LOOK_ROULETTE_Y, LOOK_RIGHT_W, LOOK_ROULETTE_H,
+                previewName(), true, style);
+        MapCardRenderer.drawVoteCard(context, textRenderer,
+                x + LOOK_RIGHT_X, y + LOOK_VOTE_Y, LOOK_RIGHT_W, LOOK_VOTE_H,
+                previewName(), previewAuthor(), 0, false, style);
+        context.getMatrices().pop();
+    }
+
+    /**
+     * Applies valid hex fields to the live preview on every frame. A partially typed value
+     * is ignored, so the last complete color stays visible while editing.
+     */
+    private void syncLookColors() {
+        if (textColorBox == null) return;
+        Integer border = parseColor(borderColorBox.getText());
+        if (border != null) {
+            color = border & 0xFFFFFF;
+        }
+        Integer text = parseColor(textColorBox.getText());
+        if (text != null) {
+            textColor = 0xFF000000 | (text & 0xFFFFFF);
+        }
+        Integer fallback = parseColor(fallbackColorBox.getText());
+        if (fallback != null) {
+            fallbackColor = 0xFF000000 | (fallback & 0xFFFFFF);
+        }
+    }
+
+    private void drawLookPreview(DrawContext context, int previewX, int previewY,
+                                 int width, int height, Identifier texture,
+                                 int fallback, String emptyText) {
+        context.fill(previewX, previewY, previewX + width, previewY + height, 0xFF8B8B8B);
+        context.fill(previewX + 1, previewY + 1, previewX + width - 1, previewY + height - 1,
+                opaque(fallback));
+        if (texture != null) {
+            context.drawTexture(texture, previewX + 1, previewY + 1,
+                    0.0f, 0.0f, width - 2, height - 2, width - 2, height - 2);
+        } else {
+            context.drawCenteredTextWithShadow(textRenderer, emptyText,
+                    previewX + width / 2, previewY + height / 2 - 4, 0xFFB0B0B0);
+        }
+        context.drawBorder(previewX, previewY, width, height, 0xFF373737);
+    }
+
+    private void drawColorRow(DrawContext context, String label, int groupX, int rowY,
+                              int argb) {
+        context.drawText(textRenderer, textRenderer.trimToWidth(label, LOOK_COLOR_LABEL_W),
+                x + groupX, y + rowY + 4, 0x404040, false);
+        int swatchX = x + groupX + LOOK_COLOR_SWATCH_OFFSET;
+        int swatchY = y + rowY + 2;
+        context.fill(swatchX, swatchY, swatchX + LOOK_COLOR_SWATCH,
+                swatchY + LOOK_COLOR_SWATCH, opaque(argb));
+        context.drawBorder(swatchX, swatchY, LOOK_COLOR_SWATCH, LOOK_COLOR_SWATCH,
+                0xFF373737);
+    }
+
+    private String previewName() {
+        return mapName.isBlank() ? "My Map" : mapName;
+    }
+
+    private String previewAuthor() {
+        return author.isBlank() ? "you" : author;
+    }
+
     private void drawStatus(DrawContext context) {
         boolean items = activeTab == Tab.ITEMS;
         int statusX = items ? ITEM_STATUS_X : PAGE_STATUS_X;
         int statusY = items ? ITEM_STATUS_Y : PAGE_STATUS_Y;
-        int width = items ? 78 : 240;
+        // The Look tab's right column starts at x=270; keep the status text clear of it.
+        int width = items ? 78 : activeTab == Tab.LOOK ? 170 : 240;
         int color = statusSuccess ? 0x006400 : 0xAA0000;
         context.drawText(textRenderer, textRenderer.trimToWidth(status, width),
                 statusX, statusY, color, false);

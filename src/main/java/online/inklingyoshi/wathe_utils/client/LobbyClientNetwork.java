@@ -2,8 +2,10 @@ package online.inklingyoshi.wathe_utils.client;
 
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.MinecraftClient;
+import online.inklingyoshi.wathe_utils.client.screen.MapEditorScreen;
 import online.inklingyoshi.wathe_utils.client.screen.RouletteScreen;
 import online.inklingyoshi.wathe_utils.client.screen.VoteScreen;
+import online.inklingyoshi.wathe_utils.network.MapVisualsS2CPayload;
 import online.inklingyoshi.wathe_utils.network.PhaseS2CPayload;
 import online.inklingyoshi.wathe_utils.network.ResultS2CPayload;
 import online.inklingyoshi.wathe_utils.network.VoteS2CPayload;
@@ -79,6 +81,15 @@ public final class LobbyClientNetwork {
                         client.setScreen(null);
                     }
                     client.setScreen(new RouletteScreen(payload.seconds()));
+                }));
+
+        ClientPlayNetworking.registerGlobalReceiver(MapVisualsS2CPayload.ID, (payload, context) ->
+                context.client().execute(() -> {
+                    MapVisualsCache.accept(payload);
+                    MinecraftClient client = context.client();
+                    if (client.currentScreen instanceof MapEditorScreen screen) {
+                        screen.applyVisuals(payload);
+                    }
                 }));
     }
 }

@@ -472,8 +472,9 @@ activate a round on its own: the ready/queue flow that feeds `GameFunctions` is 
 M2 lobby and voting system, which does not exist yet. The M1 round acceptance therefore used
 the Carpet fake-player flow; editor-phase acceptance does not depend on a live round.
 
-Editor screen: one 340×224 tabbed `HandledScreen`. The Map tab has text fields for id,
-name, author, icon resource path, color hex and time of day. The Players tab has the
+Editor screen: one 420×224 tabbed `HandledScreen` with five 80px tabs
+(Map/Players/Rooms/Items/Look). The Map tab has text fields for id, name, author and time
+of day. The Players tab has the
 two-handle recommended-player-range slider, static and play-area toggles, and arrival and
 spectator capture buttons. The Rooms tab lists up to six sorted door-key rows with a
 per-row Remove button, a text field with Add (trim; reject empty and case-sensitive
@@ -486,7 +487,15 @@ selection." for an empty result. The Items tab has four role columns of five slo
 in the left column beside the slot grid and the status sits right of the inventory so no
 text overlaps a slot. Vanilla drag/drop, stacking, swapping and shift-click are enabled, every slot
 change lands in the block entity immediately, and a "Copy held item" button fills the first
-empty role slot. The item slots are hidden and non-interactive on the other tabs. Ctrl+1..4
+empty role slot. The Look tab holds the map's appearance: icon preview (1:1) and background
+preview (4:3) with Choose buttons, a PNG path field as the dialog fallback, three colour
+rows (Text, Border, Fallback) with a swatch and hex field each, a blurhash status line, and
+two live previews (vote card and roulette card) rendered by `MapCardRenderer`. Choosing an
+image opens the crop screen: drag pans, the wheel zooms around the cursor, Reset/Confirm/
+Cancel, and Confirm bilinearly resamples the visible crop to 256×256 or 512×384, encodes
+PNG, computes the 4×4 blurhash for backgrounds, and sends `upload_map_image`; images are
+cached client-side by map id and content hash (memory and `config/wathe_utils/cache`) and
+fetched on demand through `map_visuals_request`. The item slots are hidden and non-interactive on the other tabs. Ctrl+1..5
 switch tabs without a pointer. The Save button is always visible at the bottom and is the
 only path that validates and writes the datapack file; a successful save closes the
 screen. Esc or any other close sends the current metadata, the four role lists and the room
