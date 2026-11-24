@@ -224,11 +224,11 @@ stateDiagram-v2
 - The Items tab is creative+op only like the rest of the editor, and its slots are hidden
   and non-interactive on the other tabs.
 - Rooms are recorded from the world, not designed by hand only: Scan walks the player's
-  current wand selection, loads the selected chunks (up to 1024 chunks; larger selections
-  are refused), collects Wathe `DoorBlockEntity.getKeyName()` values, and merges them into
-  the list. An incomplete selection is answered with a chat line instead of a silent no-op,
-  and the client reports when the merged list is empty. The chat fallback
-  `/wathe_utils scankeys` prints the same names.
+  current wand selection, or the map's play area when no selection exists, loads those
+  chunks (up to 1024 chunks; larger areas are refused), collects Wathe
+  `DoorBlockEntity.getKeyName()` values, and merges them into the list. Only when neither
+  area is available is the player told to set the wand corners; the client reports when the
+  merged list is empty. The chat fallback `/wathe_utils scankeys` prints the same names.
 - Closing the screen (Esc) writes the current metadata, the four role lists and the room
   list to the block entity as a draft; it never writes a map file. Save is the only path
   that validates and writes the datapack file, and a successful save closes the screen.
@@ -470,11 +470,11 @@ name, author, icon resource path, color hex and time of day. The Players tab has
 two-handle recommended-player-range slider, static and play-area toggles, and arrival and
 spectator capture buttons. The Rooms tab lists up to six sorted door-key rows with a
 per-row Remove button, a text field with Add (trim; reject empty and case-sensitive
-duplicates), Clear all, and Scan. Scan requires both wand corners, loads the selected
-chunks (capped at 1024), collects Wathe `DoorBlockEntity` key names, merges unique names,
-writes them to the block entity and replies with the updated list; the client refuses
-sending without a selection and shows "No keyed doors found in the selection." for an empty
-result. The Items tab has four role columns of five slots each (`all`, `civ`, `vigi`,
+duplicates), Clear all, and Scan. Scan uses the wand selection when both corners are set
+and otherwise falls back to the map's play area, loading those chunks (capped at 1024),
+collects Wathe `DoorBlockEntity` key names, merges unique names, writes them to the block
+entity and replies with the updated list; the client shows "No keyed doors found in the
+selection." for an empty result. The Items tab has four role columns of five slots each (`all`, `civ`, `vigi`,
 `killer`) plus the author's real 9x3 main inventory and hotbar; the shift-click hint wraps
 in the left column beside the slot grid and the status sits right of the inventory so no
 text overlaps a slot. Vanilla drag/drop, stacking, swapping and shift-click are enabled, every slot

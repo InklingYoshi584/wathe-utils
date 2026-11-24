@@ -17,7 +17,6 @@ import net.minecraft.screen.slot.Slot;
 import net.minecraft.text.OrderedText;
 import net.minecraft.text.Text;
 import net.minecraft.util.math.BlockPos;
-import online.inklingyoshi.wathe_utils.client.ClientSelectionState;
 import online.inklingyoshi.wathe_utils.client.EditorClientState;
 import online.inklingyoshi.wathe_utils.network.MapEditorState;
 import online.inklingyoshi.wathe_utils.network.RequestEditorStateC2SPayload;
@@ -587,10 +586,6 @@ public final class MapEditorScreen extends HandledScreen<MapEditorScreenHandler>
     private void scanRooms() {
         if (!ClientPlayNetworking.canSend(ScanRoomsC2SPayload.ID)) {
             setStatus("The server does not support room scanning.", false);
-            return;
-        }
-        if (ClientSelectionState.a() == null || ClientSelectionState.b() == null) {
-            setStatus("Select both corners with the wand first.", false);
             return;
         }
         ClientPlayNetworking.send(new ScanRoomsC2SPayload(handler.pos(), rooms));

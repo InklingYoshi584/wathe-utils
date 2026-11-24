@@ -1,12 +1,14 @@
 package online.inklingyoshi.wathe_utils.network;
 
 import dev.doctor4t.wathe.block_entity.DoorBlockEntity;
+import dev.doctor4t.wathe.cca.MapVariablesWorldComponent;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.text.Text;
 import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.Box;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.util.math.ChunkPos;
 import net.minecraft.world.chunk.WorldChunk;
@@ -149,7 +151,10 @@ public final class EditorNetwork {
         payload.state().applyTo(editor);
     }
 
-    /** Merges the door keys inside the player's selection into the block entity's rooms. */
+    /**
+     * Merges the door keys inside the player's selection into the block entity's rooms, falling
+     * back to the world's Wathe play area when the player has no complete wand selection.
+     */
     private static void handleScanRooms(ServerPlayerEntity player, ScanRoomsC2SPayload payload) {
         MapEditorBlockEntity editor = editableEditor(player, payload.pos());
         if (editor == null) {
@@ -158,22 +163,33 @@ public final class EditorNetwork {
             return;
         }
         EditorSelection.Selection selection = EditorSelection.get(player);
-        if (selection == null || !selection.isComplete()) {
-            player.sendMessage(
-                    Text.literal("Set both wand corners with the wand before scanning."), false);
-            WatheUtils.LOGGER.info("Room scan from {} at {} rejected: selection {}",
-                    player.getName().getString(), payload.pos(),
-                    selection == null ? "missing" : selection.describe());
-            return;
+        Box area;
+        String source;
+        if (selection != null && selection.isComplete()) {
+            area = selection.box().orElseThrow();
+            source = "selection";
+        } else {
+            Box playArea = MapVariablesWorldComponent.KEY.get(player.getServerWorld()).getPlayArea();
+            if (isEmptyArea(playArea)) {
+                player.sendMessage(
+                        Text.literal("Set both wand corners with the wand before scanning."), false);
+                WatheUtils.LOGGER.info(
+                        "Room scan from {} at {} rejected: selection {} and no play area",
+                        player.getName().getString(), payload.pos(),
+                        selection == null ? "missing" : selection.describe());
+                return;
+            }
+            area = playArea;
+            source = "play_area";
         }
-        List<String> scanned = scanDoorKeys(player, selection);
+        List<String> scanned = scanDoorKeys(player, area, source);
         List<String> merged = new ArrayList<>(payload.rooms());
         merged.addAll(scanned);
         editor.setRooms(merged);
         WatheUtils.LOGGER.info(
-                "Room scan from {} at {}: {} existing + {} scanned -> {} room(s) {}",
-                player.getName().getString(), payload.pos(), payload.rooms().size(), scanned.size(),
-                editor.rooms().size(), editor.rooms());
+                "Room scan from {} at {} ({}): {} existing + {} scanned -> {} room(s) {}",
+                player.getName().getString(), payload.pos(), source, payload.rooms().size(),
+                scanned.size(), editor.rooms().size(), editor.rooms());
         sendRooms(player, editor);
     }
 
@@ -194,12 +210,9 @@ public final class EditorNetwork {
     }
 
     /**
-     * Collects the Wathe door key names inside a selection. Up to {@link #MAX_SCAN_CHUNKS}
-     * chunks are loaded synchronously on the server thread, and their block entity maps are
-     * read directly so an oversized selection does not turn into a per-block lookup. Names are
-     * trimmed, de-duplicated and sorted with natural string order. The selection bounds,
-     * already-loaded and newly-loaded chunk counts, door entity counts and merged key count
-     * are logged to diagnose empty scans.
+     * Collects the Wathe door key names inside a wand selection. Convenience overload for the
+     * command path; the editor screen scans a {@link Box} directly so it can fall back to the
+     * map's play area.
      */
     public static List<String> scanDoorKeys(ServerPlayerEntity player,
                                             EditorSelection.Selection selection) {
@@ -209,20 +222,30 @@ public final class EditorNetwork {
                     selection == null ? "missing" : selection.describe());
             return List.of();
         }
-        BlockPos min = selection.min().orElseThrow();
-        BlockPos max = selection.max().orElseThrow();
+        return scanDoorKeys(player, selection.box().orElseThrow(), "selection");
+    }
+
+    /**
+     * Collects the Wathe door key names inside {@code area}. Up to {@link #MAX_SCAN_CHUNKS}
+     * chunks are loaded synchronously on the server thread, and their block entity maps are
+     * read directly so an oversized area does not turn into a per-block lookup. Names are
+     * trimmed, de-duplicated and sorted with natural string order. The source, area bounds,
+     * already-loaded and newly-loaded chunk counts, door entity counts and merged key count
+     * are logged to diagnose empty scans.
+     */
+    private static List<String> scanDoorKeys(ServerPlayerEntity player, Box area, String source) {
         ServerWorld world = player.getServerWorld();
-        int minChunkX = min.getX() >> 4;
-        int maxChunkX = max.getX() >> 4;
-        int minChunkZ = min.getZ() >> 4;
-        int maxChunkZ = max.getZ() >> 4;
+        int minChunkX = ((int) Math.floor(area.minX)) >> 4;
+        int maxChunkX = (((int) Math.ceil(area.maxX)) - 1) >> 4;
+        int minChunkZ = ((int) Math.floor(area.minZ)) >> 4;
+        int maxChunkZ = (((int) Math.ceil(area.maxZ)) - 1) >> 4;
         long chunkCount = (long) (maxChunkX - minChunkX + 1) * (maxChunkZ - minChunkZ + 1);
         if (chunkCount > MAX_SCAN_CHUNKS) {
             player.sendMessage(
                     Text.literal("Scan selection is too large; pick a smaller area."), false);
             WatheUtils.LOGGER.info(
-                    "Room scan for {} in {} skipped: {} chunk(s) exceeds the {} chunk limit",
-                    player.getName().getString(), selection.describe(), chunkCount, MAX_SCAN_CHUNKS);
+                    "Room scan for {} from {} in {} skipped: {} chunk(s) exceeds the {} chunk limit",
+                    player.getName().getString(), source, area, chunkCount, MAX_SCAN_CHUNKS);
             return List.of();
         }
 
@@ -244,7 +267,7 @@ public final class EditorNetwork {
                 for (var blockEntity : chunk.getBlockEntities().values()) {
                     if (!(blockEntity instanceof DoorBlockEntity door)) continue;
                     chunkDoorEntities++;
-                    if (!selection.contains(door.getPos())) continue;
+                    if (!area.contains(Vec3d.ofCenter(door.getPos()))) continue;
                     doorEntities++;
                     String key = door.getKeyName();
                     if (key == null) continue;
@@ -257,12 +280,20 @@ public final class EditorNetwork {
             }
         }
         WatheUtils.LOGGER.info(
-                "Room scan for {} in {}: {} chunk(s) already loaded, {} newly loaded, "
-                        + "{} door entities in loaded chunks, {} inside selection, "
+                "Room scan for {} from {} in {}: {} chunk(s) already loaded, {} newly loaded, "
+                        + "{} door entities in loaded chunks, {} inside area, "
                         + "{} with a key, {} merged key(s) {}",
-                player.getName().getString(), selection.describe(), loadedChunks, newlyLoadedChunks,
+                player.getName().getString(), source, area, loadedChunks, newlyLoadedChunks,
                 chunkDoorEntities, doorEntities, keyedDoors, names.size(), names);
         return List.copyOf(names);
+    }
+
+    /** True when {@code area} is missing or has no volume. */
+    private static boolean isEmptyArea(Box area) {
+        return area == null
+                || area.maxX - area.minX <= 0.0
+                || area.maxY - area.minY <= 0.0
+                || area.maxZ - area.minZ <= 0.0;
     }
 
     private static void sendResult(ServerPlayerEntity player, BlockPos pos, boolean success,
