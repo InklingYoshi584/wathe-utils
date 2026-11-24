@@ -536,7 +536,11 @@ Wand modes: left-click sets corner A. Sneak-right-click cycles selection, arriva
 spectator modes; a normal right-click then sets corner B, appends an arrival point, or sets
 the spectator point. Arrival points are stored as a list, and `RoundGlue` spreads
 participants round-robin over them. While the wand is held, the client draws the selection
-box and both corner markers from a small server-to-client selection payload.
+box and both corner markers from a small server-to-client selection payload. The wand's
+item tooltip names the current mode (`AnchorsS2CPayload` carries it, refreshed on every
+cycle and anchor change) and shows the click actions for that mode; save validation checks
+the same effective arrival/spectator points the saver writes, so wand-collected anchors
+alone are enough.
 
 `/wathe_utils status` (op 2) reports Wathe's game phase, role count, ready players, and the
 staged map; it exists so console-driven tests and admin checks do not need a client.

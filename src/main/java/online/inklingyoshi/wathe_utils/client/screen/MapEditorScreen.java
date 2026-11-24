@@ -1069,10 +1069,10 @@ public final class MapEditorScreen extends HandledScreen<MapEditorScreenHandler>
                 MapVisualsCache.iconTexture(mapId),
                 MapVisualsCache.backgroundTexture(mapId));
 
-        drawLookPreview(context, x + LOOK_ICON_X, y + LOOK_ICON_Y,
+        drawLookPreview(context, LOOK_ICON_X, LOOK_ICON_Y,
                 LOOK_ICON_SIZE, LOOK_ICON_SIZE,
                 MapVisualsCache.iconTexture(mapId), fallbackColor, "No icon");
-        drawLookPreview(context, x + LOOK_BACKGROUND_X, y + LOOK_BACKGROUND_Y,
+        drawLookPreview(context, LOOK_BACKGROUND_X, LOOK_BACKGROUND_Y,
                 LOOK_BACKGROUND_W, LOOK_BACKGROUND_H,
                 MapVisualsCache.backgroundTexture(mapId), fallbackColor, "No background");
 
@@ -1085,7 +1085,7 @@ public final class MapEditorScreen extends HandledScreen<MapEditorScreenHandler>
         // blurhash note lives there instead of under the fields.
         String hint = "Blurhash: " + (blurhash.isBlank() ? "none" : blurhash);
         context.drawText(textRenderer, textRenderer.trimToWidth(hint, LOOK_HINT_W),
-                x + LOOK_HINT_X, y + LOOK_HINT_Y, 0x707070, false);
+                LOOK_HINT_X, LOOK_HINT_Y, 0x707070, false);
 
         // The renderer works in screen space (it scissors the rounded corners), while
         // drawForeground runs translated by the panel origin; cancel that translation so
@@ -1140,9 +1140,9 @@ public final class MapEditorScreen extends HandledScreen<MapEditorScreenHandler>
     private void drawColorRow(DrawContext context, String label, int groupX, int rowY,
                               int argb) {
         context.drawText(textRenderer, textRenderer.trimToWidth(label, LOOK_COLOR_LABEL_W),
-                x + groupX, y + rowY + 4, 0x404040, false);
-        int swatchX = x + groupX + LOOK_COLOR_SWATCH_OFFSET;
-        int swatchY = y + rowY + 2;
+                groupX, rowY + 4, 0x404040, false);
+        int swatchX = groupX + LOOK_COLOR_SWATCH_OFFSET;
+        int swatchY = rowY + 2;
         context.fill(swatchX, swatchY, swatchX + LOOK_COLOR_SWATCH,
                 swatchY + LOOK_COLOR_SWATCH, opaque(argb));
         context.drawBorder(swatchX, swatchY, LOOK_COLOR_SWATCH, LOOK_COLOR_SWATCH,

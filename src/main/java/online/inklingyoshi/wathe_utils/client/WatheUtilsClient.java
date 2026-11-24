@@ -40,10 +40,18 @@ public class WatheUtilsClient implements ClientModInitializer {
             if (stack.isOf(EditorContent.EDITOR_WAND)) {
                 // One component per line: a newline inside a single text is rendered as a
                 // control glyph in tooltips, it does not break the line.
-                for (int i = 1; i <= 4; i++) {
-                    lines.add(Text.translatable("item.wathe_utils.editor_wand.tooltip." + i)
-                            .formatted(Formatting.GRAY));
+                String mode = ClientAnchorsState.mode();
+                if (!mode.equals("arrival") && !mode.equals("spectator")) {
+                    mode = "selection";
                 }
+                lines.add(Text.translatable("item.wathe_utils.editor_wand.mode." + mode)
+                        .formatted(Formatting.GRAY));
+                lines.add(Text.translatable("item.wathe_utils.editor_wand.hint." + mode)
+                        .formatted(Formatting.GRAY));
+                lines.add(Text.literal("Sneak-right-click: cycle mode")
+                        .formatted(Formatting.GRAY));
+                lines.add(Text.literal("Sneak-right-click the Map Editor block to open it")
+                        .formatted(Formatting.GRAY));
             } else if (stack.isOf(EditorContent.MAP_EDITOR_ITEM)) {
                 lines.add(Text.translatable("block.wathe_utils.map_editor.tooltip")
                         .formatted(Formatting.GRAY));

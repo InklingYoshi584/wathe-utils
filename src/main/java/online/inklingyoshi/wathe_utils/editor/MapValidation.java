@@ -23,13 +23,29 @@ public final class MapValidation {
     }
 
     /**
-     * Validates the player's selection together with the save block's settings.
+     * Validates the player's selection together with the save block's settings, using only
+     * the positions recorded on the block.
      *
      * @return every problem found, in a stable order; empty when the map is valid
      */
     public static List<String> validate(EditorSelection.Selection selection, MapEditorBlockEntity editor) {
+        return validate(selection, editor, List.of(), null);
+    }
+
+    /**
+     * Validates the player's selection together with the save block's settings. The wand's
+     * live anchors take precedence over the positions recorded on the block, matching what
+     * the saver writes.
+     *
+     * @param liveArrivals  the wand's arrival anchors; empty to fall back to the block
+     * @param liveSpectator the wand's spectator anchor; null to fall back to the block
+     * @return every problem found, in a stable order; empty when the map is valid
+     */
+    public static List<String> validate(EditorSelection.Selection selection, MapEditorBlockEntity editor,
+                                        List<BlockPos> liveArrivals, BlockPos liveSpectator) {
         Objects.requireNonNull(selection, "selection");
         Objects.requireNonNull(editor, "editor");
+        Objects.requireNonNull(liveArrivals, "liveArrivals");
 
         List<String> problems = new ArrayList<>();
 
@@ -52,14 +68,14 @@ public final class MapValidation {
             }
         }
 
-        BlockPos arrival = editor.arrivalPos();
+        BlockPos arrival = liveArrivals.isEmpty() ? editor.arrivalPos() : liveArrivals.getFirst();
         if (arrival == null) {
             problems.add("Record an arrival point.");
         } else if (selection.isComplete() && !selection.contains(arrival)) {
             problems.add("Arrival point must be inside the selection.");
         }
 
-        BlockPos spectator = editor.spectatorPos();
+        BlockPos spectator = liveSpectator != null ? liveSpectator : editor.spectatorPos();
         if (spectator == null) {
             problems.add("Record a spectator point.");
         } else if (selection.isComplete() && !selection.contains(spectator)) {

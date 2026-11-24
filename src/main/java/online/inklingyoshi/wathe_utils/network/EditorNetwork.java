@@ -105,11 +105,15 @@ public final class EditorNetwork {
         ServerPlayNetworking.send(player, new SelectionS2CPayload(a != null, a, b != null, b));
     }
 
-    /** Mirrors the player's wand anchors to their client for the arrival and spectator markers. */
-    public static void sendAnchors(ServerPlayerEntity player, List<BlockPos> arrivals, BlockPos spectator) {
+    /**
+     * Mirrors the player's wand anchors and mode to their client for the arrival and spectator
+     * markers and the wand tooltip.
+     */
+    public static void sendAnchors(ServerPlayerEntity player, List<BlockPos> arrivals,
+                                   BlockPos spectator, String mode) {
         if (!ServerPlayNetworking.canSend(player, AnchorsS2CPayload.ID)) return;
         ServerPlayNetworking.send(player,
-                new AnchorsS2CPayload(spectator != null, spectator, List.copyOf(arrivals)));
+                new AnchorsS2CPayload(spectator != null, spectator, List.copyOf(arrivals), mode));
     }
 
     private static void handleRequest(ServerPlayerEntity player, RequestEditorStateC2SPayload payload) {

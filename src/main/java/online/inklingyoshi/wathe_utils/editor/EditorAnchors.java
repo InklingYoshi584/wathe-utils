@@ -7,6 +7,7 @@ import online.inklingyoshi.wathe_utils.network.EditorNetwork;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 
@@ -43,6 +44,7 @@ public final class EditorAnchors {
             case SPECTATOR -> Mode.SELECT;
         };
         MODES.put(player.getUuid(), next);
+        sync(player);
         return next;
     }
 
@@ -79,9 +81,10 @@ public final class EditorAnchors {
         return SPECTATORS.get(player.getUuid());
     }
 
-    /** Sends the current anchors to the client so the world markers stay in step. */
+    /** Sends the current anchors and mode to the client so the markers and tooltip stay in step. */
     private static void sync(ServerPlayerEntity player) {
-        EditorNetwork.sendAnchors(player, arrivals(player), spectator(player));
+        EditorNetwork.sendAnchors(player, arrivals(player), spectator(player),
+                mode(player).name().toLowerCase(Locale.ROOT));
     }
 
     public static void clear(ServerPlayerEntity player) {

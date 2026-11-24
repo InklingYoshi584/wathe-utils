@@ -119,7 +119,11 @@ public final class MapSaver {
         }
 
         EditorSelection.Selection selection = EditorSelection.get(player);
-        problems.addAll(MapValidation.validate(selection, editor));
+        // The wand's live anchors are the author's latest intent; the GUI buttons and the
+        // recorder fields are the fallback when the wand was not used this session.
+        List<BlockPos> liveArrivals = EditorAnchors.arrivals(player);
+        BlockPos liveSpectator = EditorAnchors.spectator(player);
+        problems.addAll(MapValidation.validate(selection, editor, liveArrivals, liveSpectator));
         if (!problems.isEmpty()) {
             return fail(player, problems, announce);
         }
@@ -163,13 +167,8 @@ public final class MapSaver {
                 absolutePlayArea.maxY - min.getY(),
                 absolutePlayArea.maxZ - min.getZ());
 
-        // The wand's live anchors are the author's latest intent; the GUI buttons and the
-        // recorder fields are the fallback when the wand was not used this session.
-        List<BlockPos> liveArrivals = EditorAnchors.arrivals(player);
-        BlockPos liveSpectator = EditorAnchors.spectator(player);
         BlockPos arrivalSource = liveArrivals.isEmpty() ? editor.arrivalPos() : liveArrivals.getFirst();
         BlockPos spectatorSource = liveSpectator != null ? liveSpectator : editor.spectatorPos();
-
         BlockPos arrivalPos = freeSpot(player.getServerWorld(),
                 arrivalSource, min, max);
         if (arrivalPos == null) {
