@@ -133,8 +133,10 @@ public final class MapSaver {
             return fail(player, List.of("The configured map namespace is invalid: " + config.mapNamespace), announce);
         }
 
-        byte[] icon = new byte[0];
-        if (!editor.iconPath().isBlank()) {
+        // Format 3 carries the icon bytes in the draft. Older drafts only hold the resource
+        // path, so fall back to resolving it exactly as before.
+        byte[] icon = editor.iconBytes();
+        if (icon.length == 0 && !editor.iconPath().isBlank()) {
             try {
                 icon = loadIcon(server, editor.iconPath());
             } catch (IOException e) {
@@ -246,7 +248,11 @@ public final class MapSaver {
                 name,
                 author,
                 editor.color(),
+                editor.textColor(),
+                editor.fallbackColor(),
                 icon,
+                editor.backgroundBytes(),
+                editor.blurhash(),
                 editor.isStatic(),
                 variables,
                 structure,

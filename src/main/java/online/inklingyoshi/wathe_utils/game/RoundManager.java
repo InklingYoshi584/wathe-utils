@@ -31,6 +31,7 @@ import online.inklingyoshi.wathe_utils.map.MapManager;
 import online.inklingyoshi.wathe_utils.map.MapServices;
 import online.inklingyoshi.wathe_utils.map.MapVariables;
 import online.inklingyoshi.wathe_utils.network.LobbyNetwork;
+import online.inklingyoshi.wathe_utils.network.MapVisualsS2CPayload;
 import online.inklingyoshi.wathe_utils.network.VoteC2SPayload;
 import online.inklingyoshi.wathe_utils.network.VoteS2CPayload;
 
@@ -166,6 +167,14 @@ public final class RoundManager {
     /** The map of the current or most recently started round, or null. */
     public Identifier currentMapId() {
         return currentMapId;
+    }
+
+    /**
+     * Map ids on the open ballot, in ballot order; empty when no vote is running. Used by
+     * the visuals handler to decide which maps a client may fetch images for.
+     */
+    public List<Identifier> voteCandidates() {
+        return voteCandidates;
     }
 
     /** Number of online players who are effectively ready right now. */
@@ -972,7 +981,13 @@ public final class RoundManager {
             if (map == null) continue;
             String name = map.name() == null ? map.id().toString() : map.name();
             String author = map.author() == null ? "" : map.author();
-            entries.add(new VoteS2CPayload.Entry(map.id().toString(), name, author, count.getValue()));
+            entries.add(new VoteS2CPayload.Entry(
+                    map.id().toString(), name, author, count.getValue(),
+                    map.iconBorderColor(), map.textColor(), map.fallbackColor(),
+                    map.blurhash(),
+                    MapVisualsS2CPayload.hash(map.icon(), map.background(),
+                            map.iconBorderColor(), map.textColor(), map.fallbackColor(),
+                            map.blurhash())));
         }
         return List.copyOf(entries);
     }

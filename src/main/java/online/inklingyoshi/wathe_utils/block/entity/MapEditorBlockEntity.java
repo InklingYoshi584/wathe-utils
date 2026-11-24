@@ -49,7 +49,12 @@ public class MapEditorBlockEntity extends BlockEntity implements Inventory {
     private static final String KEY_MAP_NAME = "mapName";
     private static final String KEY_AUTHOR = "author";
     private static final String KEY_COLOR = "color";
+    private static final String KEY_TEXT_COLOR = "textColor";
+    private static final String KEY_FALLBACK_COLOR = "fallbackColor";
     private static final String KEY_ICON_PATH = "iconPath";
+    private static final String KEY_ICON_BYTES = "iconBytes";
+    private static final String KEY_BACKGROUND_BYTES = "backgroundBytes";
+    private static final String KEY_BLURHASH = "blurhash";
     private static final String KEY_TIME_OF_DAY = "timeOfDay";
     private static final String KEY_STATIC = "static";
     private static final String KEY_ARRIVAL_POS = "arrivalPos";
@@ -73,6 +78,8 @@ public class MapEditorBlockEntity extends BlockEntity implements Inventory {
     private static final String KEY_BOX_MAX_Y = "maxY";
     private static final String KEY_BOX_MAX_Z = "maxZ";
 
+    private static final byte[] EMPTY_BYTES = new byte[0];
+
     private final DefaultedList<ItemStack> roleItems =
             DefaultedList.ofSize(ROLE_SLOT_COUNT, ItemStack.EMPTY);
     private final List<String> rooms = new ArrayList<>();
@@ -81,8 +88,13 @@ public class MapEditorBlockEntity extends BlockEntity implements Inventory {
     private String mapId = "";
     private String mapName = "";
     private String author = "";
-    private int color = 0xFFFFFF;
+    private int color = MapDefinition.DEFAULT_ICON_BORDER_COLOR;
+    private int textColor = MapDefinition.DEFAULT_TEXT_COLOR;
+    private int fallbackColor = MapDefinition.DEFAULT_FALLBACK_COLOR;
     private String iconPath = "";
+    private byte[] iconBytes = EMPTY_BYTES;
+    private byte[] backgroundBytes = EMPTY_BYTES;
+    private String blurhash = "";
     private int timeOfDay = MapVariables.KEEP_TIME;
     private boolean isStatic;
     private BlockPos arrivalPos;
@@ -134,6 +146,24 @@ public class MapEditorBlockEntity extends BlockEntity implements Inventory {
         markDirty();
     }
 
+    public int textColor() {
+        return textColor;
+    }
+
+    public void setTextColor(int textColor) {
+        this.textColor = textColor;
+        markDirty();
+    }
+
+    public int fallbackColor() {
+        return fallbackColor;
+    }
+
+    public void setFallbackColor(int fallbackColor) {
+        this.fallbackColor = fallbackColor;
+        markDirty();
+    }
+
     /** Resource path of the map icon, e.g. {@code wathe_utils:textures/gui/map_icons/x.png}. */
     public String iconPath() {
         return iconPath;
@@ -141,6 +171,37 @@ public class MapEditorBlockEntity extends BlockEntity implements Inventory {
 
     public void setIconPath(String iconPath) {
         this.iconPath = Objects.requireNonNullElse(iconPath, "");
+        markDirty();
+    }
+
+    /** Inline icon PNG bytes; empty when the icon is still resolved from {@link #iconPath()}. */
+    public byte[] iconBytes() {
+        return iconBytes.clone();
+    }
+
+    public void setIconBytes(byte[] iconBytes) {
+        this.iconBytes = iconBytes == null || iconBytes.length == 0 ? EMPTY_BYTES : iconBytes.clone();
+        markDirty();
+    }
+
+    /** Inline background image bytes, empty when the map has no background. */
+    public byte[] backgroundBytes() {
+        return backgroundBytes.clone();
+    }
+
+    public void setBackgroundBytes(byte[] backgroundBytes) {
+        this.backgroundBytes = backgroundBytes == null || backgroundBytes.length == 0
+                ? EMPTY_BYTES : backgroundBytes.clone();
+        markDirty();
+    }
+
+    /** Blurhash preview of the map background, empty when not computed. */
+    public String blurhash() {
+        return blurhash;
+    }
+
+    public void setBlurhash(String blurhash) {
+        this.blurhash = Objects.requireNonNullElse(blurhash, "");
         markDirty();
     }
 
@@ -354,7 +415,12 @@ public class MapEditorBlockEntity extends BlockEntity implements Inventory {
         nbt.putString(KEY_MAP_NAME, mapName);
         nbt.putString(KEY_AUTHOR, author);
         nbt.putInt(KEY_COLOR, color);
+        nbt.putInt(KEY_TEXT_COLOR, textColor);
+        nbt.putInt(KEY_FALLBACK_COLOR, fallbackColor);
         nbt.putString(KEY_ICON_PATH, iconPath);
+        nbt.putByteArray(KEY_ICON_BYTES, iconBytes);
+        nbt.putByteArray(KEY_BACKGROUND_BYTES, backgroundBytes);
+        nbt.putString(KEY_BLURHASH, blurhash);
         nbt.putInt(KEY_TIME_OF_DAY, timeOfDay);
         nbt.putBoolean(KEY_STATIC, isStatic);
         if (arrivalPos != null) nbt.putIntArray(KEY_ARRIVAL_POS, toIntArray(arrivalPos));
@@ -389,8 +455,15 @@ public class MapEditorBlockEntity extends BlockEntity implements Inventory {
         mapId = nbt.getString(KEY_MAP_ID);
         mapName = nbt.getString(KEY_MAP_NAME);
         author = nbt.getString(KEY_AUTHOR);
-        color = nbt.contains(KEY_COLOR) ? nbt.getInt(KEY_COLOR) : 0xFFFFFF;
+        color = nbt.contains(KEY_COLOR) ? nbt.getInt(KEY_COLOR) : MapDefinition.DEFAULT_ICON_BORDER_COLOR;
+        textColor = nbt.contains(KEY_TEXT_COLOR) ? nbt.getInt(KEY_TEXT_COLOR) : MapDefinition.DEFAULT_TEXT_COLOR;
+        fallbackColor = nbt.contains(KEY_FALLBACK_COLOR)
+                ? nbt.getInt(KEY_FALLBACK_COLOR) : MapDefinition.DEFAULT_FALLBACK_COLOR;
         iconPath = nbt.getString(KEY_ICON_PATH);
+        iconBytes = nbt.contains(KEY_ICON_BYTES) ? nbt.getByteArray(KEY_ICON_BYTES) : EMPTY_BYTES;
+        backgroundBytes = nbt.contains(KEY_BACKGROUND_BYTES)
+                ? nbt.getByteArray(KEY_BACKGROUND_BYTES) : EMPTY_BYTES;
+        blurhash = nbt.getString(KEY_BLURHASH);
         timeOfDay = nbt.contains(KEY_TIME_OF_DAY) ? nbt.getInt(KEY_TIME_OF_DAY) : MapVariables.KEEP_TIME;
         isStatic = nbt.getBoolean(KEY_STATIC);
         arrivalPos = readPos(nbt, KEY_ARRIVAL_POS);

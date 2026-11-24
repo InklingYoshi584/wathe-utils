@@ -8,14 +8,22 @@ import online.inklingyoshi.wathe_utils.WatheUtils;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 
 /**
  * Server to client: the open voting session's deadline and candidate tallies, so the
  * client can render the vote screen. Entries are plain display data; the server remains
- * the only authority on ballots and the eventual winner.
+ * the only authority on ballots and the eventual winner. Images never travel in this
+ * payload: each entry carries the small visual fields plus the hash a client uses to
+ * request the matching images through {@link MapVisualsC2SPayload}.
  */
 public record VoteS2CPayload(boolean open, int secondsLeft, List<Entry> entries)
         implements CustomPayload {
+
+    private static final int MAX_STRING = 4096;
+    private static final int MAX_BLURHASH = 128;
+    /** Room for a longer algorithm name even though the server sends 16 hex characters. */
+    private static final int MAX_HASH = 64;
 
     public static final Id<VoteS2CPayload> ID =
             new Id<>(Identifier.of(WatheUtils.MOD_ID, "vote"));
@@ -26,10 +34,15 @@ public record VoteS2CPayload(boolean open, int secondsLeft, List<Entry> entries)
                 buf.writeVarInt(payload.secondsLeft());
                 buf.writeVarInt(payload.entries().size());
                 for (Entry entry : payload.entries()) {
-                    buf.writeString(entry.id());
-                    buf.writeString(entry.name());
-                    buf.writeString(entry.author());
+                    buf.writeString(entry.id(), MAX_STRING);
+                    buf.writeString(entry.name(), MAX_STRING);
+                    buf.writeString(entry.author(), MAX_STRING);
                     buf.writeVarInt(entry.votes());
+                    buf.writeInt(entry.iconBorderColor());
+                    buf.writeInt(entry.textColor());
+                    buf.writeInt(entry.fallbackColor());
+                    buf.writeString(entry.blurhash(), MAX_BLURHASH);
+                    buf.writeString(entry.hash(), MAX_HASH);
                 }
             },
             buf -> {
@@ -39,10 +52,15 @@ public record VoteS2CPayload(boolean open, int secondsLeft, List<Entry> entries)
                 List<Entry> entries = new ArrayList<>(count);
                 for (int i = 0; i < count; i++) {
                     entries.add(new Entry(
-                            buf.readString(),
-                            buf.readString(),
-                            buf.readString(),
-                            buf.readVarInt()));
+                            buf.readString(MAX_STRING),
+                            buf.readString(MAX_STRING),
+                            buf.readString(MAX_STRING),
+                            buf.readVarInt(),
+                            buf.readInt(),
+                            buf.readInt(),
+                            buf.readInt(),
+                            buf.readString(MAX_BLURHASH),
+                            buf.readString(MAX_HASH)));
                 }
                 return new VoteS2CPayload(open, secondsLeft, List.copyOf(entries));
             });
@@ -56,7 +74,17 @@ public record VoteS2CPayload(boolean open, int secondsLeft, List<Entry> entries)
         return ID;
     }
 
-    /** One map row on the vote screen. */
-    public record Entry(String id, String name, String author, int votes) {
+    /** One map row on the vote screen; no images, only their colors and content hash. */
+    public record Entry(String id, String name, String author, int votes,
+                        int iconBorderColor, int textColor, int fallbackColor,
+                        String blurhash, String hash) {
+        public Entry {
+            id = Objects.requireNonNullElse(id, "");
+            name = Objects.requireNonNullElse(name, "");
+            author = Objects.requireNonNullElse(author, "");
+            blurhash = Objects.requireNonNullElse(blurhash, "");
+            if (blurhash.length() > MAX_BLURHASH) blurhash = blurhash.substring(0, MAX_BLURHASH);
+            hash = Objects.requireNonNullElse(hash, "");
+        }
     }
 }

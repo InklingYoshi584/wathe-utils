@@ -19,6 +19,10 @@ import online.inklingyoshi.wathe_utils.editor.MapSaver;
 import online.inklingyoshi.wathe_utils.screen.MapEditorScreenHandler;
 import online.inklingyoshi.wathe_utils.screen.MapEditorScreenHandlerFactory;
 
+import javax.imageio.ImageIO;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.TreeSet;
@@ -32,6 +36,13 @@ public final class EditorNetwork {
     private static final int ADMIN_LEVEL = 2;
     /** Maximum number of chunks a room scan may synchronously load. */
     private static final int MAX_SCAN_CHUNKS = 1024;
+    /** Exact pixel size of an uploaded map icon. */
+    private static final int ICON_EDGE = 256;
+    /** Exact pixel size of an uploaded vote background. */
+    private static final int BACKGROUND_WIDTH = 512;
+    private static final int BACKGROUND_HEIGHT = 384;
+    private static final byte[] PNG_SIGNATURE =
+            {(byte) 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A};
     private static boolean registered;
 
     private EditorNetwork() {
@@ -50,6 +61,7 @@ public final class EditorNetwork {
         PayloadTypeRegistry.playC2S().register(SaveDraftC2SPayload.ID, SaveDraftC2SPayload.CODEC);
         PayloadTypeRegistry.playC2S().register(ScanRoomsC2SPayload.ID, ScanRoomsC2SPayload.CODEC);
         PayloadTypeRegistry.playC2S().register(RequestEditorStateC2SPayload.ID, RequestEditorStateC2SPayload.CODEC);
+        PayloadTypeRegistry.playC2S().register(UploadMapImageC2SPayload.ID, UploadMapImageC2SPayload.CODEC);
 
         ServerPlayNetworking.registerGlobalReceiver(SaveEditorC2SPayload.ID,
                 (payload, context) -> context.server().execute(
@@ -63,6 +75,9 @@ public final class EditorNetwork {
         ServerPlayNetworking.registerGlobalReceiver(RequestEditorStateC2SPayload.ID,
                 (payload, context) -> context.server().execute(
                         () -> handleRequest(context.player(), payload)));
+        ServerPlayNetworking.registerGlobalReceiver(UploadMapImageC2SPayload.ID,
+                (payload, context) -> context.server().execute(
+                        () -> handleUpload(context.player(), payload)));
     }
 
     /** True when the client can receive editor payloads and the player is an editor op. */
@@ -191,6 +206,125 @@ public final class EditorNetwork {
                 player.getName().getString(), payload.pos(), source, payload.rooms().size(),
                 scanned.size(), editor.rooms().size(), editor.rooms());
         sendRooms(player, editor);
+    }
+
+    /**
+     * Stores one uploaded PNG in the open editor's draft. Uses the same permission, screen
+     * and distance gate as the room scan, then enforces the exact size of the target slot
+     * and its byte cap. The declared IHDR size is checked before decoding so a crafted
+     * image cannot make the server allocate more pixels than the slot allows.
+     */
+    private static void handleUpload(ServerPlayerEntity player, UploadMapImageC2SPayload payload) {
+        MapEditorBlockEntity editor = editableEditor(player, payload.pos());
+        if (editor == null) {
+            WatheUtils.LOGGER.info("Map image upload from {} at {} rejected: editor not editable",
+                    player.getName().getString(), payload.pos());
+            return;
+        }
+
+        boolean icon;
+        if (payload.kind() == UploadMapImageC2SPayload.KIND_ICON) {
+            icon = true;
+        } else if (payload.kind() == UploadMapImageC2SPayload.KIND_BACKGROUND) {
+            icon = false;
+        } else {
+            rejectUpload(player, payload, "unknown kind " + payload.kind());
+            return;
+        }
+
+        byte[] png = payload.png();
+        int maxBytes = icon
+                ? MapVisualsS2CPayload.MAX_ICON_BYTES
+                : MapVisualsS2CPayload.MAX_BACKGROUND_BYTES;
+        int expectedWidth = icon ? ICON_EDGE : BACKGROUND_WIDTH;
+        int expectedHeight = icon ? ICON_EDGE : BACKGROUND_HEIGHT;
+        String kindName = icon ? "icon" : "background";
+
+        if (png.length == 0) {
+            rejectUpload(player, payload, "empty file");
+            return;
+        }
+        if (png.length > maxBytes) {
+            rejectUpload(player, payload,
+                    kindName + " is " + png.length + " bytes, over the " + maxBytes + " byte cap");
+            return;
+        }
+        if (!isPng(png)) {
+            rejectUpload(player, payload, "not a PNG");
+            return;
+        }
+        int[] declared = declaredPngSize(png);
+        if (declared == null) {
+            rejectUpload(player, payload, "PNG has no readable IHDR size");
+            return;
+        }
+        if (declared[0] != expectedWidth || declared[1] != expectedHeight) {
+            rejectUpload(player, payload, kindName + " must be " + expectedWidth + "x"
+                    + expectedHeight + ", got " + declared[0] + "x" + declared[1]);
+            return;
+        }
+        try (ByteArrayInputStream in = new ByteArrayInputStream(png)) {
+            BufferedImage image = ImageIO.read(in);
+            if (image == null
+                    || image.getWidth() != expectedWidth
+                    || image.getHeight() != expectedHeight) {
+                rejectUpload(player, payload, kindName + " did not decode at "
+                        + expectedWidth + "x" + expectedHeight);
+                return;
+            }
+        } catch (IOException | RuntimeException e) {
+            rejectUpload(player, payload, "PNG decode failed: " + e.getMessage());
+            return;
+        }
+
+        if (icon) {
+            editor.setIconBytes(png);
+        } else {
+            editor.setBackgroundBytes(png);
+        }
+        WatheUtils.LOGGER.info("Map {} upload from {} at {}: {}x{} PNG, {} bytes",
+                kindName, player.getName().getString(), payload.pos(),
+                expectedWidth, expectedHeight, png.length);
+        LobbyNetwork.sendVisuals(player, editor.mapId(), editor.iconBytes(),
+                editor.backgroundBytes(), editor.color(), editor.textColor(),
+                editor.fallbackColor(), editor.blurhash());
+    }
+
+    private static void rejectUpload(ServerPlayerEntity player,
+                                     UploadMapImageC2SPayload payload, String reason) {
+        WatheUtils.LOGGER.info("Map image upload from {} at {} rejected: {}",
+                player.getName().getString(), payload.pos(), reason);
+    }
+
+    /** True when the bytes start with the PNG signature. */
+    private static boolean isPng(byte[] png) {
+        if (png.length < PNG_SIGNATURE.length) return false;
+        for (int i = 0; i < PNG_SIGNATURE.length; i++) {
+            if (png[i] != PNG_SIGNATURE[i]) return false;
+        }
+        return true;
+    }
+
+    /**
+     * Width and height from the IHDR chunk, or null when the chunk is missing. The size is
+     * read without decoding pixels; {@link ImageIO} still has to accept the file.
+     */
+    private static int[] declaredPngSize(byte[] png) {
+        // signature (8) + chunk length (4) + "IHDR" (4) + width (4) + height (4)
+        if (png.length < 24
+                || png[12] != 'I' || png[13] != 'H' || png[14] != 'D' || png[15] != 'R') {
+            return null;
+        }
+        int width = readInt(png, 16);
+        int height = readInt(png, 20);
+        return width > 0 && height > 0 ? new int[]{width, height} : null;
+    }
+
+    private static int readInt(byte[] bytes, int offset) {
+        return ((bytes[offset] & 0xFF) << 24)
+                | ((bytes[offset + 1] & 0xFF) << 16)
+                | ((bytes[offset + 2] & 0xFF) << 8)
+                | (bytes[offset + 3] & 0xFF);
     }
 
     private static MapEditorBlockEntity editableEditor(ServerPlayerEntity player, BlockPos pos) {

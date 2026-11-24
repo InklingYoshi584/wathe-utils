@@ -34,11 +34,14 @@ import java.util.function.Supplier;
  * Reads and writes map files: one NBT compound per map at
  * {@code data/<namespace>/wathe_utils/maps/<path>.nbt}.
  *
- * <p>The compound stores the format version, a {@code meta} compound (name, author, color,
- * icon bytes, static/legacy flags), a {@code variables} compound whose coordinates are
+ * <p>The compound stores the format version, a {@code meta} compound (name, author, the
+ * icon border, text and fallback colors, the icon and background image bytes, the blurhash
+ * preview, static/legacy flags), a {@code variables} compound whose coordinates are
  * relative to the structure's minimum corner, the vanilla {@code StructureTemplate} tag
  * under {@code structure}, an {@code items} compound with one list per role, and the
  * top-level {@code rooms} string list. Format 1's flat item list is dropped on read.
+ * Formats below 3 stored the icon border color under {@code color}; that key is still read
+ * and mapped to {@code iconBorderColor}.
  *
  * <p>Small files are written as plain NBT. Files of 5 MiB or more are written as gzip
  * streams; the {@code compression} field records which form was produced, but reading
@@ -61,8 +64,14 @@ public final class MapCodec {
 
     private static final String NAME_KEY = "name";
     private static final String AUTHOR_KEY = "author";
+    /** Formats below 3 stored the icon border color under this key. */
     private static final String COLOR_KEY = "color";
+    private static final String ICON_BORDER_COLOR_KEY = "iconBorderColor";
+    private static final String TEXT_COLOR_KEY = "textColor";
+    private static final String FALLBACK_COLOR_KEY = "fallbackColor";
     private static final String ICON_KEY = "icon";
+    private static final String BACKGROUND_KEY = "background";
+    private static final String BLURHASH_KEY = "blurhash";
     private static final String IS_STATIC_KEY = "isStatic";
     private static final String LEGACY_KITTY_KEY = "legacyKitty";
 
@@ -98,7 +107,7 @@ public final class MapCodec {
     /** Guards against a decompression bomb in a hand-placed map file. */
     private static final long MAX_NBT_BYTES = 256L * 1024L * 1024L;
 
-    private static final byte[] EMPTY_ICON = new byte[0];
+    private static final byte[] EMPTY_BYTES = new byte[0];
 
     /**
      * Optional live registry lookup. Item components may reference datapack registries
@@ -171,8 +180,14 @@ public final class MapCodec {
                 format,
                 meta.getString(NAME_KEY),
                 meta.getString(AUTHOR_KEY),
-                meta.getInt(COLOR_KEY),
+                readIconBorderColor(meta, format),
+                meta.contains(TEXT_COLOR_KEY)
+                        ? meta.getInt(TEXT_COLOR_KEY) : MapDefinition.DEFAULT_TEXT_COLOR,
+                meta.contains(FALLBACK_COLOR_KEY)
+                        ? meta.getInt(FALLBACK_COLOR_KEY) : MapDefinition.DEFAULT_FALLBACK_COLOR,
                 meta.getByteArray(ICON_KEY),
+                meta.getByteArray(BACKGROUND_KEY),
+                meta.getString(BLURHASH_KEY),
                 isStatic,
                 variables,
                 structure,
@@ -182,6 +197,20 @@ public final class MapCodec {
                 items.killer(),
                 rooms,
                 meta.getBoolean(LEGACY_KITTY_KEY));
+    }
+
+    /**
+     * Format 3 stores the border color as {@code iconBorderColor}; older files stored the
+     * same value as {@code color} and are mapped here.
+     */
+    private static int readIconBorderColor(NbtCompound meta, int format) {
+        if (meta.contains(ICON_BORDER_COLOR_KEY)) {
+            return meta.getInt(ICON_BORDER_COLOR_KEY);
+        }
+        if (format < 3 && meta.contains(COLOR_KEY)) {
+            return meta.getInt(COLOR_KEY);
+        }
+        return MapDefinition.DEFAULT_ICON_BORDER_COLOR;
     }
 
     public static void writeFile(Path path, MapDefinition map) throws IOException {
@@ -243,8 +272,12 @@ public final class MapCodec {
         NbtCompound meta = new NbtCompound();
         meta.putString(NAME_KEY, Objects.requireNonNullElse(map.name(), ""));
         meta.putString(AUTHOR_KEY, Objects.requireNonNullElse(map.author(), ""));
-        meta.putInt(COLOR_KEY, map.color());
-        meta.putByteArray(ICON_KEY, map.icon() == null ? EMPTY_ICON : map.icon());
+        meta.putInt(ICON_BORDER_COLOR_KEY, map.iconBorderColor());
+        meta.putInt(TEXT_COLOR_KEY, map.textColor());
+        meta.putInt(FALLBACK_COLOR_KEY, map.fallbackColor());
+        meta.putByteArray(ICON_KEY, map.icon() == null ? EMPTY_BYTES : map.icon());
+        meta.putByteArray(BACKGROUND_KEY, map.background() == null ? EMPTY_BYTES : map.background());
+        meta.putString(BLURHASH_KEY, Objects.requireNonNullElse(map.blurhash(), ""));
         meta.putBoolean(IS_STATIC_KEY, map.isStatic());
         meta.putBoolean(LEGACY_KITTY_KEY, map.legacyKitty());
         return meta;

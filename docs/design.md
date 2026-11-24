@@ -168,13 +168,16 @@ stateDiagram-v2
   at a fixed stage origin and applies that map's variables.
 - The lobby is fixed and never overwritten by map variables. Lobby spawn belongs to the
   server config; map spawn/spectator/bounds belong to the map.
-- Storage: one NBT file per map at `data/<ns>/wathe_utils/maps/<id>.nbt`, format 2. It
-  contains `format`, `meta` (name, author, color, icon bytes, static/legacy flags),
-  `variables` (relative coordinates), the vanilla structure tag, an `items` compound with
-  the four role lists `all`/`civ`/`vigi`/`killer` (at most five stacks each), and a
-  top-level `rooms` string list. Files under 5MB are written raw; larger files are gzip
-  streams (a `compression` field records which). Format-1 files still load, but their flat
-  `items` list is deliberately dropped rather than migrated.
+- Storage: one NBT file per map at `data/<ns>/wathe_utils/maps/<id>.nbt`, format 3. It
+  contains `format`, `meta` (name, author, iconBorderColor, textColor, fallbackColor, icon
+  bytes, background bytes, blurhash, static/legacy flags), `variables` (relative
+  coordinates), the vanilla structure tag, an `items` compound with the four role lists
+  `all`/`civ`/`vigi`/`killer` (at most five stacks each), and a top-level `rooms` string
+  list. Files under 5MB are written raw; larger files are gzip streams (a `compression`
+  field records which). Format-1 files still load, but their flat `items` list is
+  deliberately dropped rather than migrated; format-2 files load with `color` read as
+  `iconBorderColor` and default text/fallback colors, an empty background and an empty
+  blurhash.
 - Items are role-scoped: `all` is given to every participant, while `civ`, `vigi` and
   `killer` are added for that role. Each list is capped at five non-empty stacks.
 - Rooms are map metadata only: a sorted, de-duplicated list of non-empty Wathe door key
@@ -193,9 +196,13 @@ stateDiagram-v2
 - Vanilla `StructureTemplate` is the paste engine (block entities and entities included).
 - The stage biome is fixed; maps control time, weather and the Wathe MapEffect only. The
   editor states this limitation when saving.
-- Map icons: no automatic capture. The editor offers a local image path or an in-game
-  capture (author moves the camera, then presses capture); downsampled to 128×128 and
-  embedded.
+- Map visuals: the editor uploads a 1:1 icon (256x256 PNG, <=256 KiB) and a 4:3
+  background (512x384 PNG, <=512 KiB), both embedded in the map file; the legacy icon
+  resource path is resolved into bytes once on load and then dropped from the UI. The
+  client computes a 4x4 blurhash of the cropped background and stores it with the map.
+  `iconBorderColor` (accent), `textColor` and `fallbackColor` drive the vote cards; the
+  tally payload carries them plus the blurhash and a content hash, and image bytes are
+  fetched lazily per map with a memory/disk cache.
 - Modded blocks: the existing yoshiExpress maps reference `charta`, `supplementaries`,
   `handcrafted`, `ratatouille`, `moonlight` and `mcwholidays` in addition to `wathe` and
   `minecraft`. Saving records the required namespaces/mod ids in the map file. Loading
@@ -495,10 +502,17 @@ a map without an icon, and the mod ships no per-map icons. On save, arrival and 
 are nudged upward to the first two-block space inside the selection (both the feet and head
 blocks must be collision-free), and a point with no such space rejects the save.
 
-Map files are format 2. `items` is a compound of the four role lists (maximum five stacks
+Map files are format 3. `items` is a compound of the four role lists (maximum five stacks
 each), and `rooms` is a top-level sorted, de-duplicated string list. Loading a format-1
 file still works, but its flat item list is dropped rather than migrated; only format-2
-files read the role lists and rooms.
+and format-3 files read the role lists and rooms.
+
+Map visuals travel in two lanes: the once-per-second tally entry carries the three colors,
+the blurhash and a 16-hex content hash (tiny), while `wathe_utils:map_visuals_request` /
+`wathe_utils:map_visuals` exchange the icon and background bytes on demand (4 requests per
+player per second). Uploads use `wathe_utils:upload_map_image` with the same op-level-2 and
+creative checks as the rest of the editor; the server verifies the PNG dimensions before
+storing and rejects oversize files.
 
 Wand modes: left-click sets corner A. Sneak-right-click cycles selection, arrival, and
 spectator modes; a normal right-click then sets corner B, appends an arrival point, or sets

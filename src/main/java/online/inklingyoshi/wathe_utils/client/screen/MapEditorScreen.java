@@ -18,6 +18,7 @@ import net.minecraft.text.OrderedText;
 import net.minecraft.text.Text;
 import net.minecraft.util.math.BlockPos;
 import online.inklingyoshi.wathe_utils.client.EditorClientState;
+import online.inklingyoshi.wathe_utils.map.MapDefinition;
 import online.inklingyoshi.wathe_utils.network.MapEditorState;
 import online.inklingyoshi.wathe_utils.network.RequestEditorStateC2SPayload;
 import online.inklingyoshi.wathe_utils.network.SaveDraftC2SPayload;
@@ -111,6 +112,11 @@ public final class MapEditorScreen extends HandledScreen<MapEditorScreenHandler>
     private String modesCsv = DEFAULT_MODES;
     private String defaultMode = DEFAULT_MODE;
     private int color = 0xFFFFFF;
+    private int textColor = MapDefinition.DEFAULT_TEXT_COLOR;
+    private int fallbackColor = MapDefinition.DEFAULT_FALLBACK_COLOR;
+    private String blurhash = "";
+    private byte[] iconBytes = new byte[0];
+    private byte[] backgroundBytes = new byte[0];
     private boolean isStatic;
     private boolean playAreaFromSelection = true;
     private BlockPos arrival;
@@ -450,6 +456,11 @@ public final class MapEditorScreen extends HandledScreen<MapEditorScreenHandler>
         author = state.author();
         iconPath = state.iconPath();
         color = state.color() & 0xFFFFFF;
+        textColor = state.textColor();
+        fallbackColor = state.fallbackColor();
+        blurhash = state.blurhash();
+        iconBytes = state.iconBytes();
+        backgroundBytes = state.backgroundBytes();
         colorHex = String.format(Locale.ROOT, "#%06X", color);
         isStatic = state.isStatic();
         arrival = state.arrival();
@@ -527,8 +538,9 @@ public final class MapEditorScreen extends HandledScreen<MapEditorScreenHandler>
         int low = playersSlider == null ? Math.max(1, minPlayers) : playersSlider.low();
         int high = playersSlider == null ? Math.max(low, maxPlayers) : playersSlider.high();
         return new MapEditorState(
-                mapId, mapName, author, iconPath, color, isStatic,
-                draftArrival, draftSpectator, playAreaFromSelection,
+                mapId, mapName, author, iconPath, color,
+                textColor, fallbackColor, blurhash, iconBytes, backgroundBytes,
+                isStatic, draftArrival, draftSpectator, playAreaFromSelection,
                 low, high, timeOfDay, modesCsv, defaultMode, rooms);
     }
 
