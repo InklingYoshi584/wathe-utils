@@ -55,14 +55,17 @@ stateDiagram-v2
 - `PASTING` is synchronous and paste-only: clear non-player entities in the stage, paste the
   structure and apply the map variables. Any failure returns to `IDLE`; success enters
   `WARMUP` for `warmupSeconds` (20s default). Wathe has not been started yet, so nobody
-  holds a role. Entering `WARMUP` immediately stages every queued or already-standing
-  participant inside the ready area, once the applied map variables provide it; the staging
-  runs again right before `startGame` because players may step out during the countdown.
+  holds a role. Closing the ballot freezes the roster; entering `WARMUP` teleports that
+  roster onto the map's arrival points, so the arena is already in view during the countdown
+  instead of the players standing in the lobby strip. The staging runs again right before
+  `startGame` because players may move meanwhile.
 - `WARMUP` counts down without roles; the timer, `skip` or the horn moves to `STARTING`.
   `STARTING` is the only path that calls `GameFunctions.startGame` (through the
-  internal-start marker the start choke accepts) and watches Wathe for up to 5s. It becomes
-  `RUNNING` as soon as the round initializes and returns to `IDLE` with a chat warning if
-  the watchdog expires.
+  internal-start marker the start choke accepts) and watches Wathe for up to 5s. For the
+  handover the ready area is temporarily replaced by the map's play area, because Wathe
+  counts its participants through the ready area while the roster stands in the arena; the
+  swap ends when Wathe finishes initialization. It becomes `RUNNING` as soon as the round
+  initializes and returns to `IDLE` with a chat warning if the watchdog expires.
 - `RUNNING` ends on Wathe's game-stop event or a forced stop. Before returning to `IDLE`,
   every online player with a Wathe role is teleported to the overworld lobby spawn (block
   center, yaw 0, pitch 0); role-less players and spectators are left where they are. The
@@ -567,14 +570,17 @@ writer of the phase; clients mirror it from the phase payload. The transitions a
   roster and enters `PASTING`.
 - `PASTING` is synchronous and paste-only: paste, apply variables and clear non-player
   entities in one tick, with no Wathe start. Any failure returns to `IDLE`; success enters
-  `WARMUP` for `warmupSeconds` with no roles assigned and stages the queued or present
-  players into the ready area.
-- `WARMUP` counts down and becomes `STARTING`; `skip` ends it early, and `STARTING` stages
-  the participants once more before the handover. `STARTING` is the only
+  `WARMUP` for `warmupSeconds` with no roles assigned: the roster frozen at vote close is
+  teleported onto the map's arrival points.
+- `WARMUP` counts down and becomes `STARTING`; `skip` ends it early, and `STARTING` re-stages
+  the roster once more before the handover. `STARTING` is the only
   path that calls `GameFunctions.startGame` (with the internal-start marker) and arms a 5s
-  watchdog. It becomes `RUNNING` on the first tick where Wathe's status is no longer
+  watchdog. Wathe reads its roster through the ready area, so for the handover that area is
+  replaced by the map's play area and restored when Wathe finishes initialization
+  (`ON_FINISH_INITIALIZE`), which is also where the arrival placement runs. It becomes
+  `RUNNING` on the first tick where Wathe's status is no longer
   INACTIVE or roles exist, and returns to `IDLE` with a chat warning if the watchdog
-  expires.
+  expires; abandoning `WARMUP` or `STARTING` returns the frozen roster to the lobby spawn.
 - `RUNNING` → `IDLE` on Wathe's game-stop event or a forced stop, always with cleared
   participants. Before `IDLE`, every online player with a non-null Wathe role is teleported
   to the overworld lobby spawn at block center with yaw 0/pitch 0, matching `/lobby`;
@@ -704,18 +710,23 @@ Right-click opens the vote screen while a ballot is open (the Vote state); the b
 vote/info panel is not implemented.
 
 **Round start choke.** The map is pasted and has its variables applied in `PASTING`, before
-the warmup; `RoundManager.startWatheRound` is the only legitimate Wathe start. Entering
-`WARMUP` stages every online participant (queued or standing in the ready area) inside the
-area, and `startWatheRound` stages again right before the handover, because Wathe's own
-minimum check counts only players physically inside it and item-queued players would
-otherwise be dropped (or could step out during the countdown). It then sets
+the warmup; `RoundManager.startWatheRound` is the only legitimate Wathe start. Closing the
+ballot freezes the roster, and entering `WARMUP` teleports exactly that roster onto the
+map's arrival points; `startWatheRound` stages it again right before the handover, because
+players may move during the countdown. Wathe's own minimum check and its participant filter
+count only players physically inside the ready area, so for the handover the ready area is
+temporarily replaced by the map's play area (same public component setters the map variables
+use) and restored from the saved value in `ON_FINISH_INITIALIZE` — the participant filter
+runs about three seconds after `startGame` returns, so restoring any earlier would drop the
+whole arena roster. It then sets
 `STARTING`, calls `GameFunctions.startGame` with the map's default mode, map effect and
 Wathe round length (Wathe's murder and generic defaults when the map names none) while the
 internal-start marker is set, and watches for initialization. A mixin on
 `GameFunctions.startGame` cancels every call the manager did not authorize, so a command,
-block or another mod cannot bypass the cooldown, vote, paste and warmup sequence.
-`ON_FINISH_INITIALIZE` spreads participants over the map's arrival points in the same tick,
-and `ON_FINISH_FINALIZE` refreshes the ready item after a game.
+block or another mod cannot bypass the cooldown, vote, paste and warmup sequence. A start
+that fails or times out returns the frozen roster to the lobby spawn.
+`ON_FINISH_INITIALIZE` also spreads participants over the map's arrival points in the same
+tick, and `ON_FINISH_FINALIZE` refreshes the ready item after a game.
 
 **Known gaps.** The ready item's right-click opens only the vote screen; the broader
 vote/info panel with the auto-ready toggle is not implemented. The vote screen auto-opens

@@ -24,10 +24,12 @@ import net.minecraft.util.Identifier;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Box;
 import net.minecraft.util.math.Vec3d;
+import net.minecraft.util.math.Vec3i;
 import online.inklingyoshi.wathe_utils.WatheUtils;
 import online.inklingyoshi.wathe_utils.config.WatheUtilsServerConfig;
 import online.inklingyoshi.wathe_utils.map.MapDefinition;
 import online.inklingyoshi.wathe_utils.map.MapManager;
+import online.inklingyoshi.wathe_utils.map.MapPoint;
 import online.inklingyoshi.wathe_utils.map.MapServices;
 import online.inklingyoshi.wathe_utils.map.MapVariables;
 import online.inklingyoshi.wathe_utils.network.LobbyNetwork;
@@ -102,6 +104,11 @@ public final class RoundManager {
     private int pendingInitializeTicks;
     /** Mode of the round being initialized, named by the watchdog's warning. */
     private Identifier pendingInitializeMode;
+    /** Participants frozen when the vote closed; warmup stages exactly this roster. */
+    private List<UUID> stagedRoster = List.of();
+    /** The ready area the start window replaced with the play area, or null. */
+    private Box savedReadyArea;
+    private boolean readyAreaSwapped;
 
     private RoundManager() {
     }
@@ -470,38 +477,112 @@ public final class RoundManager {
     }
 
     /**
-     * Wathe only counts players who are physically inside the ready area when
-     * startGame checks the mode minimum, so a player who queued with the item from
-     * somewhere else in the lobby would be dropped even though the vote counted them.
-     * Staging every participant inside the area first keeps both views of "ready"
-     * in agreement.
+     * Teleports the frozen roster onto the staged map's arrival points.
      *
-     * <p>Called when {@code WARMUP} starts and again right before the round is handed to
-     * Wathe; each caller logs its own count so a warmup stage and a start stage read as
-     * two distinct events instead of a duplicated line.
+     * <p>Runs when {@code WARMUP} starts and again right before the round is handed to
+     * Wathe, so the players the vote counted stand inside the play area when Wathe reads
+     * its roster. {@link #swapReadyAreaForStart} keeps the ready-area read inside that same
+     * window the play area, or Wathe would drop everyone standing in the arena.
      *
-     * @return the number of players moved into the area
+     * @return the number of players moved to an arrival point
      */
-    private int stageParticipants(MinecraftServer minecraftServer) {
-        Box area = readyArea(minecraftServer);
+    private int stageRosterOnArrivals(MinecraftServer minecraftServer, MapDefinition map) {
         ServerWorld overworld = minecraftServer.getOverworld();
-        if (area == null || overworld == null) return 0;
-        Vec3d center = area.getCenter();
-        double y = Math.max(area.minY, Math.min(area.maxY, area.minY + 2.0));
+        if (overworld == null || stagedRoster.isEmpty()) return 0;
+        BlockPos origin = MapServices.manager().stageOrigin();
+        List<MapPoint> points = map.variables().spawnPoints();
         int index = 0;
         int staged = 0;
-        for (ServerPlayerEntity player : minecraftServer.getPlayerManager().getPlayerList()) {
-            boolean inArea = player.getServerWorld() == overworld && area.contains(player.getPos());
-            if (!inArea && !isQueued(player.getUuid())) continue;
-            double x = center.x + (index % 4) * 1.25;
-            double z = center.z + (index / 4) * 1.25;
-            x = Math.max(area.minX + 0.5, Math.min(area.maxX - 0.5, x));
-            z = Math.max(area.minZ + 0.5, Math.min(area.maxZ - 0.5, z));
-            player.teleport(overworld, x, y, z, 0.0F, 0.0F);
+        for (UUID playerId : stagedRoster) {
+            ServerPlayerEntity player = minecraftServer.getPlayerManager().getPlayer(playerId);
+            if (player == null) continue;
+            MapPoint point = points.get(index % points.size());
+            Vec3i offset = point.offset();
+            player.teleport(overworld,
+                    origin.getX() + offset.getX() + 0.5,
+                    origin.getY() + offset.getY(),
+                    origin.getZ() + offset.getZ() + 0.5,
+                    point.yaw(), point.pitch());
             index++;
             staged++;
         }
         return staged;
+    }
+
+    /**
+     * Replaces Wathe's ready area with the map's play area for the start window.
+     *
+     * <p>Wathe's startGame and initialize count participants by reading the ready area; an
+     * arena-staged roster stands at the arrival points, which are inside the play area but
+     * not the lobby ready strip. The swap is undone by {@link #restoreReadyArea} once the
+     * round runs or the start fails, and the two areas are restored from the saved value so
+     * the server config's ready area is never lost.
+     */
+    private void swapReadyAreaForStart(MinecraftServer minecraftServer) {
+        if (readyAreaSwapped) return;
+        ServerWorld overworld = minecraftServer.getOverworld();
+        if (overworld == null) return;
+        MapVariablesWorldComponent areas;
+        try {
+            areas = MapVariablesWorldComponent.KEY.get(overworld);
+        } catch (RuntimeException e) {
+            WatheUtils.LOGGER.warn("Could not read the map variables for the start window", e);
+            return;
+        }
+        if (areas == null) return;
+        Box playArea = areas.getPlayArea();
+        if (playArea == null) return;
+        savedReadyArea = areas.getReadyArea();
+        areas.setReadyArea(playArea);
+        readyAreaSwapped = true;
+        WatheUtils.LOGGER.info("Ready area replaced by the play area for the start window");
+    }
+
+    /**
+     * Restores the ready area once Wathe finished initialization. Called by
+     * {@code RoundGlue} from {@code ON_FINISH_INITIALIZE}: the participant filter runs
+     * later than {@code startGame} returns, so the swap has to outlive the RUNNING phase
+     * transition and end with the initialize event.
+     */
+    public void finishStartWindow() {
+        restoreReadyArea();
+    }
+
+    /** Undoes {@link #swapReadyAreaForStart}; safe to call when no swap is active. */
+    private void restoreReadyArea() {
+        if (!readyAreaSwapped) return;
+        readyAreaSwapped = false;
+        Box saved = savedReadyArea;
+        savedReadyArea = null;
+        MinecraftServer current = server;
+        ServerWorld overworld = current == null ? null : current.getOverworld();
+        if (overworld == null || saved == null) return;
+        try {
+            MapVariablesWorldComponent areas = MapVariablesWorldComponent.KEY.get(overworld);
+            areas.setReadyArea(saved);
+            WatheUtils.LOGGER.info("Ready area restored after the start window");
+        } catch (RuntimeException e) {
+            WatheUtils.LOGGER.warn("Could not restore the ready area", e);
+        }
+    }
+
+    /** Returns the frozen roster to the lobby spawn after a start that never handed off. */
+    private void returnRosterToLobby(MinecraftServer minecraftServer) {
+        if (stagedRoster.isEmpty()) return;
+        ServerWorld overworld = minecraftServer.getOverworld();
+        if (overworld == null) return;
+        BlockPos spawn = config().lobbySpawnPos();
+        int returned = 0;
+        for (UUID playerId : stagedRoster) {
+            ServerPlayerEntity player = minecraftServer.getPlayerManager().getPlayer(playerId);
+            if (player == null || player.isSpectator()) continue;
+            player.teleport(overworld, spawn.getX() + 0.5, spawn.getY(), spawn.getZ() + 0.5,
+                    0.0F, 0.0F);
+            returned++;
+        }
+        if (returned > 0) {
+            WatheUtils.LOGGER.info("Returned {} staged player(s) to the lobby", returned);
+        }
     }
 
     /**
@@ -521,10 +602,14 @@ public final class RoundManager {
         }
         GameMode mode = resolveMode(map);
         MapEffect effect = resolveEffect(map);
-        int staged = stageParticipants(minecraftServer);
+        // The start window: Wathe counts its roster through the ready area, so the play
+        // area answers that read while the round is handed over and initialized.
+        swapReadyAreaForStart(minecraftServer);
+        int staged = stageRosterOnArrivals(minecraftServer, map);
         if (staged > 0) {
             WatheUtils.LOGGER.info(
-                    "Staged {} participant(s) inside the ready area for the round start", staged);
+                    "Staged {} participant(s) at the map arrival points for the round start",
+                    staged);
         }
         setPhase(GamePhase.STARTING, 0, "starting " + map.id());
 
@@ -556,6 +641,8 @@ public final class RoundManager {
         if (watheInitialized(minecraftServer)) {
             pendingInitializeTicks = 0;
             pendingInitializeMode = null;
+            // The ready area stays swapped until ON_FINISH_INITIALIZE; startGame itself
+            // reports STARTING, while the participant filter runs ~3 s later.
             setPhase(GamePhase.RUNNING, 0, "Wathe round initialized");
             return;
         }
@@ -691,6 +778,9 @@ public final class RoundManager {
             enterIdle(minecraftServer, false, "mode minimum not met");
             return;
         }
+        // Freeze the roster the vote counted: warmup stages exactly these players at the
+        // map's arrival points and a failed start returns exactly them to the lobby.
+        stagedRoster = readyPlayerIds(minecraftServer);
         currentMapId = winner;
         broadcastResult(minecraftServer, map);
         beginRound(minecraftServer, map);
@@ -731,14 +821,13 @@ public final class RoundManager {
         // Wathe is not started yet: the lobby sees the pasted map during WARMUP and only
         // receives roles when startWatheRound hands the map over.
         setPhase(GamePhase.WARMUP, warmupSeconds() * TICKS_PER_SECOND, "map pasted");
-        // The map variables are applied by now, so the ready area exists: move everyone who
-        // queued or already stands there into it right away instead of leaving them outside
-        // for the whole countdown. startWatheRound stages again before Wathe reads the
-        // roster, because players may step out while WARMUP counts down.
-        int staged = stageParticipants(minecraftServer);
+        // The map variables are applied by now, so the play area and arrival points exist:
+        // the frozen roster waits at the arrivals so the arena is already in view during
+        // the countdown instead of standing in the lobby ready strip.
+        int staged = stageRosterOnArrivals(minecraftServer, map);
         if (staged > 0) {
             WatheUtils.LOGGER.info(
-                    "Staged {} participant(s) inside the ready area for warmup", staged);
+                    "Staged {} participant(s) at the map arrival points for warmup", staged);
         }
         WatheUtils.LOGGER.info("Map {} pasted; warmup started", map.id());
         return true;
@@ -830,6 +919,14 @@ public final class RoundManager {
     private void enterIdle(MinecraftServer minecraftServer, boolean clearParticipants,
                            String reason) {
         boolean wasVoting = voting != null;
+        restoreReadyArea();
+        // WARMUP and STARTING are the phases where the roster stands in the arena without
+        // roles; a failed or abandoned start returns it to the lobby. Later phases are
+        // returned by Wathe's own stop handling.
+        if (phase == GamePhase.WARMUP || phase == GamePhase.STARTING) {
+            returnRosterToLobby(minecraftServer);
+        }
+        stagedRoster = List.of();
         voting = null;
         votes.clear();
         voteCandidates = List.of();
@@ -858,6 +955,7 @@ public final class RoundManager {
     }
 
     private void resetAll() {
+        restoreReadyArea();
         phase = GamePhase.IDLE;
         ticksLeft = 0;
         runningTicks = 0;
@@ -867,6 +965,7 @@ public final class RoundManager {
         queue.clear();
         explicitReady.clear();
         lastPlayed.clear();
+        stagedRoster = List.of();
         pendingInitializeTicks = 0;
         pendingInitializeMode = null;
         currentMapId = null;

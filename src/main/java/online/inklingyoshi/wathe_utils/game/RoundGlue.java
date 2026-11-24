@@ -41,6 +41,9 @@ public final class RoundGlue {
         // The stage is a single overworld location; another dimension would teleport to the
         // right coordinates in the wrong world.
         if (serverWorld != serverWorld.getServer().getOverworld()) return;
+        // The participant filter has run by the time this event fires, so the start window
+        // ends here whether or not the placement below finds a staged map.
+        RoundManager.get().finishStartWindow();
 
         ServerMapManager manager = ServerMapManager.get();
         MapVariables variables = manager.currentVariables();
