@@ -145,6 +145,10 @@ public final class RoundManager {
         ServerPlayConnectionEvents.DISCONNECT.register(
                 (handler, minecraftServer) -> INSTANCE.onDisconnect(handler.player));
         ServerLifecycleEvents.SERVER_STOPPED.register(INSTANCE::onServerStopped);
+        // STOPPING fires before the world saves; STOPPED after it. A shutdown inside the
+        // start window must restore the ready area here or the arena box is saved as the
+        // lobby's ready area.
+        ServerLifecycleEvents.SERVER_STOPPING.register(INSTANCE::onServerStopping);
         WatheUtils.LOGGER.info("Round manager registered");
     }
 
@@ -778,9 +782,6 @@ public final class RoundManager {
             enterIdle(minecraftServer, false, "mode minimum not met");
             return;
         }
-        // Freeze the roster the vote counted: warmup stages exactly these players at the
-        // map's arrival points and a failed start returns exactly them to the lobby.
-        stagedRoster = readyPlayerIds(minecraftServer);
         currentMapId = winner;
         broadcastResult(minecraftServer, map);
         beginRound(minecraftServer, map);
@@ -791,6 +792,11 @@ public final class RoundManager {
             WatheUtils.LOGGER.error("Cannot start {}: map services are not installed", map.id());
             return false;
         }
+        // Freeze the roster this round starts with: the players ready right now, whether
+        // the vote closed or an admin force start queued everyone. Warmup stages exactly
+        // this roster at the map's arrival points and a failed start returns exactly them
+        // to the lobby.
+        stagedRoster = readyPlayerIds(minecraftServer);
         MapManager manager = MapServices.manager();
         currentMapId = map.id();
         setPhase(GamePhase.PASTING, 0, "pasting " + map.id());
@@ -877,6 +883,11 @@ public final class RoundManager {
     private void onServerStopped(MinecraftServer stopped) {
         server = null;
         resetAll();
+    }
+
+    /** Restores the ready area before the world saves; running after the save is too late. */
+    private void onServerStopping(MinecraftServer stopping) {
+        restoreReadyArea();
     }
 
     private void onDisconnect(ServerPlayerEntity player) {

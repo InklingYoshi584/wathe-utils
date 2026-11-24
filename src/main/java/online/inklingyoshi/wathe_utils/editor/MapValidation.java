@@ -71,8 +71,24 @@ public final class MapValidation {
         BlockPos arrival = liveArrivals.isEmpty() ? editor.arrivalPos() : liveArrivals.getFirst();
         if (arrival == null) {
             problems.add("Record an arrival point.");
-        } else if (selection.isComplete() && !selection.contains(arrival)) {
-            problems.add("Arrival point must be inside the selection.");
+        }
+        // Every live anchor becomes a spawn point (the first one is the primary arrival),
+        // so an extra anchor outside the selection would spawn players off the map.
+        List<BlockPos> effectiveAnchors = new ArrayList<>(liveArrivals);
+        if (effectiveAnchors.isEmpty() && arrival != null) {
+            effectiveAnchors.add(arrival);
+        }
+        if (selection.isComplete()) {
+            boolean outside = false;
+            for (BlockPos anchor : effectiveAnchors) {
+                if (anchor != null && !selection.contains(anchor)) {
+                    outside = true;
+                    break;
+                }
+            }
+            if (outside) {
+                problems.add("Arrival point must be inside the selection.");
+            }
         }
 
         BlockPos spectator = liveSpectator != null ? liveSpectator : editor.spectatorPos();

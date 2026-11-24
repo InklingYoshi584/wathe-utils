@@ -3,6 +3,7 @@ package online.inklingyoshi.wathe_utils.map;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.math.Box;
 
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -43,8 +44,17 @@ public record MapVariables(
         arrivals = List.copyOf(arrivals);
     }
 
-    /** Arrival points to spread participants over; falls back to the single point. */
+    /**
+     * Arrival points to spread participants over: the primary arrival first, then every
+     * extra anchor the author recorded. The saver writes the primary as {@code arrival}
+     * and only the extra anchors into {@code arrivals}, so skipping the primary here would
+     * silently drop the first wand anchor from every round.
+     */
     public List<MapPoint> spawnPoints() {
-        return arrivals.isEmpty() ? List.of(arrival) : arrivals;
+        if (arrivals.isEmpty()) return List.of(arrival);
+        List<MapPoint> points = new ArrayList<>(arrivals.size() + 1);
+        points.add(arrival);
+        points.addAll(arrivals);
+        return points;
     }
 }

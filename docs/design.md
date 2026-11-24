@@ -537,9 +537,13 @@ storing and rejects oversize files.
 
 Wand modes: left-click sets corner A. Sneak-right-click cycles selection, arrival, and
 spectator modes; a normal right-click then sets corner B, appends an arrival point, or sets
-the spectator point. Arrival points are stored as a list, and `RoundGlue` spreads
-participants round-robin over them. While the wand is held, the client draws the selection
-box and both corner markers from a small server-to-client selection payload. The wand's
+the spectator point. The first recorded arrival is the map's primary arrival and every
+extra anchor is stored beside it; `MapVariables.spawnPoints` always lists the primary first,
+so `RoundGlue` and the warmup staging spread participants over the primary and every extra
+anchor round-robin. Validation requires every effective anchor inside the selection, and
+the saver writes the primary as `arrival` plus only the extra anchors as `arrivals`. While
+the wand is held, the client draws the selection box and both corner markers from a small
+server-to-client selection payload. The wand's
 item tooltip names the current mode (`AnchorsS2CPayload` carries it, refreshed on every
 cycle and anchor change) and shows the click actions for that mode; save validation checks
 the same effective arrival/spectator points the saver writes, so wand-collected anchors
@@ -718,7 +722,8 @@ count only players physically inside the ready area, so for the handover the rea
 temporarily replaced by the map's play area (same public component setters the map variables
 use) and restored from the saved value in `ON_FINISH_INITIALIZE` — the participant filter
 runs about three seconds after `startGame` returns, so restoring any earlier would drop the
-whole arena roster. It then sets
+whole arena roster. A server shutdown inside the window restores it at `SERVER_STOPPING`,
+before the world saves. It then sets
 `STARTING`, calls `GameFunctions.startGame` with the map's default mode, map effect and
 Wathe round length (Wathe's murder and generic defaults when the map names none) while the
 internal-start marker is set, and watches for initialization. A mixin on

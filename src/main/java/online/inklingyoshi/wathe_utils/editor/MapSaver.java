@@ -200,9 +200,11 @@ public final class MapSaver {
         String author = editor.author().isBlank() ? player.getName().getString() : editor.author().trim();
 
         List<MapPoint> arrivals = new ArrayList<>();
-        for (BlockPos anchor : liveArrivals) {
-            // The first live point is already the primary arrival.
-            if (anchor.equals(arrivalPos)) continue;
+        for (int i = 0; i < liveArrivals.size(); i++) {
+            // The first live anchor is the primary arrival; it is written above even when
+            // freeSpot shifted it, so it must not be repeated as an extra spawn point.
+            if (i == 0) continue;
+            BlockPos anchor = liveArrivals.get(i);
             arrivals.add(new MapPoint(
                     new Vec3i(
                             anchor.getX() - min.getX(),
