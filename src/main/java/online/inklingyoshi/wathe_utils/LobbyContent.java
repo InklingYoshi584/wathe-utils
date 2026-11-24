@@ -1,7 +1,9 @@
 package online.inklingyoshi.wathe_utils;
 
+import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.api.event.GameEvents;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
+import dev.doctor4t.wathe.game.GameFunctions;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.minecraft.component.DataComponentTypes;
@@ -24,7 +26,9 @@ import online.inklingyoshi.wathe_utils.item.ReadyItem;
 /**
  * Registers the lobby ready item and keeps exactly one copy in the player's last hotbar
  * slot. The slot is rewritten on join, after a game, and on every server tick so moving,
- * dropping or losing the item cannot take it away for more than a tick.
+ * dropping or losing the item cannot take it away for more than a tick. A living
+ * participant of a running round is the exception: they carry no ready item at all, so
+ * the only running action of the item (become a spectator) is unavailable to them.
  *
  * <p>The displayed name, its color and the custom model data are the only client-visible
  * state: they are rewritten only when the phase or queue state gives a different ready
@@ -70,13 +74,49 @@ public final class LobbyContent {
     }
 
     /**
+     * True while the player is taking part in a running round: the phase is {@code RUNNING}
+     * and the player holds a Wathe role without being eliminated or in spectator mode.
+     * The client HUD applies the same rule to decide whether it may draw the alive line.
+     */
+    public static boolean isLivingParticipant(ServerPlayerEntity player) {
+        if (RoundManager.get().phase() != GamePhase.RUNNING) return false;
+        GameWorldComponent game = GameWorldComponent.KEY.get(player.getWorld());
+        Role role = game == null ? null : game.getRole(player);
+        return role != null && !GameFunctions.isPlayerEliminated(player) && !player.isSpectator();
+    }
+
+    /**
      * Gives the player one ready item in the last hotbar slot, removes extra copies from
      * the rest of the inventory, and refreshes the display state. Does nothing observable
      * when the slot already holds exactly one ready item in the right state and there are
-     * no copies.
+     * no copies. A living participant of a running round instead has every copy removed
+     * and the slot left empty; they receive the item again from the post-round refill.
      */
     public static void enforce(ServerPlayerEntity player) {
         PlayerInventory inventory = player.getInventory();
+
+        if (isLivingParticipant(player)) {
+            // Taking part in the round means the ready item must not exist in the
+            // inventory: its only running action (become a spectator) must not be offered,
+            // and the hotbar slot belongs to the game. Drop nothing into a free slot, so
+            // the item simply disappears and is recreated by the refill after the round.
+            boolean removed = false;
+            for (int slot = 0; slot < MAIN_INVENTORY_SIZE; slot++) {
+                if (inventory.getStack(slot).isOf(READY_ITEM)) {
+                    inventory.setStack(slot, ItemStack.EMPTY);
+                    removed = true;
+                }
+            }
+            if (inventory.getStack(OFF_HAND_SLOT).isOf(READY_ITEM)) {
+                inventory.setStack(OFF_HAND_SLOT, ItemStack.EMPTY);
+                removed = true;
+            }
+            if (removed) {
+                player.playerScreenHandler.syncState();
+            }
+            return;
+        }
+
         ItemStack hotbar = inventory.getStack(READY_SLOT);
         ReadyState state = stateFor(player);
         boolean changed = false;
@@ -134,6 +174,8 @@ public final class LobbyContent {
         RoundManager rounds = RoundManager.get();
         GamePhase phase = rounds.phase();
         boolean queued = rounds.isQueued(player.getUuid());
+        // Only spectators reach this state: enforce() returns before it for a living
+        // participant, so RUNNING + living never produces a ready item.
         if (phase == GamePhase.RUNNING) return ReadyState.SPECTATE;
         if (phase == GamePhase.PASTING || phase == GamePhase.WARMUP
                 || phase == GamePhase.STARTING) {

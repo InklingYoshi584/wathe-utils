@@ -55,7 +55,9 @@ stateDiagram-v2
 - `PASTING` is synchronous and paste-only: clear non-player entities in the stage, paste the
   structure and apply the map variables. Any failure returns to `IDLE`; success enters
   `WARMUP` for `warmupSeconds` (20s default). Wathe has not been started yet, so nobody
-  holds a role.
+  holds a role. Entering `WARMUP` immediately stages every queued or already-standing
+  participant inside the ready area, once the applied map variables provide it; the staging
+  runs again right before `startGame` because players may step out during the countdown.
 - `WARMUP` counts down without roles; the timer, `skip` or the horn moves to `STARTING`.
   `STARTING` is the only path that calls `GameFunctions.startGame` (through the
   internal-start marker the start choke accepts) and watches Wathe for up to 5s. It becomes
@@ -96,14 +98,19 @@ stateDiagram-v2
 | Vote | VOTING, queued | Vote | white | white map |
 | Round starting | PASTING/WARMUP/STARTING, not queued | Round starting | gray | gray check |
 | You can't unready now | PASTING/WARMUP/STARTING, queued | You can't unready now | gray | gray quit |
-| Spectate | RUNNING | Spectate | aqua | aqua eye |
+| Spectate | RUNNING, role-less or eliminated or already spectating | Spectate | aqua | aqua eye |
+| None | RUNNING, living participant | — | — | — |
 
 - The models are selected with `custom_model_data` 1-6 in that order: green check, red
-  quit, white map, gray check, gray quit, aqua eye. `RUNNING` always shows Spectate,
-  whatever the queue state.
+  quit, white map, gray check, gray quit, aqua eye. During `RUNNING` the item exists only
+  for spectators (role-less players, the eliminated and players already in spectator
+  mode); a living participant carries no ready item, so they cannot spectate themselves
+  out of the round. The item is restored by the post-round refill.
 - Right-click is contextual: not queued → queue (refused outside the open phases with "The
   queue is closed right now." in the action bar); queued → leave queue; lobby during a
-  running game → enter spectator.
+  running game → enter spectator. A living participant has no item; if a stale stack
+  reaches them anyway, the use is refused with "You are playing this round." in the action
+  bar and no game-mode change.
 - Left-click opens the vote/info panel; the panel holds an "auto ready" toggle that
   re-queues the player after every game. Enabling it during VOTING joins the current queue
   immediately. The shipped version implements the vote entry: while a ballot is open, the
@@ -282,7 +289,9 @@ stateDiagram-v2
 ## 10. Client features
 
 - HUD during lobby/vote: ready count vs minimum, phase and countdown, current/next map with
-  icon, own vote (highlighted when unvoted). Position/scale from the existing client config.
+  icon, own vote (highlighted when unvoted). The running-round "Game Running: N Alive" line
+  is spectator-only; a living participant draws no lobby line. Position/scale from the
+  existing client config.
 - Mario-Kart-style HUD scroll for the map result (no input lock).
 - Global render distance override: replaces `WatheClient.getLockedRenderDistance()` with a
   configurable 2–32 value; Wathe's ultra-performance mode remains a one-key 2-chunk option.
@@ -554,8 +563,10 @@ writer of the phase; clients mirror it from the phase payload. The transitions a
   roster and enters `PASTING`.
 - `PASTING` is synchronous and paste-only: paste, apply variables and clear non-player
   entities in one tick, with no Wathe start. Any failure returns to `IDLE`; success enters
-  `WARMUP` for `warmupSeconds` with no roles assigned.
-- `WARMUP` counts down and becomes `STARTING`; `skip` ends it early. `STARTING` is the only
+  `WARMUP` for `warmupSeconds` with no roles assigned and stages the queued or present
+  players into the ready area.
+- `WARMUP` counts down and becomes `STARTING`; `skip` ends it early, and `STARTING` stages
+  the participants once more before the handover. `STARTING` is the only
   path that calls `GameFunctions.startGame` (with the internal-start marker) and arms a 5s
   watchdog. It becomes `RUNNING` on the first tick where Wathe's status is no longer
   INACTIVE or roles exist, and returns to `IDLE` with a chat warning if the watchdog
@@ -640,7 +651,10 @@ no early close.
 Wathe's `LobbyPlayersRenderer.renderHud` and draws the lobby lines itself at Wathe's
 geometry, translated to the screen center at y=6. Line 1 at y=0 reads "Players Ready: %ss /
 %ss" (effective ready count / online player count) and, during `RUNNING`, "Game Running:
-%ss Alive" (the payload's alive count) with no second line. Line 2 at y=10 depends on the
+%ss Alive" (the payload's alive count) with no second line. The `RUNNING` line is drawn
+only for spectators: the client applies the server's living-participant rule (Wathe role
+present, not eliminated, not in spectator mode) and draws nothing at all for a living
+participant. Line 2 at y=10 depends on the
 phase: "Waiting for players (%ss / %ss)" only while `IDLE` is below `minPlayers`, "Voting
 starts in %ss" in `COOLDOWN`, "Voting ends in %ss" in `VOTING`, "Loading map..." in
 `PASTING`, "Game starts in %ss" in `WARMUP`, "Game starting" in `STARTING`, and nothing in
@@ -656,7 +670,13 @@ players.
 server keeps hotbar slot 8 holding exactly one copy on every tick, on join and after
 `ON_FINISH_FINALIZE`: copies elsewhere in the inventory are removed, a missing slot is
 refilled, and the name, color and `custom_model_data` are rewritten only when the state
-changes. Six states are selected by phase and queue membership:
+changes. The single exception is a living participant of a running round (Wathe role
+present, not eliminated, not in spectator mode): every copy is removed from the inventory
+without being stashed and the slot is left empty, so the item and its spectate action
+cannot be used mid-round; the refill path runs again on `ON_FINISH_FINALIZE` (and on the
+next tick once the phase has left `RUNNING`), restoring the item in its lobby state. Six
+states are selected by phase and queue membership, and a living participant of `RUNNING`
+holds no item at all:
 
 | State | When | Label | Color | Model (`custom_model_data`) |
 |---|---|---|---|---|
@@ -665,11 +685,14 @@ changes. Six states are selected by phase and queue membership:
 | Vote | VOTING queued | Vote | white | white map (3) |
 | Round starting | PASTING/WARMUP/STARTING not queued | Round starting | gray | gray check (4) |
 | You can't unready now | PASTING/WARMUP/STARTING queued | You can't unready now | gray | gray quit (5) |
-| Spectate | RUNNING | Spectate | aqua | aqua eye (6) |
+| Spectate | RUNNING, spectator | Spectate | aqua | aqua eye (6) |
+| None | RUNNING, living participant | — | — | — |
 
-Right-click is contextual on the server. During `RUNNING` it puts the player into
-spectator mode and teleports them to the map's spectator spawn in the overworld, with an
-action-bar error when the map has no spectator point. While queued it leaves the queue with
+Right-click is contextual on the server. During `RUNNING` it puts a spectator-side holder
+into spectator mode and teleports them to the map's spectator spawn in the overworld, with
+an action-bar error when the map has no spectator point; a living participant has no item,
+and a stale stack is refused with an action-bar hint instead of changing their game mode.
+While queued it leaves the queue with
 "Left the queue."; otherwise it joins the queue and reports the result in the action bar,
 answering "The queue is closed right now." during the closed phases. The use always reports
 success, so the hand animation plays and the click never interacts with a block.
@@ -677,10 +700,11 @@ Right-click opens the vote screen while a ballot is open (the Vote state); the b
 vote/info panel is not implemented.
 
 **Round start choke.** The map is pasted and has its variables applied in `PASTING`, before
-the warmup; `RoundManager.startWatheRound` is the only legitimate Wathe start. It stages
-every online participant (queued or standing in the ready area) inside the ready area
-first, because Wathe's own minimum check counts only players physically inside it and
-item-queued players would otherwise be dropped. It then sets
+the warmup; `RoundManager.startWatheRound` is the only legitimate Wathe start. Entering
+`WARMUP` stages every online participant (queued or standing in the ready area) inside the
+area, and `startWatheRound` stages again right before the handover, because Wathe's own
+minimum check counts only players physically inside it and item-queued players would
+otherwise be dropped (or could step out during the countdown). It then sets
 `STARTING`, calls `GameFunctions.startGame` with the map's default mode, map effect and
 Wathe round length (Wathe's murder and generic defaults when the map names none) while the
 internal-start marker is set, and watches for initialization. A mixin on

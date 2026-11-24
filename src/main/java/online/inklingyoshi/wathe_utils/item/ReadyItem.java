@@ -13,16 +13,19 @@ import net.minecraft.util.Hand;
 import net.minecraft.util.TypedActionResult;
 import net.minecraft.world.GameMode;
 import net.minecraft.world.World;
+import online.inklingyoshi.wathe_utils.LobbyContent;
 import online.inklingyoshi.wathe_utils.game.GamePhase;
 import online.inklingyoshi.wathe_utils.game.RoundManager;
 
 /**
  * The lobby ready item. Its right-click action follows the phase: during a running round it
- * turns the holder into a spectator at the map's spectator point; during a vote an already
- * queued holder's use is left to the client, which opens the ballot, while an unqueued
- * holder joins the queue; during pasting, warmup and start-up it only shows a hint. In idle
- * and cooldown it toggles the holder's queue membership. The appearance shown in the hotbar
- * is rewritten by {@code LobbyContent} whenever the phase or queue state changes.
+ * turns holders who are not taking part (role-less players, the eliminated, spectators) into
+ * spectators at the map's spectator point, while a living participant is refused because the
+ * server keeps the item out of their inventory; during a vote an already queued holder's use
+ * is left to the client, which opens the ballot, while an unqueued holder joins the queue;
+ * during pasting, warmup and start-up it only shows a hint. In idle and cooldown it toggles
+ * the holder's queue membership. The appearance shown in the hotbar is rewritten by
+ * {@code LobbyContent} whenever the phase or queue state changes.
  */
 public class ReadyItem extends Item {
 
@@ -47,6 +50,13 @@ public class ReadyItem extends Item {
         RoundManager rounds = RoundManager.get();
         GamePhase phase = rounds.phase();
         if (phase == GamePhase.RUNNING) {
+            // A living participant carries no ready item; this guard keeps a stale stack
+            // (for example one handed over by another mod) from turning them into a
+            // spectator mid-round.
+            if (LobbyContent.isLivingParticipant(player)) {
+                actionBar(player, "You are playing this round.", true);
+                return;
+            }
             spectate(player);
             return;
         }

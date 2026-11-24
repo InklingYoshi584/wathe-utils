@@ -475,11 +475,17 @@ public final class RoundManager {
      * somewhere else in the lobby would be dropped even though the vote counted them.
      * Staging every participant inside the area first keeps both views of "ready"
      * in agreement.
+     *
+     * <p>Called when {@code WARMUP} starts and again right before the round is handed to
+     * Wathe; each caller logs its own count so a warmup stage and a start stage read as
+     * two distinct events instead of a duplicated line.
+     *
+     * @return the number of players moved into the area
      */
-    private void stageParticipants(MinecraftServer minecraftServer) {
+    private int stageParticipants(MinecraftServer minecraftServer) {
         Box area = readyArea(minecraftServer);
         ServerWorld overworld = minecraftServer.getOverworld();
-        if (area == null || overworld == null) return;
+        if (area == null || overworld == null) return 0;
         Vec3d center = area.getCenter();
         double y = Math.max(area.minY, Math.min(area.maxY, area.minY + 2.0));
         int index = 0;
@@ -495,9 +501,7 @@ public final class RoundManager {
             index++;
             staged++;
         }
-        if (staged > 0) {
-            WatheUtils.LOGGER.info("Staged {} participant(s) inside the ready area", staged);
-        }
+        return staged;
     }
 
     /**
@@ -517,7 +521,11 @@ public final class RoundManager {
         }
         GameMode mode = resolveMode(map);
         MapEffect effect = resolveEffect(map);
-        stageParticipants(minecraftServer);
+        int staged = stageParticipants(minecraftServer);
+        if (staged > 0) {
+            WatheUtils.LOGGER.info(
+                    "Staged {} participant(s) inside the ready area for the round start", staged);
+        }
         setPhase(GamePhase.STARTING, 0, "starting " + map.id());
 
         internalStart = true;
@@ -723,6 +731,15 @@ public final class RoundManager {
         // Wathe is not started yet: the lobby sees the pasted map during WARMUP and only
         // receives roles when startWatheRound hands the map over.
         setPhase(GamePhase.WARMUP, warmupSeconds() * TICKS_PER_SECOND, "map pasted");
+        // The map variables are applied by now, so the ready area exists: move everyone who
+        // queued or already stands there into it right away instead of leaving them outside
+        // for the whole countdown. startWatheRound stages again before Wathe reads the
+        // roster, because players may step out while WARMUP counts down.
+        int staged = stageParticipants(minecraftServer);
+        if (staged > 0) {
+            WatheUtils.LOGGER.info(
+                    "Staged {} participant(s) inside the ready area for warmup", staged);
+        }
         WatheUtils.LOGGER.info("Map {} pasted; warmup started", map.id());
         return true;
     }

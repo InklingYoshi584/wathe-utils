@@ -1,6 +1,9 @@
 package online.inklingyoshi.wathe_utils.client;
 
 import dev.doctor4t.ratatouille.util.TextUtils;
+import dev.doctor4t.wathe.api.Role;
+import dev.doctor4t.wathe.cca.GameWorldComponent;
+import dev.doctor4t.wathe.game.GameFunctions;
 import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.font.TextRenderer;
@@ -56,6 +59,12 @@ public final class LobbyHudRenderer {
 
         String phase = LobbyClientState.phase();
         if ("RUNNING".equals(phase)) {
+            // A living participant gets no ready item and needs no lobby line; only the
+            // role-less, the eliminated and spectators see how many players are left.
+            if (isLivingParticipant(client)) {
+                matrices.pop();
+                return;
+            }
             drawCentered(context, renderer,
                     Text.translatable("hud.wathe_utils.phase.running", LobbyClientState.alive()),
                     0, WHITE);
@@ -77,6 +86,19 @@ public final class LobbyHudRenderer {
             drawCentered(context, renderer, detail, 10, color);
         }
         matrices.pop();
+    }
+
+    /**
+     * The client half of {@code LobbyContent.isLivingParticipant}: the same role,
+     * elimination and spectator-mode checks, read from the synced world component and the
+     * local player so both sides agree on who is taking part in the round.
+     */
+    private static boolean isLivingParticipant(MinecraftClient client) {
+        if (client.player == null || client.world == null) return false;
+        GameWorldComponent game = GameWorldComponent.KEY.get(client.world);
+        Role role = game == null ? null : game.getRole(client.player);
+        return role != null && !GameFunctions.isPlayerEliminated(client.player)
+                && !client.player.isSpectator();
     }
 
     private static Text detailLine(String phase) {
