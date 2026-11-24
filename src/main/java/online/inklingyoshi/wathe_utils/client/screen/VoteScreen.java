@@ -4,33 +4,26 @@ import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.texture.NativeImage;
-import net.minecraft.client.texture.NativeImageBackedTexture;
-import net.minecraft.client.texture.TextureManager;
 import net.minecraft.text.Text;
-import net.minecraft.util.Identifier;
-import online.inklingyoshi.wathe_utils.WatheUtils;
 import online.inklingyoshi.wathe_utils.client.LobbyClientState;
-import online.inklingyoshi.wathe_utils.network.ResultS2CPayload;
+import online.inklingyoshi.wathe_utils.client.MapVisualsCache;
+import online.inklingyoshi.wathe_utils.client.ui.MapCardRenderer;
 import online.inklingyoshi.wathe_utils.network.VoteC2SPayload;
 import online.inklingyoshi.wathe_utils.network.VoteS2CPayload;
 import org.lwjgl.glfw.GLFW;
 
-import java.io.IOException;
 import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
-import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * The open map vote: a dark panel with one card per candidate, its live tally and the
  * player's current choice. Clicking a card casts that ballot; the server remains the
  * authority on whether the vote counts, so the screen only mirrors the payloads it gets.
  *
- * <p>Map icons are decoded on demand from payload bytes. A card whose map has no icon
- * bytes (the vote payload only carries display data) simply draws a placeholder.
+ * <p>Cards are drawn by {@link MapCardRenderer#drawVoteCard} from the tally's colors and
+ * blurhash plus the cached icon and background. {@link LobbyClientState} prefetches those
+ * images when the vote opens; until they arrive a card shows its blurhash, or the
+ * fallback color when it has none.
  */
 public final class VoteScreen extends Screen {
 
@@ -38,26 +31,12 @@ public final class VoteScreen extends Screen {
     private static final int GAP = 8;
     private static final int GRID_TOP = 66;
     private static final int CARD_H = 74;
-    private static final int ICON = 48;
     private static final int MIN_CARD_W = 170;
     private static final int MAX_CARD_W = 260;
     private static final int MAX_COLUMNS = 4;
 
-    private static final Map<String, Identifier> ICON_TEXTURES = new HashMap<>();
-    private static final AtomicInteger NEXT_TEXTURE_ID = new AtomicInteger();
-
-    private String selectedMapId;
-
     public VoteScreen() {
         super(Text.literal("Map Vote"));
-    }
-
-    /** Called for every tally update while this screen is open. */
-    public void apply(VoteS2CPayload payload) {
-        if (selectedMapId != null && payload.entries().stream()
-                .noneMatch(entry -> selectedMapId.equals(entry.id()))) {
-            selectedMapId = null;
-        }
     }
 
     @Override
@@ -79,7 +58,7 @@ public final class VoteScreen extends Screen {
         } else if (width > MARGIN * 2 && height - MARGIN > GRID_TOP) {
             context.enableScissor(MARGIN, GRID_TOP, width - MARGIN, height - MARGIN);
             for (CardSlot slot : slots) {
-                drawCard(context, slot, mouseX, mouseY);
+                drawCard(context, slot);
             }
             context.disableScissor();
         }
@@ -94,9 +73,8 @@ public final class VoteScreen extends Screen {
             for (CardSlot slot : layoutCards()) {
                 if (mouseX >= slot.x() && mouseX < slot.x() + slot.width()
                         && mouseY >= slot.y() && mouseY < slot.y() + CARD_H) {
-                    selectedMapId = slot.entry().id();
                     if (ClientPlayNetworking.canSend(VoteC2SPayload.ID)) {
-                        ClientPlayNetworking.send(new VoteC2SPayload(selectedMapId));
+                        ClientPlayNetworking.send(new VoteC2SPayload(slot.entry().id()));
                     }
                     return true;
                 }
@@ -155,103 +133,22 @@ public final class VoteScreen extends Screen {
         return slots;
     }
 
-    private void drawCard(DrawContext context, CardSlot slot, int mouseX, int mouseY) {
+    private void drawCard(DrawContext context, CardSlot slot) {
         VoteS2CPayload.Entry entry = slot.entry();
-        boolean selected = entry.id().equals(selectedMapId);
-        boolean hovered = mouseX >= slot.x() && mouseX < slot.x() + slot.width()
-                && mouseY >= slot.y() && mouseY < slot.y() + CARD_H;
-
-        int fill = selected ? 0xFF1F3A5F : hovered ? 0xFF262630 : 0xF0181820;
-        int border = selected ? 0xFF7FB4E8 : hovered ? 0xFF6A6A80 : 0xFF3C3C4A;
-        context.fill(slot.x(), slot.y(), slot.x() + slot.width(), slot.y() + CARD_H, fill);
-        context.drawBorder(slot.x(), slot.y(), slot.width(), CARD_H, border);
-
-        int iconX = slot.x() + 8;
-        int iconY = slot.y() + (CARD_H - ICON) / 2;
-        drawIcon(context, entry.id(), iconFor(entry.id()), iconX, iconY, ICON);
-
-        int textX = iconX + ICON + 8;
-        int textWidth = Math.max(10, slot.width() - (textX - slot.x()) - 8);
-        context.drawText(textRenderer,
-                textRenderer.trimToWidth(safeName(entry.name(), entry.id()), textWidth),
-                textX, slot.y() + 12, selected ? 0xFFFFFFFF : 0xFFE0E0F0, false);
-
-        String author = entry.author() == null || entry.author().isBlank()
-                ? "" : "by " + entry.author();
-        context.drawText(textRenderer, textRenderer.trimToWidth(author, textWidth),
-                textX, slot.y() + 28, 0xFFA0A0B0, false);
-
-        String votes = entry.votes() == 1 ? "1 vote" : entry.votes() + " votes";
-        context.drawText(textRenderer, votes, textX, slot.y() + 46,
-                selected ? 0xFF9EC9FF : 0xFF9090A0, false);
+        String voted = LobbyClientState.votedMapId();
+        boolean selected = !voted.isEmpty() && voted.equals(entry.id());
+        MapCardRenderer.drawVoteCard(context, textRenderer,
+                slot.x(), slot.y(), slot.width(), CARD_H,
+                safeName(entry.name(), entry.id()), entry.author(), entry.votes(),
+                selected, styleOf(entry));
     }
 
-    /**
-     * The vote payload carries no icon bytes, but the previous result does; reuse the
-     * icon when its map is on the current ballot. Every other card draws a placeholder.
-     */
-    private byte[] iconFor(String mapId) {
-        ResultS2CPayload result = LobbyClientState.result();
-        if (result != null && mapId.equals(result.mapId())) {
-            return result.icon();
-        }
-        return null;
-    }
-
-    /**
-     * Decodes and registers a map icon once. The identifier is generated rather than
-     * derived from the map id so similarly named maps can never collide; the cache is
-     * keyed by the map id and the bytes themselves.
-     */
-    static Identifier iconTexture(String mapId, byte[] icon) {
-        if (icon == null || icon.length == 0) {
-            return null;
-        }
-        String key = mapId + "@" + Arrays.hashCode(icon);
-        MinecraftClient client = MinecraftClient.getInstance();
-        TextureManager textures = client.getTextureManager();
-        Identifier cached = ICON_TEXTURES.get(key);
-        if (cached != null) {
-            if (textures.getTexture(cached) != null) {
-                return cached;
-            }
-            ICON_TEXTURES.remove(key);
-        }
-
-        NativeImage image = null;
-        try {
-            image = NativeImage.read(icon);
-            NativeImageBackedTexture texture = new NativeImageBackedTexture(image);
-            image = null;
-            Identifier id = Identifier.of(WatheUtils.MOD_ID,
-                    "vote_icon/" + NEXT_TEXTURE_ID.incrementAndGet());
-            try {
-                textures.registerTexture(id, texture);
-                texture.upload();
-            } catch (RuntimeException e) {
-                texture.close();
-                throw e;
-            }
-            ICON_TEXTURES.put(key, id);
-            return id;
-        } catch (IOException | RuntimeException e) {
-            if (image != null) {
-                image.close();
-            }
-            WatheUtils.LOGGER.warn("Could not load the icon for map {}", mapId, e);
-            return null;
-        }
-    }
-
-    /** Draws a decoded icon, or a plain placeholder when no usable bytes exist. */
-    static void drawIcon(DrawContext context, String mapId, byte[] icon, int x, int y, int size) {
-        Identifier texture = iconTexture(mapId, icon);
-        if (texture == null) {
-            context.fill(x, y, x + size, y + size, 0xFF2A2A34);
-            context.drawBorder(x, y, size, size, 0xFF555566);
-            return;
-        }
-        context.drawTexture(texture, x, y, 0.0f, 0.0f, size, size, size, size);
+    /** The entry's colors and blurhash plus whatever visuals the cache already holds. */
+    private static MapCardRenderer.Style styleOf(VoteS2CPayload.Entry entry) {
+        return new MapCardRenderer.Style(entry.iconBorderColor(), entry.textColor(),
+                entry.fallbackColor(), entry.blurhash(),
+                MapVisualsCache.iconTexture(entry.id(), entry.hash()),
+                MapVisualsCache.backgroundTexture(entry.id()));
     }
 
     static String safeName(String name, String fallback) {

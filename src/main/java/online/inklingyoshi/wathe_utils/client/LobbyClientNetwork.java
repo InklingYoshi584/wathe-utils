@@ -55,14 +55,10 @@ public final class LobbyClientNetwork {
                     }
                 }));
 
+        // acceptVote stores the snapshot and prefetches the candidates' images; the open
+        // vote screen re-reads both every frame, so it needs no explicit refresh.
         ClientPlayNetworking.registerGlobalReceiver(VoteS2CPayload.ID, (payload, context) ->
-                context.client().execute(() -> {
-                    LobbyClientState.acceptVote(payload);
-                    MinecraftClient client = context.client();
-                    if (client.currentScreen instanceof VoteScreen screen) {
-                        screen.apply(payload);
-                    }
-                }));
+                context.client().execute(() -> LobbyClientState.acceptVote(payload)));
 
         ClientPlayNetworking.registerGlobalReceiver(VotedS2CPayload.ID, (payload, context) ->
                 context.client().execute(() -> {

@@ -619,12 +619,22 @@ screen and leaves it closable afterwards; the phase leaving VOTING also closes i
 opens only for effectively-ready players (a per-player `canVote` in the phase payload),
 for late joiners on the next per-second phase snapshot when no other screen is open, and
 losing readiness closes it, so a player outside the ready area is never trapped behind an
-unclosable screen.
+unclosable screen. Each card is drawn by `MapCardRenderer.drawVoteCard` from the entry's
+accent, text and fallback colors over its blurhash, with the 48px icon and the background
+resolved through `MapVisualsCache`; the open payload requests every candidate's images once
+per id and hash, so a card upgrades from blurhash (or the fallback color) to the real
+images as they arrive, and the card whose id matches the accepted ballot takes the accent
+border.
 `/vote <map>` still casts and changes a ballot. While VOTING and voted, the inventory
 screen shows a "Change vote" button that closes the inventory and reopens the screen.
-After close, `RouletteScreen` draws the same cards as a three-copy strip that travels and
-decelerates onto the winner for the three seconds the server announced, highlights the
-chosen card, pauses nothing and closes itself.
+After close, `RouletteScreen` is a transparent HUD on the right edge: a vertical strip of
+4:3 `drawRouletteCard` tiles (blurhash or the cached background, a white name strip whose
+text scales down to fit, 2px accent borders on the framed card) scrolls downward past a
+fixed selection frame at the vertical centre, tinted with the framed card's accent. For the
+announced duration it spins over shuffled candidates (~70%), decelerates to a fake stop
+(~200ms), then eases the winner into the frame and holds; the winner's background is
+requested lazily and fades in, other cards keep their blurhash. No title, no input lock,
+no early close.
 
 **Client HUD.** Once a client has received at least one phase snapshot, it cancels
 Wathe's `LobbyPlayersRenderer.renderHud` and draws the lobby lines itself at Wathe's
@@ -679,8 +689,7 @@ block or another mod cannot bypass the cooldown, vote, paste and warmup sequence
 `ON_FINISH_INITIALIZE` spreads participants over the map's arrival points in the same tick,
 and `ON_FINISH_FINALIZE` refreshes the ready item after a game.
 
-**Known gaps.** Vote cards show a placeholder icon for every map except the latest
-result's winner. The ready item's right-click opens only the vote screen; the broader
+**Known gaps.** The ready item's right-click opens only the vote screen; the broader
 vote/info panel with the auto-ready toggle is not implemented. The vote screen auto-opens
 only when the client has no other screen open.
 

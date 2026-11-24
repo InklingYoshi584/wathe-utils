@@ -40,6 +40,10 @@ public final class MapCardRenderer {
     private static final int PLACEHOLDER_FILL = 0xFF2A2A34;
     private static final int PLACEHOLDER_BORDER = 0xFF555566;
     private static final int NEUTRAL_BORDER = 0x80555A66;
+    /** The roulette name shrinks no further than this before it is trimmed. */
+    private static final float MIN_NAME_SCALE = 0.75f;
+    /** Fit factors snap down to this step so scaled glyphs stay crisp and inside the strip. */
+    private static final float NAME_SCALE_STEP = 0.05f;
     /** Darkens a photographic background just enough for the text to stay legible. */
     private static final int IMAGE_SCRIM = 0x30000000;
     private static final Map<String, Identifier> BLURHASH_TEXTURES = new HashMap<>();
@@ -143,10 +147,41 @@ public final class MapCardRenderer {
         // The strip gets rounded bottom corners so it follows the card outline.
         fillRounded(context, x + 1, stripY, right - 1, bottom - 1,
                 0xFFF2F2F2, 0, Math.max(0, CORNER_RADIUS - 1));
-        String label = textRenderer.trimToWidth(fallback(name, ""), width - 12);
-        context.drawText(textRenderer, label,
-                x + (width - textRenderer.getWidth(label)) / 2,
-                stripY + (strip - 8) / 2, 0xFF000000, false);
+        // The strip's text inset is 4px on each side, so the usable width is width - 8.
+        // Long names shrink in 0.05 steps down to 0.75 before they are trimmed.
+        String nameText = fallback(name, "");
+        int innerWidth = Math.max(1, width - 8);
+        int nameWidth = textRenderer.getWidth(nameText);
+        float scale = 1.0f;
+        if (nameWidth > innerWidth) {
+            float fit = Math.max(MIN_NAME_SCALE, innerWidth / (float) nameWidth);
+            float steps = (float) Math.floor(fit / NAME_SCALE_STEP + 1.0e-4f);
+            scale = Math.max(MIN_NAME_SCALE, steps * NAME_SCALE_STEP);
+        }
+        String label = nameText;
+        // nameWidth * 0.75 > innerWidth, in integer arithmetic: the 0.75 floor cannot fit.
+        if (nameWidth * 3 > innerWidth * 4) {
+            // Trim in unscaled units, leaving room for the ellipsis at the current scale.
+            String ellipsis = "…";
+            int available = Math.max(0,
+                    innerWidth - Math.round(textRenderer.getWidth(ellipsis) * scale));
+            int unscaled = Math.max(1, (int) Math.floor(available / (double) scale));
+            label = textRenderer.trimToWidth(nameText, unscaled) + ellipsis;
+        }
+        if (scale == 1.0f) {
+            context.drawText(textRenderer, label,
+                    x + (width - textRenderer.getWidth(label)) / 2,
+                    stripY + (strip - 8) / 2, 0xFF000000, false);
+        } else {
+            float scaledWidth = textRenderer.getWidth(label) * scale;
+            float textX = x + (width - scaledWidth) / 2.0f;
+            float textY = stripY + (strip - textRenderer.fontHeight * scale) / 2.0f;
+            context.getMatrices().push();
+            context.getMatrices().translate(textX, textY, 0.0f);
+            context.getMatrices().scale(scale, scale, 1.0f);
+            context.drawText(textRenderer, label, 0, 0, 0xFF000000, false);
+            context.getMatrices().pop();
+        }
 
         int border = selected ? opaque(style.iconBorderColor()) : NEUTRAL_BORDER;
         strokeRounded(context, x, y, right, bottom, CORNER_RADIUS,

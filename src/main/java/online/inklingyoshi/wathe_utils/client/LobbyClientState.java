@@ -21,6 +21,8 @@ public final class LobbyClientState {
     private static volatile boolean voted;
     private static volatile boolean canVote;
     private static volatile String votedMapId = "";
+    /** Candidate ids and hashes already requested for the open vote. */
+    private static volatile String prefetchedVisuals = "";
 
     private LobbyClientState() {
     }
@@ -38,9 +40,38 @@ public final class LobbyClientState {
         }
     }
 
-    /** Replaces the live tally snapshot; an open vote screen re-reads it. */
+    /**
+     * Replaces the live tally snapshot; an open vote screen re-reads it. An open snapshot
+     * also prefetches every candidate's images, and a closed one forgets what was asked so
+     * the next vote starts over.
+     */
     public static void acceptVote(VoteS2CPayload payload) {
         vote = payload;
+        if (payload.open()) {
+            prefetchVisuals(payload.entries());
+        } else {
+            prefetchedVisuals = "";
+        }
+    }
+
+    /**
+     * Requests each candidate's icon and background once per distinct id and hash. The
+     * cache skips maps whose wanted hash it already holds and rate limits the rest, so the
+     * per-second tally snapshot sends no further traffic while the ballots stay the same.
+     */
+    private static void prefetchVisuals(List<VoteS2CPayload.Entry> entries) {
+        StringBuilder signature = new StringBuilder(entries.size() * 40);
+        for (VoteS2CPayload.Entry entry : entries) {
+            signature.append(entry.id()).append('@').append(entry.hash()).append('\n');
+        }
+        String current = signature.toString();
+        if (current.equals(prefetchedVisuals)) {
+            return;
+        }
+        prefetchedVisuals = current;
+        for (VoteS2CPayload.Entry entry : entries) {
+            MapVisualsCache.request(entry.id(), entry.hash());
+        }
     }
 
     /** Records the server's confirmation that this player's ballot was accepted. */
@@ -67,6 +98,7 @@ public final class LobbyClientState {
         voted = false;
         canVote = false;
         votedMapId = "";
+        prefetchedVisuals = "";
     }
 
     /** Whether a phase snapshot has arrived since the last {@link #clear()}. */
