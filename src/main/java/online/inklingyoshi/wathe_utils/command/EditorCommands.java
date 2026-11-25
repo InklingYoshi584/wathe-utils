@@ -12,6 +12,8 @@ import net.minecraft.command.argument.IdentifierArgumentType;
 import net.minecraft.item.ItemStack;
 import net.minecraft.server.command.ServerCommandSource;
 import net.minecraft.server.network.ServerPlayerEntity;
+import net.minecraft.text.ClickEvent;
+import net.minecraft.text.HoverEvent;
 import net.minecraft.text.Text;
 import net.minecraft.util.Formatting;
 import net.minecraft.util.Identifier;
@@ -95,6 +97,11 @@ public final class EditorCommands {
                                 .then(argument("id", IdentifierArgumentType.identifier())
                                         .suggests(EditorCommands::suggestMaps)
                                         .executes(context -> setMapEnabled(context, false))))
+                        .then(literal("toggle")
+                                .requires(admin())
+                                .then(argument("id", IdentifierArgumentType.identifier())
+                                        .suggests(EditorCommands::suggestMaps)
+                                        .executes(EditorCommands::toggleMap)))
                         .then(literal("list")
                                 .requires(admin())
                                 .executes(EditorCommands::listMaps))));
@@ -307,12 +314,12 @@ public final class EditorCommands {
         return editor;
     }
 
-    private static int setMapEnabled(CommandContext<ServerCommandSource> context, boolean enable) {
-        ServerCommandSource source = context.getSource();
-        if (!MapServices.isInstalled()) {
-            source.sendError(Text.literal("The map pool is not loaded yet."));
-            return 0;
-        }
+    /**
+     * Resolves the command's map argument, accepting the configured namespace for a bare
+     * {@code minecraft:} id. Sends the error itself and returns null when nothing matches.
+     */
+    private static Identifier resolveMapId(CommandContext<ServerCommandSource> context,
+                                           ServerCommandSource source) {
         Identifier parsed = IdentifierArgumentType.getIdentifier(context, "id");
         Identifier resolved = parsed;
         if (MapServices.pool().get(resolved).isEmpty() && "minecraft".equals(parsed.getNamespace())) {
@@ -322,12 +329,21 @@ public final class EditorCommands {
                 resolved = inConfiguredNamespace;
             }
         }
-        final Identifier id = resolved;
-        Optional<MapDefinition> map = MapServices.pool().get(id);
-        if (map.isEmpty()) {
-            source.sendError(Text.literal("Unknown map " + id + "."));
+        if (MapServices.pool().get(resolved).isEmpty()) {
+            source.sendError(Text.literal("Unknown map " + resolved + "."));
+            return null;
+        }
+        return resolved;
+    }
+
+    private static int setMapEnabled(CommandContext<ServerCommandSource> context, boolean enable) {
+        ServerCommandSource source = context.getSource();
+        if (!MapServices.isInstalled()) {
+            source.sendError(Text.literal("The map pool is not loaded yet."));
             return 0;
         }
+        Identifier id = resolveMapId(context, source);
+        if (id == null) return 0;
 
         WatheUtilsServerConfig config = WatheUtilsServerConfig.get();
         String key = id.toString();
@@ -349,6 +365,53 @@ public final class EditorCommands {
         return 1;
     }
 
+    /** Flips a map's enabled state and prints a fresh clickable row for it. */
+    private static int toggleMap(CommandContext<ServerCommandSource> context) {
+        ServerCommandSource source = context.getSource();
+        if (!MapServices.isInstalled()) {
+            source.sendError(Text.literal("The map pool is not loaded yet."));
+            return 0;
+        }
+        Identifier id = resolveMapId(context, source);
+        if (id == null) return 0;
+
+        WatheUtilsServerConfig config = WatheUtilsServerConfig.get();
+        String key = id.toString();
+        boolean enabled;
+        if (config.enabledMaps.contains(key)) {
+            config.enabledMaps.removeIf(key::equals);
+            enabled = false;
+        } else {
+            config.enabledMaps.add(key);
+            enabled = true;
+        }
+        WatheUtilsServerConfig.save();
+        sendMapLine(source, id, enabled);
+        return 1;
+    }
+
+    /**
+     * One map list row; the state token is a button that toggles the map through
+     * {@code /wathe_utils map toggle} and prints the refreshed row.
+     */
+    private static void sendMapLine(ServerCommandSource source, Identifier id, boolean enabled) {
+        Optional<MapDefinition> found = MapServices.pool().get(id);
+        MapDefinition map = found.orElse(null);
+        String name = map == null ? "?" : map.name();
+        String command = "/wathe_utils map toggle " + id;
+        String hover = enabled ? "Click to disable " + id : "Click to enable " + id;
+        Text token = Text.literal(enabled ? "[ON]" : "[OFF]")
+                .formatted(enabled ? Formatting.GREEN : Formatting.RED);
+        Text line = Text.literal("- " + id + " | " + name + " | ")
+                .append(token)
+                .append(Text.literal(map != null && map.isStatic() ? " | static" : ""))
+                .styled(style -> style
+                        .withClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND, command))
+                        .withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT,
+                                Text.literal(hover))));
+        source.sendFeedback(() -> line, false);
+    }
+
     private static int listMaps(CommandContext<ServerCommandSource> context) {
         ServerCommandSource source = context.getSource();
         if (!MapServices.isInstalled()) {
@@ -362,13 +425,9 @@ public final class EditorCommands {
             return 1;
         }
         WatheUtilsServerConfig config = WatheUtilsServerConfig.get();
-        source.sendFeedback(() -> Text.literal("Maps (" + maps.size() + "):"), false);
+        source.sendFeedback(() -> Text.literal("Maps (" + maps.size() + "): click a state token to toggle"), false);
         for (MapDefinition map : maps) {
-            boolean enabled = config.isMapEnabled(map.id().toString());
-            String line = "- " + map.id() + " | " + map.name() + " | "
-                    + (enabled ? "enabled" : "disabled")
-                    + (map.isStatic() ? " | static" : "");
-            source.sendFeedback(() -> Text.literal(line), false);
+            sendMapLine(source, map.id(), config.isMapEnabled(map.id().toString()));
         }
         return 1;
     }

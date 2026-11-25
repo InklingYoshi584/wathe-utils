@@ -333,7 +333,10 @@ stateDiagram-v2
 ## 13. Commands
 
 - Admin (`op level 2`, configurable):
-  `/wathe_utils forcestart|stop|skip|map <id>|map enable <id>|map disable <id>|reload|config|editor [open]|stage|mode <id>|pos1|pos2|anchor (arrival|spectator)|scankeys`
+  `/wathe_utils forcestart|stop|skip|map <id>|map enable <id>|map disable <id>|map toggle <id>|map list|reload|config|editor [open]|stage|mode <id>|pos1|pos2|anchor (arrival|spectator)|scankeys`
+- `/wathe_utils map list` prints one row per map with a clickable `[ON]`/`[OFF]` token;
+  clicking it runs `/wathe_utils map toggle <id>`, which flips the state, saves the config
+  and prints the refreshed row, so toggling never needs the id typed out.
 - `/wathe_utils editor open` (op 2, creative) opens the editor screen for a map editor
   block within 8 blocks: the raycast target first, then the nearest block. It is the
   chat/script counterpart of sneak-right-clicking the block with the wand.
