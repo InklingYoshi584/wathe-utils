@@ -2,6 +2,7 @@ package online.inklingyoshi.wathe_utils.map;
 
 import net.minecraft.util.Identifier;
 import net.minecraft.util.math.Box;
+import net.minecraft.util.math.Vec3i;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -49,12 +50,35 @@ public record MapVariables(
      * extra anchor the author recorded. The saver writes the primary as {@code arrival}
      * and only the extra anchors into {@code arrivals}, so skipping the primary here would
      * silently drop the first wand anchor from every round.
+     *
+     * <p>Every point is clamped into the play area. Imported maps can carry an arrival
+     * outside their own bounds (the kitty imports store it relative to a different corner),
+     * and spawning a player there drops them in empty space next to the arena.
      */
     public List<MapPoint> spawnPoints() {
-        if (arrivals.isEmpty()) return List.of(arrival);
+        if (arrivals.isEmpty()) return List.of(insidePlayArea(arrival));
         List<MapPoint> points = new ArrayList<>(arrivals.size() + 1);
-        points.add(arrival);
-        points.addAll(arrivals);
+        points.add(insidePlayArea(arrival));
+        for (MapPoint extra : arrivals) {
+            points.add(insidePlayArea(extra));
+        }
         return points;
+    }
+
+    /** The point moved into the play area when it falls outside it; yaw and pitch kept. */
+    private MapPoint insidePlayArea(MapPoint point) {
+        if (point == null || playArea == null) return point;
+        Vec3i offset = point.offset();
+        // Area maxima are exclusive corners; a block inside ends one short of them.
+        int x = clamp(offset.getX(), (int) Math.ceil(playArea.minX), (int) Math.floor(playArea.maxX) - 1);
+        int y = clamp(offset.getY(), (int) Math.ceil(playArea.minY), (int) Math.floor(playArea.maxY) - 1);
+        int z = clamp(offset.getZ(), (int) Math.ceil(playArea.minZ), (int) Math.floor(playArea.maxZ) - 1);
+        if (x == offset.getX() && y == offset.getY() && z == offset.getZ()) return point;
+        return new MapPoint(new Vec3i(x, y, z), point.yaw(), point.pitch());
+    }
+
+    private static int clamp(int value, int min, int max) {
+        if (max < min) return min;
+        return Math.max(min, Math.min(max, value));
     }
 }

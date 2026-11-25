@@ -825,16 +825,11 @@ public final class RoundManager {
         if (phase != GamePhase.PASTING) return false;
 
         // Wathe is not started yet: the lobby sees the pasted map during WARMUP and only
-        // receives roles when startWatheRound hands the map over.
+        // receives roles when startWatheRound hands the map over. The roster stays where it
+        // is for the whole countdown (in the lobby, on the train); it is only moved to the
+        // map's arrival points right before the handover, because the arena view is not
+        // worth taking the lobby away from the players waiting out the timer.
         setPhase(GamePhase.WARMUP, warmupSeconds() * TICKS_PER_SECOND, "map pasted");
-        // The map variables are applied by now, so the play area and arrival points exist:
-        // the frozen roster waits at the arrivals so the arena is already in view during
-        // the countdown instead of standing in the lobby ready strip.
-        int staged = stageRosterOnArrivals(minecraftServer, map);
-        if (staged > 0) {
-            WatheUtils.LOGGER.info(
-                    "Staged {} participant(s) at the map arrival points for warmup", staged);
-        }
         WatheUtils.LOGGER.info("Map {} pasted; warmup started", map.id());
         return true;
     }

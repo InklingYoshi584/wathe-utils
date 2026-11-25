@@ -55,10 +55,11 @@ stateDiagram-v2
 - `PASTING` is synchronous and paste-only: clear non-player entities in the stage, paste the
   structure and apply the map variables. Any failure returns to `IDLE`; success enters
   `WARMUP` for `warmupSeconds` (20s default). Wathe has not been started yet, so nobody
-  holds a role. Closing the ballot freezes the roster; entering `WARMUP` teleports that
-  roster onto the map's arrival points, so the arena is already in view during the countdown
-  instead of the players standing in the lobby strip. The staging runs again right before
-  `startGame` because players may move meanwhile.
+  holds a role. Closing the ballot freezes the roster; during `WARMUP` that roster stays
+  exactly where it is — in the lobby, on the train — and is moved onto the map's arrival
+  points only right before `startGame`, because taking the lobby away for the countdown is
+  not worth an early arena view. Arrival points outside the map's play area are clamped
+  into it, so an imported map with bad arrival data cannot spawn players in empty space.
 - `WARMUP` counts down without roles; the timer, `skip` or the horn moves to `STARTING`.
   `STARTING` is the only path that calls `GameFunctions.startGame` (through the
   internal-start marker the start choke accepts) and watches Wathe for up to 5s. For the
@@ -577,10 +578,10 @@ writer of the phase; clients mirror it from the phase payload. The transitions a
   roster and enters `PASTING`.
 - `PASTING` is synchronous and paste-only: paste, apply variables and clear non-player
   entities in one tick, with no Wathe start. Any failure returns to `IDLE`; success enters
-  `WARMUP` for `warmupSeconds` with no roles assigned: the roster frozen at vote close is
-  teleported onto the map's arrival points.
-- `WARMUP` counts down and becomes `STARTING`; `skip` ends it early, and `STARTING` re-stages
-  the roster once more before the handover. `STARTING` is the only
+  `WARMUP` for `warmupSeconds` with no roles assigned; the roster frozen at vote close stays
+  in the lobby for the countdown.
+- `WARMUP` counts down and becomes `STARTING`; `skip` ends it early, and `STARTING` moves the
+  roster to the map's arrival points right before the handover. `STARTING` is the only
   path that calls `GameFunctions.startGame` (with the internal-start marker) and arms a 5s
   watchdog. Wathe reads its roster through the ready area, so for the handover that area is
   replaced by the map's play area and restored when Wathe finishes initialization
@@ -718,15 +719,16 @@ vote/info panel is not implemented.
 
 **Round start choke.** The map is pasted and has its variables applied in `PASTING`, before
 the warmup; `RoundManager.startWatheRound` is the only legitimate Wathe start. Closing the
-ballot freezes the roster, and entering `WARMUP` teleports exactly that roster onto the
-map's arrival points; `startWatheRound` stages it again right before the handover, because
-players may move during the countdown. Wathe's own minimum check and its participant filter
-count only players physically inside the ready area, so for the handover the ready area is
-temporarily replaced by the map's play area (same public component setters the map variables
-use) and restored from the saved value in `ON_FINISH_INITIALIZE` — the participant filter
-runs about three seconds after `startGame` returns, so restoring any earlier would drop the
-whole arena roster. A server shutdown inside the window restores it at `SERVER_STOPPING`,
-before the world saves. It then sets
+ballot freezes the roster, which stays in the lobby through `WARMUP` and is moved onto the
+map's arrival points only in `startWatheRound`, right before the handover. The arrivals are
+clamped into the map's play area first: an imported map whose arrival falls outside its own
+bounds must not spawn players in empty space. Wathe's own minimum check and its participant
+filter count only players physically inside the ready area, so for the handover the ready
+area is temporarily replaced by the map's play area (same public component setters the map
+variables use) and restored from the saved value in `ON_FINISH_INITIALIZE` — the participant
+filter runs about three seconds after `startGame` returns, so restoring any earlier would
+drop the whole arena roster. A server shutdown inside the window restores it at
+`SERVER_STOPPING`, before the world saves. It then sets
 `STARTING`, calls `GameFunctions.startGame` with the map's default mode, map effect and
 Wathe round length (Wathe's murder and generic defaults when the map names none) while the
 internal-start marker is set, and watches for initialization. A mixin on
