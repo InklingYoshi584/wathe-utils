@@ -14,6 +14,7 @@ import net.minecraft.server.command.ServerCommandSource;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.text.ClickEvent;
 import net.minecraft.text.HoverEvent;
+import net.minecraft.text.MutableText;
 import net.minecraft.text.Text;
 import net.minecraft.util.Formatting;
 import net.minecraft.util.Identifier;
@@ -393,6 +394,10 @@ public final class EditorCommands {
     /**
      * One map list row; the state token is a button that toggles the map through
      * {@code /wathe_utils map toggle} and prints the refreshed row.
+     *
+     * <p>Every segment is styled before it is appended: a sibling keeps the style it was
+     * built with, it does not inherit the style of the text it was appended to, so styling
+     * only the root would leave the token itself without the click event.
      */
     private static void sendMapLine(ServerCommandSource source, Identifier id, boolean enabled) {
         Optional<MapDefinition> found = MapServices.pool().get(id);
@@ -400,16 +405,22 @@ public final class EditorCommands {
         String name = map == null ? "?" : map.name();
         String command = "/wathe_utils map toggle " + id;
         String hover = enabled ? "Click to disable " + id : "Click to enable " + id;
-        Text token = Text.literal(enabled ? "[ON]" : "[OFF]")
-                .formatted(enabled ? Formatting.GREEN : Formatting.RED);
-        Text line = Text.literal("- " + id + " | " + name + " | ")
-                .append(token)
-                .append(Text.literal(map != null && map.isStatic() ? " | static" : ""))
-                .styled(style -> style
-                        .withClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND, command))
-                        .withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT,
-                                Text.literal(hover))));
+        boolean isStatic = map != null && map.isStatic();
+
+        Text line = Text.empty()
+                .append(clickable(Text.literal("- " + id + " | " + name + " | "), command, hover))
+                .append(clickable(Text.literal(enabled ? "[ON]" : "[OFF]")
+                        .formatted(enabled ? Formatting.GREEN : Formatting.RED), command, hover))
+                .append(clickable(Text.literal(isStatic ? " | static" : ""), command, hover));
         source.sendFeedback(() -> line, false);
+    }
+
+    /** Applies the row's click and hover behaviour while keeping the text's own colour. */
+    private static MutableText clickable(MutableText text, String command, String hover) {
+        return text.styled(style -> style
+                .withClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND, command))
+                .withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT,
+                        Text.literal(hover))));
     }
 
     private static int listMaps(CommandContext<ServerCommandSource> context) {
