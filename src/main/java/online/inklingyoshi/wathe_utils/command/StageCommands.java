@@ -54,6 +54,9 @@ public final class StageCommands {
                 .then(literal("lobby-spawn")
                         .requires(source -> source.hasPermissionLevel(ADMIN_LEVEL))
                         .executes(StageCommands::setLobbySpawn))
+                .then(literal("lobby-stock")
+                        .requires(source -> source.hasPermissionLevel(ADMIN_LEVEL))
+                        .executes(StageCommands::restoreStockLobby))
                 .then(literal("paste")
                         .requires(source -> source.hasPermissionLevel(ADMIN_LEVEL))
                         .then(argument("id", IdentifierArgumentType.identifier())
@@ -121,6 +124,20 @@ public final class StageCommands {
         }
         source.sendFeedback(() -> Text.literal("Lobby spawn set to " + format(player.getBlockPos())
                 + " and saved.").formatted(Formatting.GREEN), true);
+        return 1;
+    }
+
+    /** Restores the stock Harpy Express lobby geometry (play area, offset, spawn, spectator). */
+    private static int restoreStockLobby(CommandContext<ServerCommandSource> context) {
+        ServerCommandSource source = context.getSource();
+        if (!ServerMapManager.get().restoreStockHarpyLobby()) {
+            source.sendError(Text.literal("The server is not ready for a lobby snapshot."));
+            return 0;
+        }
+        source.sendFeedback(() -> Text.literal(
+                        "Lobby geometry restored to the stock Harpy Express values "
+                                + "(play area -140,118,-550.5..230,200,-520.5, offset 963,121,-175) and saved.")
+                .formatted(Formatting.GREEN), true);
         return 1;
     }
 

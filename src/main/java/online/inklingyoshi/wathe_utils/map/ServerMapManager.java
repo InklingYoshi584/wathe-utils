@@ -400,6 +400,30 @@ public final class ServerMapManager implements MapManager {
         return true;
     }
 
+    /**
+     * Restores the stock Harpy Express lobby geometry, read from the shipped world's
+     * {@code wathe:mapvariables}: play area (-140,118,-550.5)..(230,200,-520.5), offset
+     * (963,121,-175), spawn (-872.5,0,-323) facing east, spectator (-68,133,-535.5) facing
+     * west and slightly down. Used to repair a world whose values a staged map overwrote.
+     */
+    public boolean restoreStockHarpyLobby() {
+        MapVariablesWorldComponent areas = liveComponent();
+        if (areas == null) return false;
+        savedPlayArea = new Box(-140.0, 118.0, -550.5, 230.0, 200.0, -520.5);
+        savedPlayAreaOffset = new Vec3i(963, 121, -175);
+        savedSpawnPos = new MapVariablesWorldComponent.PosWithOrientation(
+                new Vec3d(-872.5, 0.0, -323.0), 90.0F, 0.0F);
+        savedSpectatorSpawn = new MapVariablesWorldComponent.PosWithOrientation(
+                new Vec3d(-68.0, 133.0, -535.5), -90.0F, 15.0F);
+        areas.setPlayArea(savedPlayArea);
+        areas.setPlayAreaOffset(savedPlayAreaOffset);
+        areas.setSpawnPos(savedSpawnPos);
+        areas.setSpectatorSpawnPos(savedSpectatorSpawn);
+        areas.sync();
+        saveLobbySnapshot();
+        return true;
+    }
+
     private MapVariablesWorldComponent liveComponent() {
         MinecraftServer current = server;
         ServerWorld overworld = current == null ? null : current.getOverworld();
