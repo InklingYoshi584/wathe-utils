@@ -36,7 +36,9 @@ public record MapEditorState(
         int timeOfDay,
         String modesCsv,
         String defaultMode,
-        List<String> rooms
+        List<String> rooms,
+        String mapEffect,
+        boolean steelDoorsLocked
 ) {
     private static final int MAX_STRING = 4096;
     private static final int MAX_ROOMS = 65536;
@@ -66,6 +68,7 @@ public record MapEditorState(
         defaultMode = Objects.requireNonNullElse(defaultMode, "");
         rooms = rooms == null ? List.of()
                 : rooms.stream().filter(Objects::nonNull).toList();
+        mapEffect = Objects.requireNonNullElse(mapEffect, "");
     }
 
     public static MapEditorState from(MapEditorBlockEntity editor) {
@@ -94,7 +97,9 @@ public record MapEditorState(
                 editor.timeOfDay(),
                 modes.toString(),
                 editor.defaultMode() == null ? "" : editor.defaultMode().toString(),
-                editor.rooms());
+                editor.rooms(),
+                editor.mapEffect().toString(),
+                editor.steelDoorsLocked());
     }
 
     /** Applies the screen's values to the block entity draft. Items are not touched. */
@@ -121,6 +126,8 @@ public record MapEditorState(
         editor.setModes(parseModes(modesCsv));
         editor.setDefaultMode(parseIdentifier(defaultMode));
         editor.setRooms(rooms);
+        editor.setMapEffect(parseIdentifier(mapEffect));
+        editor.setSteelDoorsLocked(steelDoorsLocked);
     }
 
     public void write(PacketByteBuf buf) {
@@ -147,6 +154,8 @@ public record MapEditorState(
         for (String room : rooms) {
             buf.writeString(room, MAX_STRING);
         }
+        buf.writeString(mapEffect, MAX_STRING);
+        buf.writeBoolean(steelDoorsLocked);
     }
 
     public static MapEditorState read(PacketByteBuf buf) {
@@ -170,7 +179,9 @@ public record MapEditorState(
                 buf.readInt(),
                 buf.readString(MAX_STRING),
                 buf.readString(MAX_STRING),
-                readRooms(buf));
+                readRooms(buf),
+                buf.readString(MAX_STRING),
+                buf.readBoolean());
     }
 
     private static List<String> readRooms(PacketByteBuf buf) {

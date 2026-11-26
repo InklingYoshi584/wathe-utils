@@ -1,6 +1,7 @@
 package online.inklingyoshi.wathe_utils.client.screen;
 
 import dev.doctor4t.wathe.api.WatheGameModes;
+import dev.doctor4t.wathe.api.WatheMapEffects;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
@@ -178,6 +179,8 @@ public final class MapEditorScreen extends HandledScreen<MapEditorScreenHandler>
     private boolean playAreaFromSelection = true;
     private BlockPos arrival;
     private BlockPos spectator;
+    private String mapEffect = WatheMapEffects.GENERIC_ID.toString();
+    private boolean steelDoorsLocked;
     private int minPlayers = 1;
     private int maxPlayers = 24;
     private int timeOfDay = -1;
@@ -201,6 +204,8 @@ public final class MapEditorScreen extends HandledScreen<MapEditorScreenHandler>
     private ButtonWidget chooseBackgroundButton;
     private PlayerRangeSlider playersSlider;
     private ButtonWidget staticButton;
+    private ButtonWidget motionButton;
+    private ButtonWidget steelDoorsButton;
     private ButtonWidget playAreaButton;
     private ButtonWidget arrivalButton;
     private ButtonWidget spectatorButton;
@@ -280,6 +285,36 @@ public final class MapEditorScreen extends HandledScreen<MapEditorScreenHandler>
         timeBox.setPlaceholder(Text.literal("-1 = keep"));
         timeBox.setTooltip(Tooltip.of(Text.literal(
                 "Time of day in ticks (0-24000). -1 keeps the lobby time.")));
+
+        motionButton = ButtonWidget.builder(motionText(), button -> {
+            boolean moving = isMovingEffect(mapEffect);
+            mapEffect = (moving ? WatheMapEffects.GENERIC_ID : WatheMapEffects.HARPY_EXPRESS_DAY_ID).toString();
+            button.setMessage(motionText());
+        }).dimensions(x + LEFT_FIELD_X, y + MAP_ROW_Y + MAP_ROW_PITCH * 2, FIELD_W, FIELD_H)
+                .tooltip(Tooltip.of(Text.literal(
+                        "Static keeps the train still; Dynamic runs the Harpy Express train (scenery moves, steel doors lock).")))
+                .build();
+        steelDoorsButton = ButtonWidget.builder(steelDoorsText(), button -> {
+            steelDoorsLocked = !steelDoorsLocked;
+            button.setMessage(steelDoorsText());
+        }).dimensions(x + RIGHT_FIELD_X, y + MAP_ROW_Y + MAP_ROW_PITCH * 2, FIELD_W, FIELD_H)
+                .tooltip(Tooltip.of(Text.literal(
+                        "Locked jams every steel door in the map for the whole round; Open leaves them usable.")))
+                .build();
+        addDrawableChild(motionButton);
+        addDrawableChild(steelDoorsButton);
+    }
+
+    private boolean isMovingEffect(String effect) {
+        return effect != null && !effect.equals(WatheMapEffects.GENERIC_ID.toString());
+    }
+
+    private Text motionText() {
+        return Text.literal(isMovingEffect(mapEffect) ? "Dynamic (train)" : "Static (still)");
+    }
+
+    private Text steelDoorsText() {
+        return Text.literal(steelDoorsLocked ? "Doors: Locked" : "Doors: Open");
     }
 
     private void createPlayerWidgets() {
@@ -500,6 +535,8 @@ public final class MapEditorScreen extends HandledScreen<MapEditorScreenHandler>
         setWidgetVisible(nameBox, map);
         setWidgetVisible(authorBox, map);
         setWidgetVisible(timeBox, map);
+        setWidgetVisible(motionButton, map);
+        setWidgetVisible(steelDoorsButton, map);
 
         boolean players = activeTab == Tab.PLAYERS;
         setWidgetVisible(playersSlider, players);
@@ -594,6 +631,8 @@ public final class MapEditorScreen extends HandledScreen<MapEditorScreenHandler>
         modesCsv = state.modesCsv().isBlank() ? DEFAULT_MODES : state.modesCsv();
         defaultMode = state.defaultMode().isBlank() ? DEFAULT_MODE : state.defaultMode();
         rooms = List.copyOf(state.rooms());
+        mapEffect = state.mapEffect().isBlank() ? WatheMapEffects.GENERIC_ID.toString() : state.mapEffect();
+        steelDoorsLocked = state.steelDoorsLocked();
         requestedState = true;
         applyToWidgets();
         refreshVisualCache();
@@ -814,7 +853,8 @@ public final class MapEditorScreen extends HandledScreen<MapEditorScreenHandler>
                 mapId, mapName, author, iconPath, color,
                 textColor, fallbackColor, blurhash, iconBytes, backgroundBytes,
                 isStatic, draftArrival, draftSpectator, playAreaFromSelection,
-                low, high, timeOfDay, modesCsv, defaultMode, rooms);
+                low, high, timeOfDay, modesCsv, defaultMode, rooms,
+                mapEffect, steelDoorsLocked);
     }
 
     private void copyHeldItem() {
