@@ -52,21 +52,23 @@ stateDiagram-v2
   `skip` is used or an op `forcestart` closes it; the ready count dropping below the vote
   minimum, a candidate map disappearing, map services being lost or a roster below the
   chosen mode's own minimum return to `IDLE`.
-- `PASTING` is synchronous and paste-only: clear non-player entities in the stage, paste the
+- `PASTING` is synchronous and paste-only: clear non-player entities in the yard, paste the
   structure and apply the map variables. Any failure returns to `IDLE`; success enters
   `WARMUP` for `warmupSeconds` (20s default). Wathe has not been started yet, so nobody
-  holds a role. Closing the ballot freezes the roster; during `WARMUP` that roster stays
-  exactly where it is — in the lobby, on the train — and is moved onto the map's arrival
-  points only right before `startGame`, because taking the lobby away for the countdown is
-  not worth an early arena view. Arrival points outside the map's play area are clamped
-  into it, so an imported map with bad arrival data cannot spawn players in empty space.
+  holds a role. The map is pasted at the lobby play area's minimum corner, so the round
+  happens where the lobby says it does. Closing the ballot freezes the roster; `WARMUP`
+  then teleports that roster onto the map's arrival points (two blocks apart when several
+  share one anchor, clamped into the map bounds), applies the map's scene — motion, day,
+  steel-door lock — and hands the ready area to the play area. Arrival points outside the
+  map's play area are clamped into it, so an imported map with bad arrival data cannot spawn
+  players in empty space.
 - `WARMUP` counts down without roles; the timer, `skip` or the horn moves to `STARTING`.
-  `STARTING` is the only path that calls `GameFunctions.startGame` (through the
-  internal-start marker the start choke accepts) and watches Wathe for up to 5s. For the
-  handover the ready area is temporarily replaced by the map's play area, because Wathe
-  counts its participants through the ready area while the roster stands in the arena; the
-  swap ends when Wathe finishes initialization. It becomes `RUNNING` as soon as the round
-  initializes and returns to `IDLE` with a chat warning if the watchdog expires.
+  `STARTING` teleports nobody: the roster already stands on the map and Wathe reads exactly
+  those players because the ready area answers with the play area. `STARTING` is the only
+  path that calls `GameFunctions.startGame` (through the internal-start marker the start
+  choke accepts) and watches Wathe for up to 5s; the ready-area swap ends when Wathe
+  finishes initialization. It becomes `RUNNING` as soon as the round initializes and
+  returns to `IDLE` with a chat warning if the watchdog expires.
 - `RUNNING` ends on Wathe's game-stop event or a forced stop. Before returning to `IDLE`,
   every online player with a Wathe role is teleported to the overworld lobby spawn (block
   center, yaw 0, pitch 0); role-less players and spectators are left where they are. The
@@ -175,14 +177,22 @@ stateDiagram-v2
 
 ## 6. Maps
 
-- Physical model: one stage in the overworld. Switching maps pastes the selected structure
-  at a fixed stage origin and applies that map's variables.
-- The lobby is fixed and never overwritten by map variables. Lobby spawn belongs to the
-  server config; map spawn/spectator/bounds belong to the map.
+- Physical model: one yard — the lobby play area — in the overworld. Switching maps pastes
+  the selected structure at the yard's minimum corner and applies that map's variables, so a
+  round happens where the lobby itself defines its play area.
+- The lobby is fixed and never overwritten by map variables. Lobby geometry (play area,
+  spawn, spectator point, offset) is snapshotted to
+  `config/wathe_utils-lobby-snapshot.json` when the first map is staged and restored on
+  every round end and on `/wathe_utils unstage`, so an autosave can never persist the
+  arena as the lobby. The yard's blocks are snapshotted once to
+  `<world>/wathe_utils_yard.nbt` before the first paste and restored by
+  `/wathe_utils restore-yard`.
 - Storage: one NBT file per map at `data/<ns>/wathe_utils/maps/<id>.nbt`, format 3. It
   contains `format`, `meta` (name, author, iconBorderColor, textColor, fallbackColor, icon
   bytes, background bytes, blurhash, static/legacy flags), `variables` (relative
-  coordinates), the vanilla structure tag, an `items` compound with the four role lists
+  coordinates; since the yard rewrite it also carries `mapEffect` and the additive
+  `steelDoorsLocked`, which older files simply lack and read as open), the vanilla
+  structure tag, an `items` compound with the four role lists
   `all`/`civ`/`vigi`/`killer` (at most five stacks each), and a top-level `rooms` string
   list. Files under 5MB are written raw; larger files are gzip streams (a `compression`
   field records which). Format-1 files still load, but their flat `items` list is
@@ -195,13 +205,19 @@ stateDiagram-v2
   names (`DoorBlockEntity.getKeyName()`); no door positions or counts are stored.
 - Enabled state lives in the server config (`enabledMaps`), not in map files; every new map
   starts disabled and needs an explicit `/wathe_utils map enable <id>`.
-- Applying a map writes absolute `spectatorSpawnPos`, `playArea`, time and weather, leaves
-  the lobby `spawnPos` untouched, and sets `playAreaOffset` to zero because teleporting is
-  ours. The stage origin comes from the server config and is set with `/wathe_utils stage`.
+- Applying a map writes absolute `spectatorSpawnPos`, `playArea`, `spawnPos`, time and
+  weather, sets `playAreaOffset` to zero because teleporting is ours, and (with
+  `steelDoorsLocked`) jams the doors inside the pasted bounds. The paste origin is the lobby
+  play area's minimum corner; a paste is refused while that area is unknown.
 - Save block writes into `<world>/datapacks/...` and prompts `/reload`; it never reloads
   automatically unless explicitly enabled.
 - Coordinates are stored relative to the selection's minimum corner; paste translates them
-  to the stage origin.
+  to the yard origin.
+- `variables.mapEffect` is the map's motion: `wathe:generic` keeps the train still, a
+  Harpy Express effect runs it (the client slides the scenery, and `TrainDoorBlock` locks
+  steel doors while the train speed is non-zero). `variables.steelDoorsLocked` jams every
+  steel door in the map for the round regardless of the effect. The editor exposes both on
+  the Map tab (`Static (still)` / `Dynamic (train)`, `Doors: Open` / `Doors: Locked`).
 - `static: true` maps are already built in the world: no structure, no paste, only
   variables. They can be voted in but are excluded from the random pool by default.
 - Vanilla `StructureTemplate` is the paste engine (block entities and entities included).
@@ -328,7 +344,7 @@ stateDiagram-v2
   op through a snapshot → edit → submit GUI (server validates and writes).
 - Every feature has a master toggle; map-level overrides exist for gameplay values
   (modes, limits, environment, role item lists, MapEffect, bounds), not for client look.
-- Server-only: SVC, Lithium, inventory limits, vote timings, mode pool, stage origin.
+- Server-only: SVC, Lithium, inventory limits, vote timings, mode pool, lobby yard geometry.
 - Client-only: HUD position/scale, render distance, ambient unlock, spectator screen keys.
 
 ## 13. Commands
@@ -463,10 +479,19 @@ Checked against `doctor4t/Wathe` open issues on 2026-11-22:
 Commands, all using the shared `/wathe_utils` root registered through Fabric's
 `CommandRegistrationCallback` so they survive a vanilla `/reload`:
 
-- `/wathe_utils stage` — sets the stage origin to the executing player's block position
-  (overworld only); the position argument from the draft was dropped.
+- `/wathe_utils stage` — records the executing player's block position as the configured
+  stage origin (overworld only). Historical: rounds now paste at the lobby play area's
+  minimum corner, so this value only feeds the `stageOrigin` config field and no longer
+  decides where a map lands.
 - `/wathe_utils paste <id>` — pastes and applies variables outside a round; disabled maps
-  paste too.
+  paste too. Refused while the lobby play area is unknown.
+- `/wathe_utils lobby-area <from> <to>`, `/wathe_utils lobby-spawn`,
+  `/wathe_utils lobby-stock` — store the lobby's play area/spawn or restore the shipped
+  Harpy Express geometry (play area `-140,118,-550.5..230,200,-520.5`, offset
+  `963,121,-175`, spawn `-872.5,0,-323`, spectator `-68,133,-535.5`), all persisted in the
+  lobby snapshot.
+- `/wathe_utils restore-yard` — pastes the yard snapshot (`<world>/wathe_utils_yard.nbt`,
+  taken before the first paste) back over the yard.
 - `/wathe_utils map save|enable|disable|list` — the map id argument is an
   `IdentifierArgumentType`; an unqualified id resolves in the configured map namespace.
 - `/wathe_utils scankeys` — op 2 and creative only; prints the sorted, unique Wathe door
@@ -584,19 +609,19 @@ writer of the phase; clients mirror it from the phase payload. The transitions a
 - `VOTING` → `IDLE` when the ready count drops below the minimum, a candidate map
   disappears or map services are lost; otherwise the timer (or `forcestart`) freezes the
   roster and enters `PASTING`.
-- `PASTING` is synchronous and paste-only: paste, apply variables and clear non-player
-  entities in one tick, with no Wathe start. Any failure returns to `IDLE`; success enters
-  `WARMUP` for `warmupSeconds` with no roles assigned; the roster frozen at vote close stays
-  in the lobby for the countdown.
-- `WARMUP` counts down and becomes `STARTING`; `skip` ends it early, and `STARTING` moves the
-  roster to the map's arrival points right before the handover. `STARTING` is the only
-  path that calls `GameFunctions.startGame` (with the internal-start marker) and arms a 5s
-  watchdog. Wathe reads its roster through the ready area, so for the handover that area is
-  replaced by the map's play area and restored when Wathe finishes initialization
-  (`ON_FINISH_INITIALIZE`), which is also where the arrival placement runs. It becomes
-  `RUNNING` on the first tick where Wathe's status is no longer
-  INACTIVE or roles exist, and returns to `IDLE` with a chat warning if the watchdog
-  expires; abandoning `WARMUP` or `STARTING` returns the frozen roster to the lobby spawn.
+- `PASTING` is synchronous and paste-only: paste into the yard, apply variables and clear
+  non-player entities in one tick, with no Wathe start. Any failure returns to `IDLE`;
+  success enters `WARMUP` for `warmupSeconds` with no roles assigned. `WARMUP` teleports the
+  frozen roster onto the map's arrival points, applies the scene (motion, day, steel-door
+  lock) and swaps the ready area to the play area.
+- `WARMUP` counts down and becomes `STARTING`; `skip` ends it early and `STARTING` teleports
+  nobody — the roster is already on the map and the ready-area swap makes Wathe read it.
+  `STARTING` is the only path that calls `GameFunctions.startGame` (with the internal-start
+  marker) and arms a 5s watchdog; the ready area is restored when Wathe finishes
+  initialization (`ON_FINISH_INITIALIZE`). It becomes `RUNNING` on the first tick where
+  Wathe's status is no longer INACTIVE or roles exist, and returns to `IDLE` with a chat
+  warning if the watchdog expires; abandoning `WARMUP` or `STARTING` returns the frozen
+  roster to the lobby spawn.
 - `RUNNING` → `IDLE` on Wathe's game-stop event or a forced stop, always with cleared
   participants. Before `IDLE`, every online player with a non-null Wathe role is teleported
   to the overworld lobby spawn at block center with yaw 0/pitch 0, matching `/lobby`;
@@ -725,26 +750,24 @@ success, so the hand animation plays and the click never interacts with a block.
 Right-click opens the vote screen while a ballot is open (the Vote state); the broader
 vote/info panel is not implemented.
 
-**Round start choke.** The map is pasted and has its variables applied in `PASTING`, before
-the warmup; `RoundManager.startWatheRound` is the only legitimate Wathe start. Closing the
-ballot freezes the roster, which stays in the lobby through `WARMUP` and is moved onto the
-map's arrival points only in `startWatheRound`, right before the handover. The arrivals are
-clamped into the map's play area first: an imported map whose arrival falls outside its own
-bounds must not spawn players in empty space. Wathe's own minimum check and its participant
-filter count only players physically inside the ready area, so for the handover the ready
-area is temporarily replaced by the map's play area (same public component setters the map
-variables use) and restored from the saved value in `ON_FINISH_INITIALIZE` — the participant
-filter runs about three seconds after `startGame` returns, so restoring any earlier would
-drop the whole arena roster. A server shutdown inside the window restores it at
-`SERVER_STOPPING`, before the world saves. It then sets
-`STARTING`, calls `GameFunctions.startGame` with the map's default mode, map effect and
-Wathe round length (Wathe's murder and generic defaults when the map names none) while the
+**Round start choke.** The map is pasted into the lobby yard and has its variables applied
+in `PASTING`, before the warmup; `RoundManager.startWatheRound` is the only legitimate
+Wathe start. Closing the ballot freezes the roster, and `WARMUP` places it on the map:
+arrivals first (clamped into the map's play area, two blocks apart when several share one
+anchor), then the scene (motion, day, steel-door lock). `startWatheRound` teleports nobody.
+Wathe's own minimum check and its participant filter count only players physically inside
+the ready area, so for the handover the ready area is replaced by the map's play area (same
+public component setters the map variables use) and restored from the saved value in
+`ON_FINISH_INITIALIZE` — the participant filter runs about three seconds after `startGame`
+returns, so restoring any earlier would drop the whole roster. A server shutdown inside the
+window restores it at `SERVER_STOPPING`, before the world saves. It then sets `STARTING`,
+calls `GameFunctions.startGame` with the map's default mode, map effect and Wathe round
+length (Wathe's murder and generic defaults when the map names none) while the
 internal-start marker is set, and watches for initialization. A mixin on
 `GameFunctions.startGame` cancels every call the manager did not authorize, so a command,
 block or another mod cannot bypass the cooldown, vote, paste and warmup sequence. A start
 that fails or times out returns the frozen roster to the lobby spawn.
-`ON_FINISH_INITIALIZE` also spreads participants over the map's arrival points in the same
-tick, and `ON_FINISH_FINALIZE` refreshes the ready item after a game.
+`ON_FINISH_FINALIZE` refreshes the ready item after a game.
 
 **Known gaps.** The ready item's right-click opens only the vote screen; the broader
 vote/info panel with the auto-ready toggle is not implemented. The vote screen auto-opens
