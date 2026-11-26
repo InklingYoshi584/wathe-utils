@@ -1,7 +1,6 @@
 package online.inklingyoshi.wathe_utils.network;
 
 import dev.doctor4t.wathe.block_entity.DoorBlockEntity;
-import dev.doctor4t.wathe.cca.MapVariablesWorldComponent;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.server.network.ServerPlayerEntity;
@@ -171,8 +170,8 @@ public final class EditorNetwork {
     }
 
     /**
-     * Merges the door keys inside the player's selection into the block entity's rooms, falling
-     * back to the world's Wathe play area when the player has no complete wand selection.
+     * Merges the door keys inside the editor block's selection into its rooms. The play
+     * area is the selection, so a document without both corners has nothing to scan.
      */
     private static void handleScanRooms(ServerPlayerEntity player, ScanRoomsC2SPayload payload) {
         MapEditorBlockEntity editor = editableEditor(player, payload.pos());
@@ -181,27 +180,18 @@ public final class EditorNetwork {
                     player.getName().getString(), payload.pos());
             return;
         }
-        EditorSelection.Selection selection = EditorSelection.get(player);
-        Box area;
-        String source;
-        if (selection != null && selection.isComplete()) {
-            area = selection.box().orElseThrow();
-            source = "selection";
-        } else {
-            Box playArea = MapVariablesWorldComponent.KEY.get(player.getServerWorld()).getPlayArea();
-            if (isEmptyArea(playArea)) {
-                player.sendMessage(
-                        Text.literal("Set both wand corners with the wand before scanning."), false);
-                WatheUtils.LOGGER.info(
-                        "Room scan from {} at {} rejected: selection {} and no play area",
-                        player.getName().getString(), payload.pos(),
-                        selection == null ? "missing" : selection.describe());
-                return;
-            }
-            area = playArea;
-            source = "play_area";
+        EditorSelection.Selection selection =
+                new EditorSelection.Selection(editor.selectionA(), editor.selectionB());
+        if (!selection.isComplete()) {
+            player.sendMessage(
+                    Text.literal("Set both wand corners with the wand before scanning."), false);
+            WatheUtils.LOGGER.info(
+                    "Room scan from {} at {} rejected: selection {}",
+                    player.getName().getString(), payload.pos(), selection.describe());
+            return;
         }
-        List<String> scanned = scanDoorKeys(player, area, source);
+        String source = "selection";
+        List<String> scanned = scanDoorKeys(player, selection.box().orElseThrow(), source);
         List<String> merged = new ArrayList<>(payload.rooms());
         merged.addAll(scanned);
         editor.setRooms(merged);
@@ -349,8 +339,7 @@ public final class EditorNetwork {
 
     /**
      * Collects the Wathe door key names inside a wand selection. Convenience overload for the
-     * command path; the editor screen scans a {@link Box} directly so it can fall back to the
-     * map's play area.
+     * command path; the editor screen resolves the selection from its own block entity.
      */
     public static List<String> scanDoorKeys(ServerPlayerEntity player,
                                             EditorSelection.Selection selection) {
@@ -424,14 +413,6 @@ public final class EditorNetwork {
                 player.getName().getString(), source, area, loadedChunks, newlyLoadedChunks,
                 chunkDoorEntities, doorEntities, keyedDoors, names.size(), names);
         return List.copyOf(names);
-    }
-
-    /** True when {@code area} is missing or has no volume. */
-    private static boolean isEmptyArea(Box area) {
-        return area == null
-                || area.maxX - area.minX <= 0.0
-                || area.maxY - area.minY <= 0.0
-                || area.maxZ - area.minZ <= 0.0;
     }
 
     private static void sendResult(ServerPlayerEntity player, BlockPos pos, boolean success,

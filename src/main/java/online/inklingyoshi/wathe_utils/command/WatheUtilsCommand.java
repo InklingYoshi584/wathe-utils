@@ -5,6 +5,8 @@ import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.context.CommandContext;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.cca.MapVariablesWorldComponent;
+import net.minecraft.command.argument.BlockPosArgumentType;
+import net.minecraft.item.ItemStack;
 import net.minecraft.server.command.ServerCommandSource;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
@@ -12,9 +14,14 @@ import net.minecraft.text.Text;
 import net.minecraft.util.Formatting;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.math.BlockPos;
+import online.inklingyoshi.wathe_utils.EditorContent;
+import online.inklingyoshi.wathe_utils.block.entity.MapEditorBlockEntity;
 import online.inklingyoshi.wathe_utils.config.WatheUtilsServerConfig;
+import online.inklingyoshi.wathe_utils.editor.EditorSelection;
+import online.inklingyoshi.wathe_utils.editor.WandBinding;
 import online.inklingyoshi.wathe_utils.game.GamePhase;
 import online.inklingyoshi.wathe_utils.game.RoundManager;
+import online.inklingyoshi.wathe_utils.item.EditorWandItem;
 import online.inklingyoshi.wathe_utils.map.MapDefinition;
 import online.inklingyoshi.wathe_utils.map.MapPool;
 import online.inklingyoshi.wathe_utils.map.MapServices;
@@ -63,6 +70,14 @@ public final class WatheUtilsCommand {
                 .then(literal("skip")
                         .requires(source -> source.hasPermissionLevel(ADMIN_LEVEL))
                         .executes(WatheUtilsCommand::skip))
+                .then(literal("bind")
+                        .requires(source -> source.hasPermissionLevel(ADMIN_LEVEL))
+                        .executes(context -> bind(context, null))
+                        .then(argument("pos", BlockPosArgumentType.blockPos())
+                                .executes(context -> bind(context, BlockPosArgumentType.getBlockPos(context, "pos")))))
+                .then(literal("unbind")
+                        .requires(source -> source.hasPermissionLevel(ADMIN_LEVEL))
+                        .executes(WatheUtilsCommand::unbind))
                 .then(literal("vote")
                         .then(argument("map", StringArgumentType.word())
                                 .executes(WatheUtilsCommand::vote)))
@@ -125,6 +140,77 @@ public final class WatheUtilsCommand {
         }
         source.sendFeedback(() -> Text.literal("Skipped the current countdown."), true);
         return 1;
+    }
+
+    /**
+     * Binds the held editor wand to a map editor block: the looked-at block within the
+     * wand's raycast distance, or an explicit position. Rebinding replaces the old link.
+     */
+    private static int bind(CommandContext<ServerCommandSource> context, BlockPos explicit) {
+        ServerCommandSource source = context.getSource();
+        ServerPlayerEntity player = source.getPlayer();
+        if (player == null) {
+            source.sendError(Text.literal("Only a player can bind the editor wand."));
+            return 0;
+        }
+        ItemStack wand = heldWand(player);
+        if (wand == null) {
+            actionBar(player, "Hold the editor wand to bind it.", true);
+            return 0;
+        }
+        BlockPos target = explicit != null
+                ? explicit
+                : EditorSelection.raycastTarget(player).orElse(null);
+        if (target == null) {
+            actionBar(player, "Look at a map editor block within "
+                    + (int) EditorSelection.MAX_RAYCAST_DISTANCE + " blocks, or give its position.", true);
+            return 0;
+        }
+        ServerWorld world = player.getServerWorld();
+        if (!(world.getBlockEntity(target) instanceof MapEditorBlockEntity editor)) {
+            actionBar(player, "No map editor block at " + position(target) + ".", true);
+            return 0;
+        }
+        WandBinding.bind(wand, world.getRegistryKey().getValue(), target);
+        EditorWandItem.syncFocus(player, editor);
+        player.sendMessage(Text.literal("Wand bound to " + EditorWandItem.mapLabel(editor)
+                + " at " + position(target)).formatted(Formatting.AQUA), false);
+        return 1;
+    }
+
+    /** Drops the held editor wand's binding, leaving its selection and anchors untouched. */
+    private static int unbind(CommandContext<ServerCommandSource> context) {
+        ServerCommandSource source = context.getSource();
+        ServerPlayerEntity player = source.getPlayer();
+        if (player == null) {
+            source.sendError(Text.literal("Only a player can unbind the editor wand."));
+            return 0;
+        }
+        ItemStack wand = heldWand(player);
+        if (wand == null) {
+            actionBar(player, "Hold the editor wand to unbind it.", true);
+            return 0;
+        }
+        if (WandBinding.get(wand).isEmpty()) {
+            actionBar(player, "The wand is not bound.", true);
+            return 0;
+        }
+        WandBinding.clear(wand);
+        EditorWandItem.clearFocus(player);
+        actionBar(player, "Wand unbound.", false);
+        return 1;
+    }
+
+    /** The editor wand in either hand, main hand first, or {@code null} when unheld. */
+    private static ItemStack heldWand(ServerPlayerEntity player) {
+        ItemStack main = player.getMainHandStack();
+        if (main.isOf(EditorContent.EDITOR_WAND)) return main;
+        ItemStack off = player.getOffHandStack();
+        return off.isOf(EditorContent.EDITOR_WAND) ? off : null;
+    }
+
+    private static String position(BlockPos pos) {
+        return pos.getX() + " " + pos.getY() + " " + pos.getZ();
     }
 
     /** Player chat fallback for the vote screen: {@code /vote <map>} or the root alias. */

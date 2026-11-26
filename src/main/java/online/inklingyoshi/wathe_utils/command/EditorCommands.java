@@ -275,7 +275,8 @@ public final class EditorCommands {
         editor.setMapId(id);
         editor.setMapName(name);
 
-        BlockPos marker = editor.arrivalPos();
+        List<BlockPos> savedAnchors = editor.arrivals();
+        BlockPos marker = savedAnchors.isEmpty() ? editor.spectatorPos() : savedAnchors.getFirst();
         source.sendFeedback(() -> Text.literal("Saving " + id
                         + " with command defaults: arrival and spectator at " + format(marker)
                         + ", modes murder/discovery/loose_ends, players "
@@ -303,7 +304,10 @@ public final class EditorCommands {
                     : selection.min().orElse(player.getBlockPos());
         }
         BlockPos spectatorMarker = EditorAnchors.spectator(player);
-        editor.setArrivalPos(marker);
+        // The block entity is the document: the saver reads the corners and anchors from it,
+        // so a detached entity has to carry the wand's live state or the save fails as empty.
+        editor.setSelection(selection.pos1(), selection.pos2());
+        editor.setArrivals(anchors.isEmpty() ? List.of(marker) : anchors);
         editor.setSpectatorPos(spectatorMarker == null ? marker : spectatorMarker);
         editor.setModes(List.of(
                 WatheGameModes.MURDER_ID,

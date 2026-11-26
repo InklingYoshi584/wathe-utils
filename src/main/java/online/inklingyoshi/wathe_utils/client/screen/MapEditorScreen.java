@@ -27,6 +27,7 @@ import online.inklingyoshi.wathe_utils.client.MapImagePicker;
 import online.inklingyoshi.wathe_utils.client.MapVisualsCache;
 import online.inklingyoshi.wathe_utils.client.ui.MapCardRenderer;
 import online.inklingyoshi.wathe_utils.map.MapDefinition;
+import online.inklingyoshi.wathe_utils.map.MapVariables;
 import online.inklingyoshi.wathe_utils.network.MapEditorState;
 import online.inklingyoshi.wathe_utils.network.MapVisualsS2CPayload;
 import online.inklingyoshi.wathe_utils.network.RequestEditorStateC2SPayload;
@@ -49,7 +50,7 @@ import java.util.function.Consumer;
 import java.util.function.Predicate;
 
 /**
- * Tabbed editor for a placed save block. The Map, Players, Rooms and Look tabs edit the
+ * Tabbed editor for a placed save block. The Map, Rooms and Look tabs edit the
  * draft fields; the Items tab exposes the four role item lists and the player's real
  * inventory with vanilla drag/drop. The Look tab owns the icon, background and the three
  * card colors and shows the two card designs live. Save is always available at the bottom
@@ -63,7 +64,6 @@ public final class MapEditorScreen extends HandledScreen<MapEditorScreenHandler>
 
     private enum Tab {
         MAP("Map"),
-        PLAYERS("Players"),
         ROOMS("Rooms"),
         ITEMS("Items"),
         LOOK("Look");
@@ -95,14 +95,26 @@ public final class MapEditorScreen extends HandledScreen<MapEditorScreenHandler>
     private static final int RIGHT_FIELD_X = 216;
     private static final int MAP_ROW_Y = 48;
     private static final int MAP_ROW_PITCH = 24;
-    private static final int MAP_HINT_Y = 124;
+    private static final int MAP_PLAYER_ROW_Y = MAP_ROW_Y + MAP_ROW_PITCH * 3;
+    private static final int MAP_SPECTATOR_Y = 140;
+    private static final int MAP_ARRIVALS_Y = 152;
+    private static final int MAP_HINT_Y = 164;
 
-    private static final int PLAYER_BUTTON_ROW_1 = 80;
-    private static final int PLAYER_BUTTON_ROW_2 = 108;
+    // The round only ever runs at one of these presets; the button cycles in this order.
+    private static final int[] TIME_PRESETS = {
+            MapVariables.DAY_TICKS, MapVariables.SUNDOWN_TICKS, MapVariables.NIGHT_TICKS};
+    private static final String[] TIME_LABELS = {"Day", "Sunset", "Night"};
 
+    private static final int ROOM_COLUMNS = 2;
     private static final int ROOM_ROWS = 6;
-    private static final int ROOM_ROW_Y = 42;
+    private static final int ROOM_VISIBLE = ROOM_COLUMNS * ROOM_ROWS;
+    private static final int ROOM_LIST_Y = 42;
     private static final int ROOM_ROW_PITCH = 16;
+    private static final int ROOM_COLUMN_X = 10;
+    private static final int ROOM_COLUMN_PITCH = 206;
+    private static final int ROOM_NAME_W = 148;
+    private static final int ROOM_REMOVE_OFFSET = 154;
+    private static final int ROOM_REMOVE_W = 44;
     private static final int ROOM_MORE_Y = 140;
     private static final int ROOM_FIELD_Y = 162;
     private static final int ROOM_BUTTON_Y = 160;
@@ -175,15 +187,15 @@ public final class MapEditorScreen extends HandledScreen<MapEditorScreenHandler>
     private boolean awaitingVisuals;
     private String awaitingMapId = "";
     private long awaitingVisualsSince;
-    private boolean isStatic;
-    private boolean playAreaFromSelection = true;
-    private BlockPos arrival;
-    private BlockPos spectator;
+    // Read-only copies of the server's anchor state; the wand owns the actual points.
+    private int readoutArrivalCount;
+    private BlockPos readoutSpectator;
+    private boolean readoutHasSelection;
     private String mapEffect = WatheMapEffects.GENERIC_ID.toString();
     private boolean steelDoorsLocked;
     private int minPlayers = 1;
     private int maxPlayers = 24;
-    private int timeOfDay = -1;
+    private int timeOfDay = MapVariables.DAY_TICKS;
     private List<String> rooms = List.of();
     private String roomDraft = "";
 
@@ -195,7 +207,6 @@ public final class MapEditorScreen extends HandledScreen<MapEditorScreenHandler>
     private TextFieldWidget idBox;
     private TextFieldWidget nameBox;
     private TextFieldWidget authorBox;
-    private TextFieldWidget timeBox;
     private TextFieldWidget imagePathBox;
     private TextFieldWidget textColorBox;
     private TextFieldWidget borderColorBox;
@@ -203,18 +214,17 @@ public final class MapEditorScreen extends HandledScreen<MapEditorScreenHandler>
     private ButtonWidget chooseIconButton;
     private ButtonWidget chooseBackgroundButton;
     private PlayerRangeSlider playersSlider;
-    private ButtonWidget staticButton;
+    private ButtonWidget timeButton;
     private ButtonWidget motionButton;
     private ButtonWidget steelDoorsButton;
-    private ButtonWidget playAreaButton;
-    private ButtonWidget arrivalButton;
-    private ButtonWidget spectatorButton;
 
     private TextFieldWidget roomField;
     private ButtonWidget addRoomButton;
     private ButtonWidget scanRoomsButton;
     private ButtonWidget clearRoomsButton;
-    private final ButtonWidget[] removeRoomButtons = new ButtonWidget[ROOM_ROWS];
+    private final ButtonWidget[] removeRoomButtons = new ButtonWidget[ROOM_VISIBLE];
+    /** First visible row of the room list; each row shows one room per column. */
+    private int roomScroll;
 
     private ButtonWidget copyHeldButton;
     private ButtonWidget saveButton;
@@ -250,7 +260,6 @@ public final class MapEditorScreen extends HandledScreen<MapEditorScreenHandler>
         }
 
         createMapWidgets();
-        createPlayerWidgets();
         createRoomWidgets();
         createItemWidgets();
         createLookWidgets();
@@ -280,11 +289,20 @@ public final class MapEditorScreen extends HandledScreen<MapEditorScreenHandler>
                 "Author", null);
         authorBox.setPlaceholder(Text.literal("author"));
         authorBox.setTooltip(Tooltip.of(Text.literal("Map author.")));
-        timeBox = addField(x + RIGHT_FIELD_X, y + MAP_ROW_Y + MAP_ROW_PITCH, FIELD_W, 8,
-                "Time of day", value -> value.matches("-?\\d{0,6}"));
-        timeBox.setPlaceholder(Text.literal("-1 = keep"));
-        timeBox.setTooltip(Tooltip.of(Text.literal(
-                "Time of day in ticks (0-24000). -1 keeps the lobby time.")));
+        timeButton = ButtonWidget.builder(timeText(), button -> {
+            timeOfDay = nextTimePreset(timeOfDay);
+            button.setMessage(timeText());
+        }).dimensions(x + RIGHT_FIELD_X, y + MAP_ROW_Y + MAP_ROW_PITCH, FIELD_W, FIELD_H)
+                .tooltip(Tooltip.of(Text.literal(
+                        "Time of day for the round: Day, Sunset or Night.")))
+                .build();
+        addDrawableChild(timeButton);
+
+        playersSlider = new PlayerRangeSlider(x + LEFT_FIELD_X, y + MAP_PLAYER_ROW_Y,
+                FIELD_W, FIELD_H, 1, 24, minPlayers, maxPlayers);
+        playersSlider.setTooltip(Tooltip.of(Text.literal(
+                "Recommended player range for this map; 24 means 24 or more.")));
+        addDrawableChild(playersSlider);
 
         motionButton = ButtonWidget.builder(motionText(), button -> {
             boolean moving = isMovingEffect(mapEffect);
@@ -317,50 +335,6 @@ public final class MapEditorScreen extends HandledScreen<MapEditorScreenHandler>
         return Text.literal(steelDoorsLocked ? "Doors: Locked" : "Doors: Open");
     }
 
-    private void createPlayerWidgets() {
-        playersSlider = new PlayerRangeSlider(x + LEFT_FIELD_X, y + MAP_ROW_Y, FIELD_W, FIELD_H,
-                1, 24, minPlayers, maxPlayers);
-        playersSlider.setTooltip(Tooltip.of(Text.literal(
-                "Recommended player range for this map; 24 means 24 or more.")));
-        addDrawableChild(playersSlider);
-
-        staticButton = ButtonWidget.builder(staticText(), button -> {
-            isStatic = !isStatic;
-            button.setMessage(staticText());
-        }).dimensions(x + 10, y + PLAYER_BUTTON_ROW_1, 100, 20)
-                .tooltip(Tooltip.of(Text.literal("Static maps are already built; nothing is pasted.")))
-                .build();
-        playAreaButton = ButtonWidget.builder(playAreaText(), button -> {
-            playAreaFromSelection = !playAreaFromSelection;
-            button.setMessage(playAreaText());
-        }).dimensions(x + 116, y + PLAYER_BUTTON_ROW_1, 112, 20)
-                .tooltip(Tooltip.of(Text.literal("Use the wand selection as the play area.")))
-                .build();
-        arrivalButton = ButtonWidget.builder(Text.literal("Arrival = my pos"), button -> {
-            ClientPlayerEntity player = client == null ? null : client.player;
-            if (player != null) {
-                arrival = player.getBlockPos();
-                setStatus("Arrival set to " + format(arrival) + ".", true);
-            }
-        }).dimensions(x + 10, y + PLAYER_BUTTON_ROW_2, 100, 20)
-                .tooltip(Tooltip.of(Text.literal("Participants are placed here when a round starts.")))
-                .build();
-        spectatorButton = ButtonWidget.builder(Text.literal("Spectator = my pos"), button -> {
-            ClientPlayerEntity player = client == null ? null : client.player;
-            if (player != null) {
-                spectator = player.getBlockPos();
-                setStatus("Spectator set to " + format(spectator) + ".", true);
-            }
-        }).dimensions(x + 116, y + PLAYER_BUTTON_ROW_2, 112, 20)
-                .tooltip(Tooltip.of(Text.literal("Spectators spawn here.")))
-                .build();
-
-        addDrawableChild(staticButton);
-        addDrawableChild(playAreaButton);
-        addDrawableChild(arrivalButton);
-        addDrawableChild(spectatorButton);
-    }
-
     private void createRoomWidgets() {
         roomField = addField(x + 10, y + ROOM_FIELD_Y, 150, 64, "Room key", null);
         roomField.setPlaceholder(Text.literal("door_key"));
@@ -385,14 +359,17 @@ public final class MapEditorScreen extends HandledScreen<MapEditorScreenHandler>
         addDrawableChild(scanRoomsButton);
         addDrawableChild(clearRoomsButton);
 
-        for (int row = 0; row < ROOM_ROWS; row++) {
-            final int index = row;
-            removeRoomButtons[row] = ButtonWidget.builder(Text.literal("Remove"),
-                            button -> removeRoom(index))
-                    .dimensions(x + 280, y + ROOM_ROW_Y + row * ROOM_ROW_PITCH, 44, 14)
+        for (int slot = 0; slot < ROOM_VISIBLE; slot++) {
+            final int slotIndex = slot;
+            removeRoomButtons[slot] = ButtonWidget.builder(Text.literal("Remove"),
+                            button -> removeVisibleRoom(slotIndex))
+                    .dimensions(x + ROOM_COLUMN_X + roomSlotColumn(slot) * ROOM_COLUMN_PITCH
+                                    + ROOM_REMOVE_OFFSET,
+                            y + ROOM_LIST_Y + roomSlotRow(slot) * ROOM_ROW_PITCH,
+                            ROOM_REMOVE_W, 14)
                     .tooltip(Tooltip.of(Text.literal("Remove this room.")))
                     .build();
-            addDrawableChild(removeRoomButtons[row]);
+            addDrawableChild(removeRoomButtons[slot]);
         }
     }
 
@@ -491,10 +468,6 @@ public final class MapEditorScreen extends HandledScreen<MapEditorScreenHandler>
         if (parsedFallback != null) {
             fallbackColor = 0xFF000000 | (parsedFallback & 0xFFFFFF);
         }
-        Integer parsedTime = parseInt(timeBox.getText());
-        if (parsedTime != null) {
-            timeOfDay = parsedTime;
-        }
         if (playersSlider != null) {
             minPlayers = playersSlider.low();
             maxPlayers = playersSlider.high();
@@ -509,7 +482,6 @@ public final class MapEditorScreen extends HandledScreen<MapEditorScreenHandler>
         idBox.setText(mapId);
         nameBox.setText(mapName);
         authorBox.setText(author);
-        timeBox.setText(Integer.toString(timeOfDay));
         if (imagePathBox != null) imagePathBox.setText(imagePath);
         if (borderColorBox != null) borderColorBox.setText(borderColorHex);
         if (textColorBox != null) textColorBox.setText(textColorHex);
@@ -517,8 +489,7 @@ public final class MapEditorScreen extends HandledScreen<MapEditorScreenHandler>
         if (playersSlider != null) {
             playersSlider.setRange(minPlayers, maxPlayers);
         }
-        if (staticButton != null) staticButton.setMessage(staticText());
-        if (playAreaButton != null) playAreaButton.setMessage(playAreaText());
+        if (timeButton != null) timeButton.setMessage(timeText());
         refreshRoomWidgets();
     }
 
@@ -534,16 +505,10 @@ public final class MapEditorScreen extends HandledScreen<MapEditorScreenHandler>
         setWidgetVisible(idBox, map);
         setWidgetVisible(nameBox, map);
         setWidgetVisible(authorBox, map);
-        setWidgetVisible(timeBox, map);
+        setWidgetVisible(timeButton, map);
         setWidgetVisible(motionButton, map);
         setWidgetVisible(steelDoorsButton, map);
-
-        boolean players = activeTab == Tab.PLAYERS;
-        setWidgetVisible(playersSlider, players);
-        setWidgetVisible(staticButton, players);
-        setWidgetVisible(playAreaButton, players);
-        setWidgetVisible(arrivalButton, players);
-        setWidgetVisible(spectatorButton, players);
+        setWidgetVisible(playersSlider, map);
 
         boolean roomsTab = activeTab == Tab.ROOMS;
         setWidgetVisible(roomField, roomsTab);
@@ -567,16 +532,56 @@ public final class MapEditorScreen extends HandledScreen<MapEditorScreenHandler>
     }
 
     private void refreshRoomWidgets() {
+        roomScroll = Math.max(0, Math.min(roomScroll, maxRoomScroll()));
         boolean roomsTab = activeTab == Tab.ROOMS;
-        for (int row = 0; row < ROOM_ROWS; row++) {
-            ButtonWidget button = removeRoomButtons[row];
+        for (int slot = 0; slot < ROOM_VISIBLE; slot++) {
+            ButtonWidget button = removeRoomButtons[slot];
             if (button == null) continue;
-            boolean visible = roomsTab && row < rooms.size();
+            int index = roomIndexAt(slot);
+            boolean visible = roomsTab && index >= 0 && index < rooms.size();
             setWidgetVisible(button, visible);
-            if (row < rooms.size()) {
-                button.setTooltip(Tooltip.of(Text.literal("Remove " + rooms.get(row))));
+            button.setX(x + ROOM_COLUMN_X
+                    + roomSlotColumn(slot) * ROOM_COLUMN_PITCH + ROOM_REMOVE_OFFSET);
+            button.setY(y + ROOM_LIST_Y + roomSlotRow(slot) * ROOM_ROW_PITCH);
+            if (visible) {
+                button.setTooltip(Tooltip.of(Text.literal("Remove " + rooms.get(index))));
             }
         }
+    }
+
+    /** Entries are laid out left to right; each visible row holds one room per column. */
+    private int roomIndexAt(int slot) {
+        return (roomScroll + roomSlotRow(slot)) * ROOM_COLUMNS + roomSlotColumn(slot);
+    }
+
+    private static int roomSlotColumn(int slot) {
+        return slot / ROOM_ROWS;
+    }
+
+    private static int roomSlotRow(int slot) {
+        return slot % ROOM_ROWS;
+    }
+
+    /** Rows past the six visible ones; 0 when the whole list fits. */
+    private int maxRoomScroll() {
+        int rows = (rooms.size() + ROOM_COLUMNS - 1) / ROOM_COLUMNS;
+        return Math.max(0, rows - ROOM_ROWS);
+    }
+
+    private void scrollRooms(int rows) {
+        int next = Math.max(0, Math.min(maxRoomScroll(), roomScroll + rows));
+        if (next == roomScroll) return;
+        roomScroll = next;
+        refreshRoomWidgets();
+    }
+
+    private boolean overRoomList(double mouseX, double mouseY) {
+        int left = x + ROOM_COLUMN_X;
+        int right = left + ROOM_COLUMN_PITCH * (ROOM_COLUMNS - 1)
+                + ROOM_REMOVE_OFFSET + ROOM_REMOVE_W;
+        int top = y + ROOM_LIST_Y;
+        int bottom = top + ROOM_ROWS * ROOM_ROW_PITCH;
+        return mouseX >= left && mouseX < right && mouseY >= top && mouseY < bottom;
     }
 
     private void updateTabMessages() {
@@ -598,7 +603,7 @@ public final class MapEditorScreen extends HandledScreen<MapEditorScreenHandler>
     }
 
     private void clearFocus() {
-        ClickableWidget[] textFields = {idBox, nameBox, authorBox, timeBox, imagePathBox,
+        ClickableWidget[] textFields = {idBox, nameBox, authorBox, imagePathBox,
                 textColorBox, borderColorBox, fallbackColorBox, roomField};
         for (ClickableWidget widget : textFields) {
             if (widget != null) widget.setFocused(false);
@@ -621,13 +626,12 @@ public final class MapEditorScreen extends HandledScreen<MapEditorScreenHandler>
         borderColorHex = hexOf(color);
         textColorHex = hexOf(textColor);
         fallbackColorHex = hexOf(fallbackColor);
-        isStatic = state.isStatic();
-        arrival = state.arrival();
-        spectator = state.spectator();
-        playAreaFromSelection = state.playAreaFromSelection();
+        readoutArrivalCount = state.arrivalCount();
+        readoutSpectator = state.spectator();
+        readoutHasSelection = state.hasSelection();
         minPlayers = Math.max(1, Math.min(24, state.minPlayers() > 0 ? state.minPlayers() : 1));
         maxPlayers = Math.max(minPlayers, Math.min(24, state.maxPlayers() > 0 ? state.maxPlayers() : 24));
-        timeOfDay = state.timeOfDay();
+        timeOfDay = MapVariables.snapTimeOfDay(state.timeOfDay());
         modesCsv = state.modesCsv().isBlank() ? DEFAULT_MODES : state.modesCsv();
         defaultMode = state.defaultMode().isBlank() ? DEFAULT_MODE : state.defaultMode();
         rooms = List.copyOf(state.rooms());
@@ -810,24 +814,14 @@ public final class MapEditorScreen extends HandledScreen<MapEditorScreenHandler>
 
     private void save() {
         captureFields();
-        Integer parsedTime = parseInt(timeBox.getText());
         Integer parsedBorder = parseColor(borderColorBox == null ? "" : borderColorBox.getText());
         Integer parsedText = parseColor(textColorBox == null ? "" : textColorBox.getText());
         Integer parsedFallback = parseColor(
                 fallbackColorBox == null ? "" : fallbackColorBox.getText());
-        if (parsedTime == null) {
-            setStatus("Time must be a whole number.", false);
-            return;
-        }
-        if (parsedTime < -1) {
-            setStatus("Time of day must be -1 (keep) or at least 0.", false);
-            return;
-        }
         if (parsedBorder == null || parsedText == null || parsedFallback == null) {
             setStatus("Colors must be six-digit hex values.", false);
             return;
         }
-        timeOfDay = parsedTime;
         color = parsedBorder & 0xFFFFFF;
         textColor = 0xFF000000 | (parsedText & 0xFFFFFF);
         fallbackColor = 0xFF000000 | (parsedFallback & 0xFFFFFF);
@@ -839,22 +833,19 @@ public final class MapEditorScreen extends HandledScreen<MapEditorScreenHandler>
         setStatus("Saving...", true);
     }
 
+    /**
+     * Editable fields come from the draft; the anchor readouts are echoed from the last
+     * state the server sent because the wand, not this screen, owns them.
+     */
     private MapEditorState buildState() {
-        ClientPlayerEntity player = client == null ? null : client.player;
-        BlockPos draftArrival = arrival;
-        BlockPos draftSpectator = spectator;
-        if (player != null) {
-            if (draftArrival == null) draftArrival = player.getBlockPos();
-            if (draftSpectator == null) draftSpectator = player.getBlockPos();
-        }
         int low = playersSlider == null ? Math.max(1, minPlayers) : playersSlider.low();
         int high = playersSlider == null ? Math.max(low, maxPlayers) : playersSlider.high();
         return new MapEditorState(
                 mapId, mapName, author, iconPath, color,
                 textColor, fallbackColor, blurhash, iconBytes, backgroundBytes,
-                isStatic, draftArrival, draftSpectator, playAreaFromSelection,
                 low, high, timeOfDay, modesCsv, defaultMode, rooms,
-                mapEffect, steelDoorsLocked);
+                mapEffect, steelDoorsLocked,
+                readoutArrivalCount, readoutSpectator, readoutHasSelection);
     }
 
     private void copyHeldItem() {
@@ -889,10 +880,14 @@ public final class MapEditorScreen extends HandledScreen<MapEditorScreenHandler>
         setStatus("Added room " + name + ".", true);
     }
 
-    private void removeRoom(int row) {
-        if (row < 0 || row >= rooms.size()) return;
+    private void removeVisibleRoom(int slot) {
+        removeRoom(roomIndexAt(slot));
+    }
+
+    private void removeRoom(int index) {
+        if (index < 0 || index >= rooms.size()) return;
         List<String> next = new ArrayList<>(rooms);
-        String removed = next.remove(row);
+        String removed = next.remove(index);
         rooms = List.copyOf(next);
         refreshRoomWidgets();
         setStatus("Removed room " + removed + ".", true);
@@ -940,6 +935,17 @@ public final class MapEditorScreen extends HandledScreen<MapEditorScreenHandler>
     }
 
     @Override
+    public boolean mouseScrolled(double mouseX, double mouseY,
+                                 double horizontalAmount, double verticalAmount) {
+        if (activeTab == Tab.ROOMS && verticalAmount != 0 && overRoomList(mouseX, mouseY)) {
+            // Wheel up moves towards the first room; the call clamps at both ends.
+            scrollRooms(verticalAmount > 0 ? -1 : 1);
+            return true;
+        }
+        return super.mouseScrolled(mouseX, mouseY, horizontalAmount, verticalAmount);
+    }
+
+    @Override
     public boolean mouseDragged(double mouseX, double mouseY, int button, double deltaX, double deltaY) {
         if (activeTab == Tab.ITEMS) {
             return super.mouseDragged(mouseX, mouseY, button, deltaX, deltaY);
@@ -966,8 +972,9 @@ public final class MapEditorScreen extends HandledScreen<MapEditorScreenHandler>
 
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
-        // Ctrl+1..5 jump between tabs so the editor stays usable without a pointer.
-        if (hasControlDown() && keyCode >= GLFW.GLFW_KEY_1 && keyCode <= GLFW.GLFW_KEY_5) {
+        // Ctrl+1..N jump between tabs so the editor stays usable without a pointer.
+        if (hasControlDown() && keyCode >= GLFW.GLFW_KEY_1
+                && keyCode < GLFW.GLFW_KEY_1 + TABS.length) {
             selectTab(TABS[keyCode - GLFW.GLFW_KEY_1]);
             return true;
         }
@@ -1031,7 +1038,6 @@ public final class MapEditorScreen extends HandledScreen<MapEditorScreenHandler>
 
         switch (activeTab) {
             case MAP -> drawMapTab(context);
-            case PLAYERS -> drawPlayersTab(context);
             case ROOMS -> drawRoomsTab(context);
             case ITEMS -> drawItemsTab(context);
             case LOOK -> drawLookTab(context);
@@ -1043,42 +1049,42 @@ public final class MapEditorScreen extends HandledScreen<MapEditorScreenHandler>
         drawLabel(context, "Id", LEFT_LABEL_X, MAP_ROW_Y);
         drawLabel(context, "Name", RIGHT_LABEL_X, MAP_ROW_Y);
         drawLabel(context, "Author", LEFT_LABEL_X, MAP_ROW_Y + MAP_ROW_PITCH);
-        drawLabel(context, "Time", RIGHT_LABEL_X, MAP_ROW_Y + MAP_ROW_PITCH);
+        drawLabel(context, "Players", LEFT_LABEL_X, MAP_PLAYER_ROW_Y);
+        context.drawText(textRenderer, "Spectator: " + describe(readoutSpectator),
+                LEFT_LABEL_X, MAP_SPECTATOR_Y, 0x404040, false);
+        context.drawText(textRenderer, "Arrival points: " + readoutArrivalCount,
+                LEFT_LABEL_X, MAP_ARRIVALS_Y, 0x404040, false);
         context.drawText(textRenderer,
-                "Coordinates are stored relative to the selection minimum corner.",
+                readoutHasSelection
+                        ? "Play area: the wand selection."
+                        : "Play area: no wand selection yet.",
                 LEFT_LABEL_X, MAP_HINT_Y, 0x707070, false);
         context.drawText(textRenderer,
                 "Icon, colors and background live on the Look tab.",
                 LEFT_LABEL_X, MAP_HINT_Y + 10, 0x707070, false);
     }
 
-    private void drawPlayersTab(DrawContext context) {
-        drawLabel(context, "Players", LEFT_LABEL_X, MAP_ROW_Y);
-        context.drawText(textRenderer, "Arrival: " + describe(arrival),
-                LEFT_LABEL_X, 136, 0x404040, false);
-        context.drawText(textRenderer, "Spectator: " + describe(spectator),
-                LEFT_LABEL_X, 148, 0x404040, false);
-        context.drawText(textRenderer, "Use the wand to record these points before saving.",
-                LEFT_LABEL_X, 160, 0x707070, false);
-    }
-
     private void drawRoomsTab(DrawContext context) {
-        int shown = Math.min(rooms.size(), ROOM_ROWS);
-        for (int row = 0; row < shown; row++) {
-            String name = textRenderer.trimToWidth(rooms.get(row), 260);
-            context.drawText(textRenderer, name, LEFT_LABEL_X,
-                    ROOM_ROW_Y + 2 + row * ROOM_ROW_PITCH, 0x404040, false);
+        for (int slot = 0; slot < ROOM_VISIBLE; slot++) {
+            int index = roomIndexAt(slot);
+            if (index < 0 || index >= rooms.size()) continue;
+            String name = textRenderer.trimToWidth(rooms.get(index), ROOM_NAME_W);
+            context.drawText(textRenderer, name,
+                    ROOM_COLUMN_X + roomSlotColumn(slot) * ROOM_COLUMN_PITCH,
+                    ROOM_LIST_Y + 2 + roomSlotRow(slot) * ROOM_ROW_PITCH,
+                    0x404040, false);
         }
         if (rooms.isEmpty()) {
-            context.drawText(textRenderer, "No rooms yet.", LEFT_LABEL_X,
-                    ROOM_ROW_Y + 2, 0x707070, false);
+            context.drawText(textRenderer, "No rooms yet.", ROOM_COLUMN_X,
+                    ROOM_LIST_Y + 2, 0x707070, false);
         }
-        if (rooms.size() > ROOM_ROWS) {
-            context.drawText(textRenderer, "+" + (rooms.size() - ROOM_ROWS) + " more",
-                    LEFT_LABEL_X, ROOM_MORE_Y, 0x707070, false);
+        if (rooms.size() > ROOM_VISIBLE) {
+            context.drawText(textRenderer,
+                    rooms.size() + " room(s) - scroll for more",
+                    ROOM_COLUMN_X, ROOM_MORE_Y, 0x707070, false);
         }
         context.drawText(textRenderer, "Scan reads loaded chunks only.",
-                LEFT_LABEL_X, 184, 0x707070, false);
+                ROOM_COLUMN_X, 184, 0x707070, false);
     }
 
     private void drawItemsTab(DrawContext context) {
@@ -1219,12 +1225,20 @@ public final class MapEditorScreen extends HandledScreen<MapEditorScreenHandler>
         context.drawText(textRenderer, label, labelX, rowY + 4, 0x404040, false);
     }
 
-    private Text staticText() {
-        return Text.literal("Static: " + (isStatic ? "ON" : "OFF"));
+    private Text timeText() {
+        return Text.literal("Time: " + TIME_LABELS[timeIndexOf(timeOfDay)]);
     }
 
-    private Text playAreaText() {
-        return Text.literal("Play area: " + (playAreaFromSelection ? "selection" : "custom"));
+    private static int timeIndexOf(int ticks) {
+        int snapped = MapVariables.snapTimeOfDay(ticks);
+        for (int i = 0; i < TIME_PRESETS.length; i++) {
+            if (TIME_PRESETS[i] == snapped) return i;
+        }
+        return 0;
+    }
+
+    private static int nextTimePreset(int ticks) {
+        return TIME_PRESETS[(timeIndexOf(ticks) + 1) % TIME_PRESETS.length];
     }
 
     private static String describe(BlockPos pos) {
@@ -1233,14 +1247,6 @@ public final class MapEditorScreen extends HandledScreen<MapEditorScreenHandler>
 
     private static String format(BlockPos pos) {
         return pos.getX() + " " + pos.getY() + " " + pos.getZ();
-    }
-
-    private static Integer parseInt(String raw) {
-        try {
-            return Integer.parseInt(raw.trim());
-        } catch (NumberFormatException e) {
-            return null;
-        }
     }
 
     private static Integer parseColor(String raw) {

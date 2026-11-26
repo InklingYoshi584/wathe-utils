@@ -9,13 +9,13 @@ import net.minecraft.inventory.Inventory;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.nbt.NbtElement;
+import net.minecraft.nbt.NbtIntArray;
 import net.minecraft.nbt.NbtList;
 import net.minecraft.nbt.NbtString;
 import net.minecraft.registry.RegistryWrapper;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.collection.DefaultedList;
 import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Box;
 import online.inklingyoshi.wathe_utils.EditorContent;
 import online.inklingyoshi.wathe_utils.map.MapDefinition;
 import online.inklingyoshi.wathe_utils.map.MapVariables;
@@ -26,15 +26,16 @@ import java.util.List;
 import java.util.Objects;
 
 /**
- * Block entity for the map editor block. It stores the save-block settings that are not
- * part of the two-corner selection: identity, presentation, markers, allowed modes, player
+ * Block entity for the map editor block. It is the map document: identity, presentation,
+ * the two selection corners, the arrival and spectator anchors, allowed modes, player
  * limits, the four role item lists and the map's room names. Coordinates are stored in
  * world space while editing; the saver converts them to offsets relative to the
  * selection's minimum corner.
  *
- * <p>The item slots are laid out as five slots per role in the order all, civ, vigi,
- * killer. The slot indices are {@link #ALL_SLOTS_START} and up; {@link #getStack(int)}
- * and {@link #setStack(int, ItemStack)} accept exactly those twenty indices.
+ * <p>The play area is always the selection, so no separate bounds are stored. The item
+ * slots are laid out as five slots per role in the order all, civ, vigi, killer. The slot
+ * indices are {@link #ALL_SLOTS_START} and up; {@link #getStack(int)} and
+ * {@link #setStack(int, ItemStack)} accept exactly those twenty indices.
  */
 public class MapEditorBlockEntity extends BlockEntity implements Inventory {
     /** Slots reserved for each role item list. */
@@ -57,10 +58,12 @@ public class MapEditorBlockEntity extends BlockEntity implements Inventory {
     private static final String KEY_BACKGROUND_BYTES = "backgroundBytes";
     private static final String KEY_BLURHASH = "blurhash";
     private static final String KEY_TIME_OF_DAY = "timeOfDay";
-    private static final String KEY_STATIC = "static";
+    private static final String KEY_SELECTION_A = "selectionA";
+    private static final String KEY_SELECTION_B = "selectionB";
+    private static final String KEY_ARRIVALS = "arrivals";
+    /** Legacy single arrival; only read when {@link #KEY_ARRIVALS} is absent. */
     private static final String KEY_ARRIVAL_POS = "arrivalPos";
     private static final String KEY_SPECTATOR_POS = "spectatorPos";
-    private static final String KEY_PLAY_AREA = "playArea";
     private static final String KEY_MODES = "modes";
     private static final String KEY_DEFAULT_MODE = "defaultMode";
     private static final String KEY_MIN_PLAYERS = "minPlayers";
@@ -73,13 +76,6 @@ public class MapEditorBlockEntity extends BlockEntity implements Inventory {
     private static final String KEY_ROOMS = "rooms";
     private static final String KEY_MAP_EFFECT = "mapEffect";
     private static final String KEY_STEEL_DOORS = "steelDoorsLocked";
-
-    private static final String KEY_BOX_MIN_X = "minX";
-    private static final String KEY_BOX_MIN_Y = "minY";
-    private static final String KEY_BOX_MIN_Z = "minZ";
-    private static final String KEY_BOX_MAX_X = "maxX";
-    private static final String KEY_BOX_MAX_Y = "maxY";
-    private static final String KEY_BOX_MAX_Z = "maxZ";
 
     private static final byte[] EMPTY_BYTES = new byte[0];
 
@@ -98,11 +94,11 @@ public class MapEditorBlockEntity extends BlockEntity implements Inventory {
     private byte[] iconBytes = EMPTY_BYTES;
     private byte[] backgroundBytes = EMPTY_BYTES;
     private String blurhash = "";
-    private int timeOfDay = MapVariables.KEEP_TIME;
-    private boolean isStatic;
-    private BlockPos arrivalPos;
+    private int timeOfDay = MapVariables.DAY_TICKS;
+    private BlockPos selectionA;
+    private BlockPos selectionB;
+    private final List<BlockPos> arrivals = new ArrayList<>();
     private BlockPos spectatorPos;
-    private Box playArea;
     private Identifier defaultMode;
     private int minPlayers;
     private int maxPlayers;
@@ -212,30 +208,43 @@ public class MapEditorBlockEntity extends BlockEntity implements Inventory {
         markDirty();
     }
 
+    /** One of the {@link MapVariables} time presets; always snapped on write and read. */
     public int timeOfDay() {
         return timeOfDay;
     }
 
     public void setTimeOfDay(int timeOfDay) {
-        this.timeOfDay = timeOfDay;
+        this.timeOfDay = MapVariables.snapTimeOfDay(timeOfDay);
         markDirty();
     }
 
-    public boolean isStatic() {
-        return isStatic;
+    /** First selection corner in world space, or null until the wand sets it. */
+    public BlockPos selectionA() {
+        return selectionA;
     }
 
-    public void setStatic(boolean isStatic) {
-        this.isStatic = isStatic;
+    /** Second selection corner in world space, or null until the wand sets it. */
+    public BlockPos selectionB() {
+        return selectionB;
+    }
+
+    public void setSelection(BlockPos a, BlockPos b) {
+        this.selectionA = a == null ? null : a.toImmutable();
+        this.selectionB = b == null ? null : b.toImmutable();
         markDirty();
     }
 
-    public BlockPos arrivalPos() {
-        return arrivalPos;
+    /** Arrival anchors in world space; the first one is the primary arrival. */
+    public List<BlockPos> arrivals() {
+        return List.copyOf(arrivals);
     }
 
-    public void setArrivalPos(BlockPos arrivalPos) {
-        this.arrivalPos = arrivalPos == null ? null : arrivalPos.toImmutable();
+    public void setArrivals(List<BlockPos> newArrivals) {
+        Objects.requireNonNull(newArrivals, "arrivals");
+        arrivals.clear();
+        for (BlockPos pos : newArrivals) {
+            if (pos != null) arrivals.add(pos.toImmutable());
+        }
         markDirty();
     }
 
@@ -245,16 +254,6 @@ public class MapEditorBlockEntity extends BlockEntity implements Inventory {
 
     public void setSpectatorPos(BlockPos spectatorPos) {
         this.spectatorPos = spectatorPos == null ? null : spectatorPos.toImmutable();
-        markDirty();
-    }
-
-    /** Custom play area in world space, or null to default to the selection. */
-    public Box playArea() {
-        return playArea;
-    }
-
-    public void setPlayArea(Box playArea) {
-        this.playArea = playArea;
         markDirty();
     }
 
@@ -448,10 +447,15 @@ public class MapEditorBlockEntity extends BlockEntity implements Inventory {
         nbt.putByteArray(KEY_BACKGROUND_BYTES, backgroundBytes);
         nbt.putString(KEY_BLURHASH, blurhash);
         nbt.putInt(KEY_TIME_OF_DAY, timeOfDay);
-        nbt.putBoolean(KEY_STATIC, isStatic);
-        if (arrivalPos != null) nbt.putIntArray(KEY_ARRIVAL_POS, toIntArray(arrivalPos));
+        if (selectionA != null) nbt.putIntArray(KEY_SELECTION_A, toIntArray(selectionA));
+        if (selectionB != null) nbt.putIntArray(KEY_SELECTION_B, toIntArray(selectionB));
+        NbtList arrivalList = new NbtList();
+        for (BlockPos arrival : arrivals) {
+            arrivalList.add(new NbtIntArray(toIntArray(arrival)));
+        }
+        nbt.put(KEY_ARRIVALS, arrivalList);
         if (spectatorPos != null) nbt.putIntArray(KEY_SPECTATOR_POS, toIntArray(spectatorPos));
-        if (playArea != null) nbt.put(KEY_PLAY_AREA, writeBox(playArea));
+        // Legacy "static" and "playArea" are never written; play area is the selection.
 
         NbtList modeList = new NbtList();
         for (Identifier mode : modes) {
@@ -492,12 +496,24 @@ public class MapEditorBlockEntity extends BlockEntity implements Inventory {
         backgroundBytes = nbt.contains(KEY_BACKGROUND_BYTES)
                 ? nbt.getByteArray(KEY_BACKGROUND_BYTES) : EMPTY_BYTES;
         blurhash = nbt.getString(KEY_BLURHASH);
-        timeOfDay = nbt.contains(KEY_TIME_OF_DAY) ? nbt.getInt(KEY_TIME_OF_DAY) : MapVariables.KEEP_TIME;
-        isStatic = nbt.getBoolean(KEY_STATIC);
-        arrivalPos = readPos(nbt, KEY_ARRIVAL_POS);
+        timeOfDay = MapVariables.snapTimeOfDay(
+                nbt.contains(KEY_TIME_OF_DAY) ? nbt.getInt(KEY_TIME_OF_DAY) : MapVariables.DAY_TICKS);
+        selectionA = readPos(nbt, KEY_SELECTION_A);
+        selectionB = readPos(nbt, KEY_SELECTION_B);
+        arrivals.clear();
+        if (nbt.contains(KEY_ARRIVALS)) {
+            NbtList arrivalList = nbt.getList(KEY_ARRIVALS, NbtElement.INT_ARRAY_TYPE);
+            for (int i = 0; i < arrivalList.size(); i++) {
+                BlockPos pos = readPos(arrivalList.getIntArray(i));
+                if (pos != null) arrivals.add(pos);
+            }
+        } else {
+            // Documents from before the anchor list held a single arrival.
+            BlockPos legacyArrival = readPos(nbt, KEY_ARRIVAL_POS);
+            if (legacyArrival != null) arrivals.add(legacyArrival);
+        }
         spectatorPos = readPos(nbt, KEY_SPECTATOR_POS);
-        playArea = nbt.contains(KEY_PLAY_AREA, NbtElement.COMPOUND_TYPE)
-                ? readBox(nbt.getCompound(KEY_PLAY_AREA)) : null;
+        // Legacy "static" and "playArea" keys are read and ignored; play area is the selection.
 
         modes.clear();
         NbtList modeList = nbt.getList(KEY_MODES, NbtElement.STRING_TYPE);
@@ -557,25 +573,12 @@ public class MapEditorBlockEntity extends BlockEntity implements Inventory {
 
     private static BlockPos readPos(NbtCompound nbt, String key) {
         if (!nbt.contains(key, NbtElement.INT_ARRAY_TYPE)) return null;
-        int[] values = nbt.getIntArray(key);
-        return values.length == 3 ? new BlockPos(values[0], values[1], values[2]) : null;
+        return readPos(nbt.getIntArray(key));
     }
 
-    private static NbtCompound writeBox(Box box) {
-        NbtCompound out = new NbtCompound();
-        out.putDouble(KEY_BOX_MIN_X, box.minX);
-        out.putDouble(KEY_BOX_MIN_Y, box.minY);
-        out.putDouble(KEY_BOX_MIN_Z, box.minZ);
-        out.putDouble(KEY_BOX_MAX_X, box.maxX);
-        out.putDouble(KEY_BOX_MAX_Y, box.maxY);
-        out.putDouble(KEY_BOX_MAX_Z, box.maxZ);
-        return out;
-    }
-
-    private static Box readBox(NbtCompound tag) {
-        return new Box(
-                tag.getDouble(KEY_BOX_MIN_X), tag.getDouble(KEY_BOX_MIN_Y), tag.getDouble(KEY_BOX_MIN_Z),
-                tag.getDouble(KEY_BOX_MAX_X), tag.getDouble(KEY_BOX_MAX_Y), tag.getDouble(KEY_BOX_MAX_Z));
+    private static BlockPos readPos(int[] values) {
+        return values != null && values.length == 3
+                ? new BlockPos(values[0], values[1], values[2]) : null;
     }
 
     private static Identifier parseIdentifier(String value) {

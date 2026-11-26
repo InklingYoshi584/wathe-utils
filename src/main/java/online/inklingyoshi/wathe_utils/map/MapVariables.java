@@ -16,7 +16,8 @@ import java.util.List;
  * @param spectator       where spectators are placed, relative to the origin
  * @param playArea        play bounds, relative to the origin (min/max are offsets)
  * @param mapEffect       Wathe MapEffect id; also drives the time of day
- * @param timeOfDay       world time in ticks, or {@link #KEEP_TIME}
+ * @param timeOfDay       a time preset: {@link #DAY_TICKS}, {@link #SUNDOWN_TICKS}
+ *                        or {@link #NIGHT_TICKS}; use {@link #snapTimeOfDay} to normalize
  * @param weather         one of clear, rain, thunder, or {@link #KEEP_WEATHER}
  * @param modes           game modes this map allows
  * @param defaultMode     mode used when nobody overrides it
@@ -39,12 +40,44 @@ public record MapVariables(
         List<MapPoint> arrivals,
         boolean steelDoorsLocked
 ) {
+    /** Day preset: the map is saved and applied at this world time. */
+    public static final int DAY_TICKS = 6000;
+    /** Sundown preset. */
+    public static final int SUNDOWN_TICKS = 12800;
+    /** Night preset. */
+    public static final int NIGHT_TICKS = 18000;
+
+    /**
+     * Legacy value for map files without an explicit time; consumers snap it to
+     * {@link #DAY_TICKS}. Editor content never stores it.
+     */
     public static final int KEEP_TIME = -1;
     public static final String KEEP_WEATHER = "keep";
 
     public MapVariables {
         modes = List.copyOf(modes);
         arrivals = List.copyOf(arrivals);
+    }
+
+    /**
+     * The preset nearest to {@code ticks}. Anything at or below zero, including the legacy
+     * {@link #KEEP_TIME} value, becomes {@link #DAY_TICKS}; a tie between two presets picks
+     * the earlier one.
+     */
+    public static int snapTimeOfDay(int ticks) {
+        if (ticks <= 0) return DAY_TICKS;
+        int best = DAY_TICKS;
+        long bestDistance = Math.abs((long) ticks - DAY_TICKS);
+        long distance = Math.abs((long) ticks - SUNDOWN_TICKS);
+        if (distance < bestDistance) {
+            best = SUNDOWN_TICKS;
+            bestDistance = distance;
+        }
+        distance = Math.abs((long) ticks - NIGHT_TICKS);
+        if (distance < bestDistance) {
+            best = NIGHT_TICKS;
+        }
+        return best;
     }
 
     /**

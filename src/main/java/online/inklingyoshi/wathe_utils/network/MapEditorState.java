@@ -15,6 +15,11 @@ import java.util.Objects;
  * not part of this record: they are synchronized separately through the screen handler
  * slots. Rooms are included because they have no slot backing. The icon and background
  * image bytes are capped so a malformed packet cannot allocate an unbounded array.
+ *
+ * <p>The selection, arrivals and spectator anchor live in the block entity and are owned
+ * by the wand, so they are readouts here: {@code arrivalCount}, {@code spectator} and
+ * {@code hasSelection} are sent to the screen but never written back by
+ * {@link #applyTo(MapEditorBlockEntity)}.
  */
 public record MapEditorState(
         String mapId,
@@ -27,10 +32,6 @@ public record MapEditorState(
         String blurhash,
         byte[] iconBytes,
         byte[] backgroundBytes,
-        boolean isStatic,
-        BlockPos arrival,
-        BlockPos spectator,
-        boolean playAreaFromSelection,
         int minPlayers,
         int maxPlayers,
         int timeOfDay,
@@ -38,7 +39,10 @@ public record MapEditorState(
         String defaultMode,
         List<String> rooms,
         String mapEffect,
-        boolean steelDoorsLocked
+        boolean steelDoorsLocked,
+        int arrivalCount,
+        BlockPos spectator,
+        boolean hasSelection
 ) {
     private static final int MAX_STRING = 4096;
     private static final int MAX_ROOMS = 65536;
@@ -69,6 +73,7 @@ public record MapEditorState(
         rooms = rooms == null ? List.of()
                 : rooms.stream().filter(Objects::nonNull).toList();
         mapEffect = Objects.requireNonNullElse(mapEffect, "");
+        arrivalCount = Math.max(0, arrivalCount);
     }
 
     public static MapEditorState from(MapEditorBlockEntity editor) {
@@ -88,10 +93,6 @@ public record MapEditorState(
                 editor.blurhash(),
                 editor.iconBytes(),
                 editor.backgroundBytes(),
-                editor.isStatic(),
-                editor.arrivalPos(),
-                editor.spectatorPos(),
-                editor.playArea() == null,
                 editor.minPlayers(),
                 editor.maxPlayers(),
                 editor.timeOfDay(),
@@ -99,7 +100,10 @@ public record MapEditorState(
                 editor.defaultMode() == null ? "" : editor.defaultMode().toString(),
                 editor.rooms(),
                 editor.mapEffect().toString(),
-                editor.steelDoorsLocked());
+                editor.steelDoorsLocked(),
+                editor.arrivals().size(),
+                editor.spectatorPos(),
+                editor.selectionA() != null && editor.selectionB() != null);
     }
 
     /** Applies the screen's values to the block entity draft. Items are not touched. */
@@ -114,12 +118,6 @@ public record MapEditorState(
         editor.setBlurhash(blurhash);
         editor.setIconBytes(iconBytes);
         editor.setBackgroundBytes(backgroundBytes);
-        editor.setStatic(isStatic);
-        editor.setArrivalPos(arrival);
-        editor.setSpectatorPos(spectator);
-        if (playAreaFromSelection) {
-            editor.setPlayArea(null);
-        }
         editor.setMinPlayers(minPlayers);
         editor.setMaxPlayers(maxPlayers);
         editor.setTimeOfDay(timeOfDay);
@@ -141,10 +139,6 @@ public record MapEditorState(
         buf.writeString(blurhash, MAX_BLURHASH);
         writeBytes(buf, iconBytes);
         writeBytes(buf, backgroundBytes);
-        buf.writeBoolean(isStatic);
-        writePos(buf, arrival);
-        writePos(buf, spectator);
-        buf.writeBoolean(playAreaFromSelection);
         buf.writeInt(minPlayers);
         buf.writeInt(maxPlayers);
         buf.writeInt(timeOfDay);
@@ -156,6 +150,9 @@ public record MapEditorState(
         }
         buf.writeString(mapEffect, MAX_STRING);
         buf.writeBoolean(steelDoorsLocked);
+        buf.writeInt(arrivalCount);
+        writePos(buf, spectator);
+        buf.writeBoolean(hasSelection);
     }
 
     public static MapEditorState read(PacketByteBuf buf) {
@@ -170,10 +167,6 @@ public record MapEditorState(
                 buf.readString(MAX_BLURHASH),
                 readBytes(buf, MAX_ICON_BYTES, "icon"),
                 readBytes(buf, MAX_BACKGROUND_BYTES, "background"),
-                buf.readBoolean(),
-                readPos(buf),
-                readPos(buf),
-                buf.readBoolean(),
                 buf.readInt(),
                 buf.readInt(),
                 buf.readInt(),
@@ -181,6 +174,9 @@ public record MapEditorState(
                 buf.readString(MAX_STRING),
                 readRooms(buf),
                 buf.readString(MAX_STRING),
+                buf.readBoolean(),
+                buf.readInt(),
+                readPos(buf),
                 buf.readBoolean());
     }
 

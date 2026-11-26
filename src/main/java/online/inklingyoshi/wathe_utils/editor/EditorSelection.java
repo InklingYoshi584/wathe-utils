@@ -2,40 +2,43 @@ package online.inklingyoshi.wathe_utils.editor;
 
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
+import net.minecraft.item.ItemStack;
 import net.minecraft.server.network.ServerPlayerEntity;
+import net.minecraft.server.world.ServerWorld;
+import net.minecraft.util.Hand;
+import net.minecraft.util.Identifier;
 import net.minecraft.util.hit.BlockHitResult;
 import net.minecraft.util.hit.HitResult;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Box;
+import online.inklingyoshi.wathe_utils.block.entity.MapEditorBlockEntity;
 import online.inklingyoshi.wathe_utils.network.EditorNetwork;
 
-import java.util.HashMap;
-import java.util.Map;
 import java.util.Optional;
-import java.util.UUID;
 
 /**
- * Server-side two-corner selection state for the map editor wand, one selection per
- * player. State lives only in memory: it is discarded when the player disconnects and
- * when the server stops.
+ * Server-side view of the two-corner selection for the map editor wand. The selection
+ * itself lives on the editor block entity the wand is bound to; this class only resolves
+ * that document and writes the corners through. An unbound wand, a missing block or a
+ * binding in another dimension all read as {@link Selection#EMPTY}.
  *
  * <p>All methods are expected to run on the server thread. {@link #register()} registers
- * the cleanup hooks and must be called once from the common initializer, before any
- * selection is made.
+ * the wand-state cleanup hook and must be called once from the common initializer, before
+ * any selection is made.
  */
 public final class EditorSelection {
 
     /** Maximum distance, in blocks, that the wand resolves a looked-at block from. */
     public static final double MAX_RAYCAST_DISTANCE = 64.0;
 
-    private static final Map<UUID, Selection> SELECTIONS = new HashMap<>();
     private static boolean registered;
 
     private EditorSelection() {
     }
 
     /**
-     * One player's two corners. Either corner may be absent until the player clicks it.
+     * One editor document's two corners. Either corner may be absent until the player
+     * clicks it.
      */
     public record Selection(BlockPos pos1, BlockPos pos2) {
         public static final Selection EMPTY = new Selection(null, null);
@@ -140,24 +143,22 @@ public final class EditorSelection {
 
     /**
      * Registers the disconnect and server-stop cleanup hooks. Calling this more than once
-     * is a no-op.
+     * is a no-op. The selection is part of the editor block, so only the wand's per-player
+     * mode needs clearing here.
      */
     public static void register() {
         if (registered) return;
         registered = true;
-        ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
-            clear(handler.player);
-            EditorAnchors.clear(handler.player);
-        });
-        ServerLifecycleEvents.SERVER_STOPPED.register(server -> {
-            clearAll();
-            EditorAnchors.clearAll();
-        });
+        ServerPlayConnectionEvents.DISCONNECT.register(
+                (handler, server) -> EditorAnchors.clear(handler.player));
+        ServerLifecycleEvents.SERVER_STOPPED.register(server -> EditorAnchors.clearAll());
     }
 
-    /** The player's current selection, never null. */
+    /** The bound editor's current selection, never null. */
     public static Selection get(ServerPlayerEntity player) {
-        return SELECTIONS.getOrDefault(player.getUuid(), Selection.EMPTY);
+        return boundEditor(player)
+                .map(editor -> new Selection(editor.selectionA(), editor.selectionB()))
+                .orElse(Selection.EMPTY);
     }
 
     public static Optional<BlockPos> pos1(ServerPlayerEntity player) {
@@ -168,18 +169,24 @@ public final class EditorSelection {
         return Optional.ofNullable(get(player).pos2());
     }
 
-    /** Sets corner A and returns the updated selection. */
+    /** Sets corner A on the bound editor and returns the updated selection. */
     public static Selection setPos1(ServerPlayerEntity player, BlockPos pos) {
-        Selection updated = get(player).withPos1(pos.toImmutable());
-        SELECTIONS.put(player.getUuid(), updated);
+        Optional<MapEditorBlockEntity> bound = boundEditor(player);
+        if (bound.isEmpty()) return Selection.EMPTY;
+        MapEditorBlockEntity editor = bound.get();
+        editor.setSelection(pos.toImmutable(), editor.selectionB());
+        Selection updated = new Selection(editor.selectionA(), editor.selectionB());
         EditorNetwork.sendSelection(player, updated.pos1(), updated.pos2());
         return updated;
     }
 
-    /** Sets corner B and returns the updated selection. */
+    /** Sets corner B on the bound editor and returns the updated selection. */
     public static Selection setPos2(ServerPlayerEntity player, BlockPos pos) {
-        Selection updated = get(player).withPos2(pos.toImmutable());
-        SELECTIONS.put(player.getUuid(), updated);
+        Optional<MapEditorBlockEntity> bound = boundEditor(player);
+        if (bound.isEmpty()) return Selection.EMPTY;
+        MapEditorBlockEntity editor = bound.get();
+        editor.setSelection(editor.selectionA(), pos.toImmutable());
+        Selection updated = new Selection(editor.selectionA(), editor.selectionB());
         EditorNetwork.sendSelection(player, updated.pos1(), updated.pos2());
         return updated;
     }
@@ -220,13 +227,40 @@ public final class EditorSelection {
         return Optional.of(((BlockHitResult) hit).getBlockPos().toImmutable());
     }
 
-    /** Drops the player's selection. */
+    /**
+     * Drops the player's editing focus by unbinding the wand in either hand. The editor
+     * document keeps its selection; binding again resumes it.
+     */
     public static void clear(ServerPlayerEntity player) {
-        SELECTIONS.remove(player.getUuid());
+        boolean cleared = false;
+        for (Hand hand : Hand.values()) {
+            ItemStack stack = player.getStackInHand(hand);
+            if (WandBinding.get(stack).isPresent()) {
+                WandBinding.clear(stack);
+                cleared = true;
+            }
+        }
+        if (cleared) player.getInventory().markDirty();
+        EditorNetwork.sendSelection(player, null, null);
     }
 
-    /** Drops every selection; called when the server stops. */
-    public static void clearAll() {
-        SELECTIONS.clear();
+    /**
+     * The editor block the wand in either hand points at, or empty when the player holds
+     * no bound wand, the binding names this world but no editor block is loaded there, or
+     * the binding belongs to another dimension.
+     */
+    static Optional<MapEditorBlockEntity> boundEditor(ServerPlayerEntity player) {
+        ServerWorld world = player.getServerWorld();
+        Identifier dimension = world.getRegistryKey().getValue();
+        for (Hand hand : Hand.values()) {
+            var bound = WandBinding.get(player.getStackInHand(hand));
+            if (bound.isEmpty()) continue;
+            var value = bound.get();
+            if (!dimension.equals(value.dim())) continue;
+            if (world.getBlockEntity(value.pos()) instanceof MapEditorBlockEntity editor) {
+                return Optional.of(editor);
+            }
+        }
+        return Optional.empty();
     }
 }

@@ -23,7 +23,6 @@ import net.minecraft.util.math.Vec3i;
 import net.minecraft.world.World;
 import online.inklingyoshi.wathe_utils.WatheUtils;
 import online.inklingyoshi.wathe_utils.block.entity.MapEditorBlockEntity;
-import online.inklingyoshi.wathe_utils.editor.EditorAnchors;
 import online.inklingyoshi.wathe_utils.config.WatheUtilsServerConfig;
 import online.inklingyoshi.wathe_utils.map.MapCodec;
 import online.inklingyoshi.wathe_utils.map.MapDefinition;
@@ -44,9 +43,9 @@ import java.util.Optional;
 import java.util.UUID;
 
 /**
- * Turns a selection plus save-block settings into a map file under the generated
- * datapack. Saving requires creative mode and is limited to one successful save per
- * player per second.
+ * Turns an editor block's selection, anchors and settings into a map file under the
+ * generated datapack. The play area is the selection box. Saving requires creative mode
+ * and is limited to one successful save per player per second.
  *
  * <p>Saving with an id that already exists replaces that map file; the GUI is responsible
  * for suggesting a suffixed id when the author does not intend to overwrite.
@@ -118,12 +117,11 @@ public final class MapSaver {
             problems.add("Maps can only be saved in the overworld.");
         }
 
-        EditorSelection.Selection selection = EditorSelection.get(player);
-        // The wand's live anchors are the author's latest intent; the GUI buttons and the
-        // recorder fields are the fallback when the wand was not used this session.
-        List<BlockPos> liveArrivals = EditorAnchors.arrivals(player);
-        BlockPos liveSpectator = EditorAnchors.spectator(player);
-        problems.addAll(MapValidation.validate(selection, editor, liveArrivals, liveSpectator));
+        // The editor block owns the document: the wand writes the corners and anchors
+        // straight into it, so saving reads nothing from the player.
+        EditorSelection.Selection selection =
+                new EditorSelection.Selection(editor.selectionA(), editor.selectionB());
+        problems.addAll(MapValidation.validate(selection, editor));
         if (!problems.isEmpty()) {
             return fail(player, problems, announce);
         }
@@ -158,7 +156,8 @@ public final class MapSaver {
                 max.getY() - min.getY() + 1,
                 max.getZ() - min.getZ() + 1);
 
-        Box absolutePlayArea = editor.playArea() == null ? selection.box().orElseThrow() : editor.playArea();
+        // The play area is always the selection box, stored relative to its minimum corner.
+        Box absolutePlayArea = selection.box().orElseThrow();
         Box relativePlayArea = new Box(
                 absolutePlayArea.minX - min.getX(),
                 absolutePlayArea.minY - min.getY(),
@@ -167,8 +166,13 @@ public final class MapSaver {
                 absolutePlayArea.maxY - min.getY(),
                 absolutePlayArea.maxZ - min.getZ());
 
-        BlockPos arrivalSource = liveArrivals.isEmpty() ? editor.arrivalPos() : liveArrivals.getFirst();
-        BlockPos spectatorSource = liveSpectator != null ? liveSpectator : editor.spectatorPos();
+        // The first recorded arrival is the primary one; the rest become extra spawn points.
+        List<BlockPos> anchors = editor.arrivals();
+        BlockPos arrivalSource = anchors.isEmpty() ? null : anchors.getFirst();
+        BlockPos spectatorSource = editor.spectatorPos();
+        if (arrivalSource == null || spectatorSource == null) {
+            return fail(player, List.of("Record an arrival point and a spectator point."), announce);
+        }
         BlockPos arrivalPos = freeSpot(player.getServerWorld(),
                 arrivalSource, min, max);
         if (arrivalPos == null) {
@@ -181,37 +185,17 @@ public final class MapSaver {
         }
         // The save block stores the recorded positions; facing comes from the author at
         // the moment of saving because the editor does not persist separate rotations.
-        MapPoint arrival = new MapPoint(
-                new Vec3i(
-                        arrivalPos.getX() - min.getX(),
-                        arrivalPos.getY() - min.getY(),
-                        arrivalPos.getZ() - min.getZ()),
-                player.getYaw(),
-                player.getPitch());
-        MapPoint spectator = new MapPoint(
-                new Vec3i(
-                        spectatorPos.getX() - min.getX(),
-                        spectatorPos.getY() - min.getY(),
-                        spectatorPos.getZ() - min.getZ()),
-                player.getYaw(),
-                player.getPitch());
+        MapPoint arrival = pointAt(arrivalPos, min, player);
+        MapPoint spectator = pointAt(spectatorPos, min, player);
 
         String name = editor.mapName().isBlank() ? path : editor.mapName().trim();
         String author = editor.author().isBlank() ? player.getName().getString() : editor.author().trim();
 
         List<MapPoint> arrivals = new ArrayList<>();
-        for (int i = 0; i < liveArrivals.size(); i++) {
-            // The first live anchor is the primary arrival; it is written above even when
+        for (int i = 1; i < anchors.size(); i++) {
+            // The first anchor is the primary arrival; it is written above even when
             // freeSpot shifted it, so it must not be repeated as an extra spawn point.
-            if (i == 0) continue;
-            BlockPos anchor = liveArrivals.get(i);
-            arrivals.add(new MapPoint(
-                    new Vec3i(
-                            anchor.getX() - min.getX(),
-                            anchor.getY() - min.getY(),
-                            anchor.getZ() - min.getZ()),
-                    player.getYaw(),
-                    player.getPitch()));
+            arrivals.add(pointAt(anchors.get(i), min, player));
         }
 
         MapVariables variables = new MapVariables(
@@ -228,20 +212,18 @@ public final class MapSaver {
                 arrivals,
                 editor.steelDoorsLocked());
 
-        NbtCompound structure = null;
-        if (!editor.isStatic()) {
-            if (!areChunksLoaded(player.getServerWorld(), min, max)) {
-                return fail(player, List.of(
-                        "Some chunks in the selection are not loaded; move closer or load them first."), announce);
-            }
-            try {
-                StructureTemplate template = new StructureTemplate();
-                template.saveFromWorld(player.getServerWorld(), min, size, true, Blocks.STRUCTURE_VOID);
-                structure = template.writeNbt(new NbtCompound());
-            } catch (RuntimeException e) {
-                WatheUtils.LOGGER.error("Could not capture map {} from {} (size {})", mapId, min, size, e);
-                return fail(player, List.of("Could not capture the selection; check that its chunks are loaded."), announce);
-            }
+        if (!areChunksLoaded(player.getServerWorld(), min, max)) {
+            return fail(player, List.of(
+                    "Some chunks in the selection are not loaded; move closer or load them first."), announce);
+        }
+        NbtCompound structure;
+        try {
+            StructureTemplate template = new StructureTemplate();
+            template.saveFromWorld(player.getServerWorld(), min, size, true, Blocks.STRUCTURE_VOID);
+            structure = template.writeNbt(new NbtCompound());
+        } catch (RuntimeException e) {
+            WatheUtils.LOGGER.error("Could not capture map {} from {} (size {})", mapId, min, size, e);
+            return fail(player, List.of("Could not capture the selection; check that its chunks are loaded."), announce);
         }
 
         MapDefinition map = new MapDefinition(
@@ -255,7 +237,7 @@ public final class MapSaver {
                 icon,
                 editor.backgroundBytes(),
                 editor.blurhash(),
-                editor.isStatic(),
+                false,
                 variables,
                 structure,
                 editor.allItems(),
@@ -329,6 +311,17 @@ public final class MapSaver {
             }
         }
         return null;
+    }
+
+    /** A world anchor as a map point relative to the selection's minimum corner. */
+    private static MapPoint pointAt(BlockPos pos, BlockPos min, ServerPlayerEntity player) {
+        return new MapPoint(
+                new Vec3i(
+                        pos.getX() - min.getX(),
+                        pos.getY() - min.getY(),
+                        pos.getZ() - min.getZ()),
+                player.getYaw(),
+                player.getPitch());
     }
 
     /**

@@ -62,8 +62,9 @@ public final class ServerMapManager implements MapManager {
     /** Train speed the moving Harpy Express effect uses; any non-zero value locks the doors. */
     private static final int MOVING_TRAIN_SPEED = 1;
 
-    /** Noon in ticks, so a round starts in daylight. */
-    private static final long DAY_TICKS = 1000L;
+    /** The staged times of day in world ticks; daylight (6000) is the default in the snap. */
+    private static final int SUNDOWN_TICKS = 12800;
+    private static final int NIGHT_TICKS = 18000;
 
     private static final ServerMapManager INSTANCE = new ServerMapManager();
 
@@ -389,16 +390,26 @@ public final class ServerMapManager implements MapManager {
         ServerWorld world = current == null ? null : current.getOverworld();
         if (world == null || variables == null) return;
         boolean moving = isMovingEffect(variables.mapEffect());
+        int ticks = MapVariables.snapTimeOfDay(variables.timeOfDay());
         try {
             dev.doctor4t.wathe.cca.TrainWorldComponent train =
                     dev.doctor4t.wathe.cca.TrainWorldComponent.KEY.get(world);
             train.setSpeed(moving ? MOVING_TRAIN_SPEED : 0);
-            train.setTimeOfDay(dev.doctor4t.wathe.cca.TrainWorldComponent.TimeOfDay.DAY);
+            train.setTimeOfDay(trainTimeOfDay(ticks));
         } catch (RuntimeException e) {
             WatheUtils.LOGGER.warn("Could not apply the train scene", e);
         }
-        world.setTimeOfDay(DAY_TICKS);
+        world.setTimeOfDay(ticks);
         lockSteelDoors(variables.steelDoorsLocked());
+    }
+
+    /** Maps one of the staged time presets to Wathe's train time of day. */
+    private static dev.doctor4t.wathe.cca.TrainWorldComponent.TimeOfDay trainTimeOfDay(int ticks) {
+        return switch (ticks) {
+            case SUNDOWN_TICKS -> dev.doctor4t.wathe.cca.TrainWorldComponent.TimeOfDay.SUNDOWN;
+            case NIGHT_TICKS -> dev.doctor4t.wathe.cca.TrainWorldComponent.TimeOfDay.NIGHT;
+            default -> dev.doctor4t.wathe.cca.TrainWorldComponent.TimeOfDay.DAY;
+        };
     }
 
     /** Whether the effect id belongs to a moving Harpy Express train. */
@@ -502,7 +513,7 @@ public final class ServerMapManager implements MapManager {
                 map.id(), variables.mapEffect());
 
         if (variables.timeOfDay() != MapVariables.KEEP_TIME) {
-            world.setTimeOfDay(variables.timeOfDay());
+            world.setTimeOfDay(MapVariables.snapTimeOfDay(variables.timeOfDay()));
         }
         applyWeather(world, variables.weather());
         // A static map is staged here without a paste, so this also keeps currentVariables()
