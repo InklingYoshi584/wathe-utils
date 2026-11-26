@@ -1,6 +1,8 @@
 package online.inklingyoshi.wathe_utils;
 
+import net.fabricmc.fabric.api.entity.event.v1.ServerEntityWorldChangeEvents;
 import net.fabricmc.fabric.api.event.player.AttackBlockCallback;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.fabric.api.object.builder.v1.block.entity.FabricBlockEntityTypeBuilder;
 import net.fabricmc.fabric.api.screenhandler.v1.ExtendedScreenHandlerType;
 import net.minecraft.block.AbstractBlock;
@@ -47,6 +49,10 @@ public final class EditorContent {
     public static void register() {
         EditorSelection.register();
         MapSaver.register();
+        ServerPlayConnectionEvents.JOIN.register((handler, sender, server) ->
+                EditorWandItem.syncBoundFocus(handler.getPlayer()));
+        ServerEntityWorldChangeEvents.AFTER_PLAYER_CHANGE_WORLD.register(
+                (player, origin, destination) -> EditorWandItem.syncBoundFocus(player));
 
         Registry.register(Registries.ITEM, EDITOR_WAND_ID, EDITOR_WAND);
         Registry.register(Registries.BLOCK, MAP_EDITOR_ID, MAP_EDITOR_BLOCK);

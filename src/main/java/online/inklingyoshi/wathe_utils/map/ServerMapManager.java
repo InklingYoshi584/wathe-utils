@@ -452,6 +452,8 @@ public final class ServerMapManager implements MapManager {
         MinecraftServer current = server;
         ServerWorld world = current == null ? null : current.getOverworld();
         if (world == null) return;
+        // The lobby shares the overworld, so a Sunset/Night round would leave it dark.
+        world.setTimeOfDay(MapVariables.DAY_TICKS);
         try {
             dev.doctor4t.wathe.cca.TrainWorldComponent train =
                     dev.doctor4t.wathe.cca.TrainWorldComponent.KEY.get(world);

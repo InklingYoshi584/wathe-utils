@@ -194,6 +194,20 @@ public class EditorWandItem extends Item {
         EditorNetwork.sendAnchors(player, editor.arrivals(), editor.spectatorPos(), modeName(player));
     }
 
+    /**
+     * Pushes the bound document's corners and anchors to the owner's client after a join or a
+     * world change. The data lives in the block entity, so without this the overlay starts
+     * empty and the persistence looks broken until the first click.
+     */
+    public static void syncBoundFocus(ServerPlayerEntity player) {
+        for (Hand hand : Hand.values()) {
+            ItemStack stack = player.getStackInHand(hand);
+            if (!stack.isOf(EditorContent.EDITOR_WAND)) continue;
+            resolveBound(player, stack).ifPresent(editor -> syncFocus(player, editor));
+            return;
+        }
+    }
+
     /** Clears the client's selection and anchor overlay after the wand is unbound. */
     public static void clearFocus(ServerPlayerEntity player) {
         EditorNetwork.sendSelection(player, null, null);
