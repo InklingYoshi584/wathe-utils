@@ -335,6 +335,10 @@ stateDiagram-v2
 
 - Admin (`op level 2`, configurable):
   `/wathe_utils forcestart|stop|skip|map <id>|map enable <id>|map disable <id>|map toggle <id>|map list|reload|config|editor [open]|stage|mode <id>|pos1|pos2|anchor (arrival|spectator)|scankeys`
+- `/wathe_utils lobby-area <from> <to>` (op 2) stores the lobby's play area and
+  `/wathe_utils lobby-spawn` (op 2, player) stores the lobby spawn; both write the lobby
+  snapshot (`config/wathe_utils-lobby-snapshot.json`). Needed once when a world's original
+  lobby geometry was lost to an autosave taken while a map was staged.
 - `/wathe_utils map list` prints one row per map with a clickable `[ON]`/`[OFF]` token;
   clicking it runs `/wathe_utils map toggle <id>`, which flips the state, saves the config
   and prints the refreshed row, so toggling never needs the id typed out.

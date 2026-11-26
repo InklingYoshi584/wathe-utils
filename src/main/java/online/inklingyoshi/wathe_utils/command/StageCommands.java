@@ -11,8 +11,11 @@ import net.minecraft.server.command.ServerCommandSource;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.text.Text;
+import net.minecraft.util.Formatting;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.Box;
+import net.minecraft.util.math.Vec3d;
 import online.inklingyoshi.wathe_utils.map.MapDefinition;
 import online.inklingyoshi.wathe_utils.map.MapServices;
 import online.inklingyoshi.wathe_utils.map.ServerMapManager;
@@ -43,6 +46,14 @@ public final class StageCommands {
                 .then(literal("stage")
                         .requires(source -> source.hasPermissionLevel(ADMIN_LEVEL))
                         .executes(StageCommands::setStage))
+                .then(literal("lobby-area")
+                        .requires(source -> source.hasPermissionLevel(ADMIN_LEVEL))
+                        .then(argument("from", net.minecraft.command.argument.BlockPosArgumentType.blockPos())
+                                .then(argument("to", net.minecraft.command.argument.BlockPosArgumentType.blockPos())
+                                        .executes(StageCommands::setLobbyArea))))
+                .then(literal("lobby-spawn")
+                        .requires(source -> source.hasPermissionLevel(ADMIN_LEVEL))
+                        .executes(StageCommands::setLobbySpawn))
                 .then(literal("paste")
                         .requires(source -> source.hasPermissionLevel(ADMIN_LEVEL))
                         .then(argument("id", IdentifierArgumentType.identifier())
@@ -69,6 +80,47 @@ public final class StageCommands {
         ServerMapManager.get().setStageOrigin(pos);
         source.sendFeedback(
                 () -> Text.literal("Stage origin set to " + format(pos)), true);
+        return 1;
+    }
+
+    /**
+     * Stores the lobby's play area from two block corners and persists it as the lobby
+     * snapshot, so the arena a round stages can never become the saved lobby geometry.
+     * Needed once after a world lost its original values to an autosave.
+     */
+    private static int setLobbyArea(CommandContext<ServerCommandSource> context) {
+        ServerCommandSource source = context.getSource();
+        BlockPos from = net.minecraft.command.argument.BlockPosArgumentType.getBlockPos(context, "from");
+        BlockPos to = net.minecraft.command.argument.BlockPosArgumentType.getBlockPos(context, "to");
+        // Block corners to an exclusive box: the block at "to" is included.
+        Box area = new Box(
+                Math.min(from.getX(), to.getX()), Math.min(from.getY(), to.getY()),
+                Math.min(from.getZ(), to.getZ()),
+                Math.max(from.getX(), to.getX()) + 1.0, Math.max(from.getY(), to.getY()) + 1.0,
+                Math.max(from.getZ(), to.getZ()) + 1.0);
+        if (!ServerMapManager.get().setLobbyPlayArea(area)) {
+            source.sendError(Text.literal("The server is not ready for a lobby snapshot."));
+            return 0;
+        }
+        source.sendFeedback(() -> Text.literal("Lobby play area set to "
+                + format(from) + " .. " + format(to) + " and saved.").formatted(Formatting.GREEN), true);
+        return 1;
+    }
+
+    /** Stores the caller's position as the lobby spawn and persists it with the snapshot. */
+    private static int setLobbySpawn(CommandContext<ServerCommandSource> context) {
+        ServerCommandSource source = context.getSource();
+        ServerPlayerEntity player = source.getPlayer();
+        if (player == null) {
+            source.sendError(Text.literal("Only a player can set the lobby spawn."));
+            return 0;
+        }
+        if (!ServerMapManager.get().setLobbySpawn(player.getPos(), player.getYaw(), player.getPitch())) {
+            source.sendError(Text.literal("The server is not ready for a lobby snapshot."));
+            return 0;
+        }
+        source.sendFeedback(() -> Text.literal("Lobby spawn set to " + format(player.getBlockPos())
+                + " and saved.").formatted(Formatting.GREEN), true);
         return 1;
     }
 

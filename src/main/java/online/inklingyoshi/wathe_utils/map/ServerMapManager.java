@@ -1,7 +1,10 @@
 package online.inklingyoshi.wathe_utils.map;
 
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import dev.doctor4t.wathe.cca.MapVariablesWorldComponent;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
+import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.block.Block;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityType;
@@ -28,6 +31,10 @@ import net.minecraft.util.math.random.Random;
 import online.inklingyoshi.wathe_utils.WatheUtils;
 import online.inklingyoshi.wathe_utils.config.WatheUtilsServerConfig;
 
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashSet;
@@ -67,6 +74,9 @@ public final class ServerMapManager implements MapManager {
             INSTANCE.lastFailure = null;
             INSTANCE.currentVariables = null;
             INSTANCE.currentMapId = null;
+            // A snapshot on disk means the previous session died with a map staged: put the
+            // lobby geometry back before anything reads it.
+            INSTANCE.healStagedLobby(started);
         });
         ServerLifecycleEvents.SERVER_STOPPING.register(stopping -> {
             // Restore the lobby's geometry before the world saves, so a staged custom map
@@ -95,6 +105,15 @@ public final class ServerMapManager implements MapManager {
     private MapVariablesWorldComponent.PosWithOrientation savedSpawnPos;
     private Box savedPlayArea;
     private Vec3i savedPlayAreaOffset;
+
+    /**
+     * The lobby snapshot on disk. The staged geometry lives in the world component, so an
+     * autosave during a round writes it into level.dat; a crash then leaves the arena as the
+     * lobby's play area with no in-memory value to restore. The file keeps the real lobby
+     * geometry across restarts.
+     */
+    private static final Path LOBBY_SNAPSHOT = FabricLoader.getInstance().getConfigDir()
+            .resolve("wathe_utils-lobby-snapshot.json");
 
     private ServerMapManager() {
     }
@@ -291,31 +310,184 @@ public final class ServerMapManager implements MapManager {
         if (savedPlayArea != null) {
             return;
         }
+        // A snapshot on disk is the lobby geometry from before a previous staged map; it
+        // outranks whatever the component holds now, which may already be staged values.
+        if (loadLobbySnapshot()) {
+            return;
+        }
         savedSpectatorSpawn = areas.getSpectatorSpawnPos();
         savedSpawnPos = areas.getSpawnPos();
         savedPlayArea = areas.getPlayArea();
         savedPlayAreaOffset = areas.getPlayAreaOffset();
+        saveLobbySnapshot();
+    }
+
+    /** Writes the lobby snapshot so a crash cannot lose it with the process. */
+    private void saveLobbySnapshot() {
+        if (savedPlayArea == null) return;
+        JsonObject root = new JsonObject();
+        putPosition(root, "spawn", savedSpawnPos);
+        putPosition(root, "spectator", savedSpectatorSpawn);
+        JsonObject box = new JsonObject();
+        box.addProperty("minX", savedPlayArea.minX);
+        box.addProperty("minY", savedPlayArea.minY);
+        box.addProperty("minZ", savedPlayArea.minZ);
+        box.addProperty("maxX", savedPlayArea.maxX);
+        box.addProperty("maxY", savedPlayArea.maxY);
+        box.addProperty("maxZ", savedPlayArea.maxZ);
+        root.add("playArea", box);
+        root.addProperty("offsetX", savedPlayAreaOffset.getX());
+        root.addProperty("offsetY", savedPlayAreaOffset.getY());
+        root.addProperty("offsetZ", savedPlayAreaOffset.getZ());
+        try {
+            Files.createDirectories(LOBBY_SNAPSHOT.getParent());
+            Files.writeString(LOBBY_SNAPSHOT, root.toString(), StandardCharsets.UTF_8);
+        } catch (IOException e) {
+            WatheUtils.LOGGER.warn("Could not write the lobby snapshot", e);
+        }
+    }
+
+    /** Loads the persisted lobby snapshot into the saved fields; false when there is none. */
+    private boolean loadLobbySnapshot() {
+        if (savedPlayArea != null) return true;
+        if (!Files.isRegularFile(LOBBY_SNAPSHOT)) return false;
+        try {
+            JsonObject root = JsonParser.parseString(Files.readString(LOBBY_SNAPSHOT, StandardCharsets.UTF_8))
+                    .getAsJsonObject();
+            savedSpawnPos = readPosition(root, "spawn");
+            savedSpectatorSpawn = readPosition(root, "spectator");
+            JsonObject box = root.getAsJsonObject("playArea");
+            savedPlayArea = new Box(
+                    box.get("minX").getAsDouble(), box.get("minY").getAsDouble(),
+                    box.get("minZ").getAsDouble(), box.get("maxX").getAsDouble(),
+                    box.get("maxY").getAsDouble(), box.get("maxZ").getAsDouble());
+            savedPlayAreaOffset = new Vec3i(root.get("offsetX").getAsInt(),
+                    root.get("offsetY").getAsInt(), root.get("offsetZ").getAsInt());
+            return true;
+        } catch (IOException | RuntimeException e) {
+            WatheUtils.LOGGER.warn("Could not read the lobby snapshot", e);
+            return false;
+        }
     }
 
     /**
-     * Clears the staged map and restores the lobby geometry the first paste overwrote.
-     * Called by {@code /wathe_utils unstage} and before the world saves on shutdown.
+     * Admin entry point: stores the lobby play area and persists it in the lobby snapshot.
+     * Also applied to the live component so the lobby is correct without waiting for a
+     * round to end.
      */
-    public void unstage() {
+    public boolean setLobbyPlayArea(Box area) {
+        MapVariablesWorldComponent areas = liveComponent();
+        if (areas == null || area == null) return false;
+        captureMissingLobbyFields(areas);
+        savedPlayArea = area;
+        areas.setPlayArea(area);
+        areas.sync();
+        saveLobbySnapshot();
+        return true;
+    }
+
+    /** Admin entry point: stores the lobby spawn position and persists the lobby snapshot. */
+    public boolean setLobbySpawn(Vec3d pos, float yaw, float pitch) {
+        MapVariablesWorldComponent areas = liveComponent();
+        if (areas == null || pos == null) return false;
+        captureMissingLobbyFields(areas);
+        MapVariablesWorldComponent.PosWithOrientation spawn =
+                new MapVariablesWorldComponent.PosWithOrientation(pos, yaw, pitch);
+        savedSpawnPos = spawn;
+        areas.setSpawnPos(spawn);
+        areas.sync();
+        saveLobbySnapshot();
+        return true;
+    }
+
+    private MapVariablesWorldComponent liveComponent() {
         MinecraftServer current = server;
-        if (current != null && savedPlayArea != null) {
-            MapVariablesWorldComponent areas = MapVariablesWorldComponent.KEY.get(current.getOverworld());
-            areas.setSpectatorSpawnPos(savedSpectatorSpawn);
-            areas.setSpawnPos(savedSpawnPos);
-            areas.setPlayArea(savedPlayArea);
-            areas.setPlayAreaOffset(savedPlayAreaOffset);
-            areas.sync();
-            WatheUtils.LOGGER.info("Restored the lobby map variables");
+        ServerWorld overworld = current == null ? null : current.getOverworld();
+        if (overworld == null) return null;
+        return MapVariablesWorldComponent.KEY.get(overworld);
+    }
+
+    private void captureMissingLobbyFields(MapVariablesWorldComponent areas) {
+        if (savedSpawnPos == null) savedSpawnPos = areas.getSpawnPos();
+        if (savedSpectatorSpawn == null) savedSpectatorSpawn = areas.getSpectatorSpawnPos();
+        if (savedPlayArea == null) savedPlayArea = areas.getPlayArea();
+        if (savedPlayAreaOffset == null) savedPlayAreaOffset = areas.getPlayAreaOffset();
+    }
+
+    /** Restores the lobby geometry a previous session left staged in the world component. */
+    private void healStagedLobby(MinecraftServer started) {
+        if (started == null) return;
+        ServerWorld overworld = started.getOverworld();
+        if (overworld == null) return;
+        if (!loadLobbySnapshot()) return;
+        try {
+            applyLobbySnapshot(MapVariablesWorldComponent.KEY.get(overworld));
+            WatheUtils.LOGGER.warn("Restored the lobby geometry a previous session left staged");
+        } catch (RuntimeException e) {
+            WatheUtils.LOGGER.warn("Could not restore the staged lobby geometry", e);
         }
+    }
+
+    private static void putPosition(JsonObject root, String key,
+                                    MapVariablesWorldComponent.PosWithOrientation position) {
+        if (position == null) return;
+        JsonObject out = new JsonObject();
+        out.addProperty("x", position.pos.x);
+        out.addProperty("y", position.pos.y);
+        out.addProperty("z", position.pos.z);
+        out.addProperty("yaw", position.yaw);
+        out.addProperty("pitch", position.pitch);
+        root.add(key, out);
+    }
+
+    private static MapVariablesWorldComponent.PosWithOrientation readPosition(JsonObject root, String key) {
+        JsonObject in = root.getAsJsonObject(key);
+        if (in == null) return null;
+        return new MapVariablesWorldComponent.PosWithOrientation(
+                new Vec3d(in.get("x").getAsDouble(), in.get("y").getAsDouble(), in.get("z").getAsDouble()),
+                in.get("yaw").getAsFloat(), in.get("pitch").getAsFloat());
+    }
+
+    private void clearLobbySnapshot() {
+        try {
+            Files.deleteIfExists(LOBBY_SNAPSHOT);
+        } catch (IOException e) {
+            WatheUtils.LOGGER.warn("Could not delete the lobby snapshot", e);
+        }
+    }
+
+    /**
+     * Puts the saved lobby geometry back into the component and drops the snapshot. Runs on
+     * a staged map being cleared, and on startup to heal a world a crash left staged.
+     */
+    private void applyLobbySnapshot(MapVariablesWorldComponent areas) {
+        if (savedSpectatorSpawn != null) areas.setSpectatorSpawnPos(savedSpectatorSpawn);
+        if (savedSpawnPos != null) areas.setSpawnPos(savedSpawnPos);
+        if (savedPlayArea != null) areas.setPlayArea(savedPlayArea);
+        if (savedPlayAreaOffset != null) areas.setPlayAreaOffset(savedPlayAreaOffset);
+        areas.sync();
         savedSpectatorSpawn = null;
         savedSpawnPos = null;
         savedPlayArea = null;
         savedPlayAreaOffset = null;
+        clearLobbySnapshot();
+    }
+
+    /**
+     * Clears the staged map and restores the lobby geometry the first paste overwrote.
+     * Called when a round ends, by {@code /wathe_utils unstage}, and before the world saves
+     * on shutdown. After a restart the in-memory copy is gone, so the persisted snapshot is
+     * loaded first; without it a crashed session would leave the arena as the lobby.
+     */
+    public void unstage() {
+        MinecraftServer current = server;
+        if (current != null) {
+            loadLobbySnapshot();
+            if (savedPlayArea != null) {
+                applyLobbySnapshot(MapVariablesWorldComponent.KEY.get(current.getOverworld()));
+                WatheUtils.LOGGER.info("Restored the lobby map variables");
+            }
+        }
         currentVariables = null;
         currentMapId = null;
     }

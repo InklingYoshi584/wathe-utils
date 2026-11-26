@@ -32,6 +32,7 @@ import online.inklingyoshi.wathe_utils.map.MapManager;
 import online.inklingyoshi.wathe_utils.map.MapPoint;
 import online.inklingyoshi.wathe_utils.map.MapServices;
 import online.inklingyoshi.wathe_utils.map.MapVariables;
+import online.inklingyoshi.wathe_utils.map.ServerMapManager;
 import online.inklingyoshi.wathe_utils.network.LobbyNetwork;
 import online.inklingyoshi.wathe_utils.network.MapVisualsS2CPayload;
 import online.inklingyoshi.wathe_utils.network.VoteC2SPayload;
@@ -926,6 +927,10 @@ public final class RoundManager {
                            String reason) {
         boolean wasVoting = voting != null;
         restoreReadyArea();
+        // The staged geometry lives in the world component, so a long-idle staged map is
+        // saved as the lobby by every autosave. The round is over here: put the lobby's own
+        // play area, spawn and spectator point back before anyone reads them again.
+        ServerMapManager.get().unstage();
         // WARMUP and STARTING are the phases where the roster stands in the arena without
         // roles; a failed or abandoned start returns it to the lobby. Later phases are
         // returned by Wathe's own stop handling.
