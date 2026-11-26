@@ -57,6 +57,9 @@ public final class StageCommands {
                 .then(literal("lobby-stock")
                         .requires(source -> source.hasPermissionLevel(ADMIN_LEVEL))
                         .executes(StageCommands::restoreStockLobby))
+                .then(literal("restore-yard")
+                        .requires(source -> source.hasPermissionLevel(ADMIN_LEVEL))
+                        .executes(StageCommands::restoreYard))
                 .then(literal("paste")
                         .requires(source -> source.hasPermissionLevel(ADMIN_LEVEL))
                         .then(argument("id", IdentifierArgumentType.identifier())
@@ -141,6 +144,19 @@ public final class StageCommands {
         return 1;
     }
 
+    /** Pastes the yard snapshot captured before the first map was pasted into it. */
+    private static int restoreYard(CommandContext<ServerCommandSource> context) {
+        ServerCommandSource source = context.getSource();
+        if (!ServerMapManager.get().restoreYard()) {
+            source.sendError(Text.literal(
+                    "No yard snapshot to restore (it is captured on the first paste into the yard)."));
+            return 0;
+        }
+        source.sendFeedback(() -> Text.literal(
+                "Yard restored from the snapshot taken before the first paste.").formatted(Formatting.GREEN), true);
+        return 1;
+    }
+
     private static int paste(CommandContext<ServerCommandSource> context) {
         ServerCommandSource source = context.getSource();
         ServerWorld world = source.getServer().getOverworld();
@@ -177,9 +193,10 @@ public final class StageCommands {
             return 0;
         }
         manager.applyVariables(map);
-        BlockPos origin = manager.stageOrigin();
+        BlockPos origin = manager.pasteOrigin();
         source.sendFeedback(() -> Text.literal(
-                "Pasted " + map.name() + " (" + id + ") at " + format(origin) + "."), true);
+                "Pasted " + map.name() + " (" + id + ") at "
+                        + (origin == null ? "?" : format(origin)) + "."), true);
         return 1;
     }
 

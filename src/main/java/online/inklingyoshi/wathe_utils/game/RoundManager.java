@@ -498,6 +498,7 @@ public final class RoundManager {
         ServerWorld overworld = minecraftServer.getOverworld();
         if (overworld == null || stagedRoster.isEmpty()) return 0;
         BlockPos origin = ServerMapManager.get().pasteOrigin();
+        if (origin == null) return 0;
         List<MapPoint> points = map.variables().spawnPoints();
         Box play = map.variables().playArea();
         int index = 0;

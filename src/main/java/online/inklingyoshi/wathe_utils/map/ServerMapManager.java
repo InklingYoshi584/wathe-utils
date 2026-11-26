@@ -13,6 +13,7 @@ import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.nbt.NbtDouble;
 import net.minecraft.nbt.NbtElement;
+import net.minecraft.nbt.NbtIo;
 import net.minecraft.nbt.NbtList;
 import net.minecraft.registry.RegistryKeys;
 import net.minecraft.server.MinecraftServer;
@@ -134,7 +135,7 @@ public final class ServerMapManager implements MapManager {
      */
     public BlockPos pasteOrigin() {
         Box yard = lobbyPlayArea();
-        if (yard == null) return stageOrigin();
+        if (yard == null) return null;
         return new BlockPos((int) Math.floor(yard.minX), (int) Math.floor(yard.minY),
                 (int) Math.floor(yard.minZ));
     }
@@ -197,6 +198,11 @@ public final class ServerMapManager implements MapManager {
 
         long startedAt = System.nanoTime();
         BlockPos origin = pasteOrigin();
+        if (origin == null) {
+            return fail(map.id().toString(),
+                    "the lobby play area is unknown; set it with /wathe_utils lobby-stock or lobby-area first");
+        }
+        captureYardOnce(minecraftServer.getOverworld());
         NbtCompound tag = map.structure();
         ServerWorld world = minecraftServer.getOverworld();
 
@@ -267,6 +273,102 @@ public final class ServerMapManager implements MapManager {
         }
     }
 
+    /**
+     * Captures the yard once, before the first paste can overwrite it, and keeps the file
+     * so {@link #restoreYard()} can put the original scenery back. The whole lobby play
+     * area is captured, not just the first map's footprint, because later maps differ in
+     * size.
+     */
+    private void captureYardOnce(ServerWorld world) {
+        Path file = yardFile();
+        if (Files.isRegularFile(file)) return;
+        Box yard = lobbyPlayArea();
+        if (yard == null) return;
+        BlockPos min = new BlockPos((int) Math.floor(yard.minX), (int) Math.floor(yard.minY),
+                (int) Math.floor(yard.minZ));
+        Vec3i size = new Vec3i(
+                (int) Math.ceil(yard.maxX - yard.minX),
+                (int) Math.ceil(yard.maxY - yard.minY),
+                (int) Math.ceil(yard.maxZ - yard.minZ));
+        if (size.getX() <= 0 || size.getY() <= 0 || size.getZ() <= 0) return;
+
+        Set<ChunkPos> chunks = new LinkedHashSet<>();
+        collectChunks(boxOf(min, min.add(size.getX() - 1, size.getY() - 1, size.getZ() - 1)), chunks);
+        List<ChunkPos> forced = forceLoad(world, chunks);
+        try {
+            if (!awaitLoaded(world, chunks)) {
+                WatheUtils.LOGGER.warn("Could not load the yard chunks; skipping the yard snapshot");
+                return;
+            }
+            long startedAt = System.nanoTime();
+            StructureTemplate template = new StructureTemplate();
+            template.saveFromWorld(world, min, size, true, net.minecraft.block.Blocks.STRUCTURE_VOID);
+            try {
+                Files.createDirectories(file.getParent());
+                NbtIo.writeCompressed(template.writeNbt(new NbtCompound()), file);
+            } catch (IOException e) {
+                WatheUtils.LOGGER.error("Could not write the yard snapshot", e);
+                return;
+            }
+            WatheUtils.LOGGER.info("Captured the yard at {} ({}x{}x{}) in {} ms to {}",
+                    format(min), size.getX(), size.getY(), size.getZ(),
+                    (System.nanoTime() - startedAt) / 1_000_000L, file);
+        } catch (RuntimeException e) {
+            WatheUtils.LOGGER.error("Capturing the yard failed", e);
+        } finally {
+            ServerChunkManager chunkManager = world.getChunkManager();
+            for (ChunkPos pos : forced) chunkManager.setChunkForced(pos, false);
+        }
+    }
+
+    private Path yardFile() {
+        MinecraftServer current = server;
+        if (current == null) return Path.of("wathe_utils_yard.nbt");
+        return current.getSavePath(net.minecraft.util.WorldSavePath.ROOT).resolve("wathe_utils_yard.nbt");
+    }
+
+    /** Pastes the captured yard back; the rollback for anything a round overwrote. */
+    public boolean restoreYard() {
+        MinecraftServer current = server;
+        ServerWorld world = current == null ? null : current.getOverworld();
+        if (world == null) return false;
+        Path file = yardFile();
+        if (!Files.isRegularFile(file)) {
+            WatheUtils.LOGGER.warn("No yard snapshot at {}; nothing to restore", file);
+            return false;
+        }
+        Box yard = lobbyPlayArea();
+        if (yard == null) return false;
+        BlockPos min = new BlockPos((int) Math.floor(yard.minX), (int) Math.floor(yard.minY),
+                (int) Math.floor(yard.minZ));
+        try {
+            NbtCompound tag = NbtIo.readCompressed(file,
+                    net.minecraft.nbt.NbtSizeTracker.ofUnlimitedBytes());
+            StructureTemplate template = new StructureTemplate();
+            template.readNbt(world.getRegistryManager().get(RegistryKeys.BLOCK).getReadOnlyWrapper(), tag);
+            Vec3i size = template.getSize();
+            Set<ChunkPos> chunks = new LinkedHashSet<>();
+            collectChunks(boxOf(min, min.add(size.getX() - 1, size.getY() - 1, size.getZ() - 1)), chunks);
+            List<ChunkPos> forced = forceLoad(world, chunks);
+            try {
+                if (!awaitLoaded(world, chunks)) {
+                    WatheUtils.LOGGER.warn("Yard chunks did not load; restore aborted");
+                    return false;
+                }
+                StructurePlacementData placement = new StructurePlacementData().setIgnoreEntities(true);
+                template.place(world, min, min, placement, Random.create(0), Block.NOTIFY_LISTENERS);
+                WatheUtils.LOGGER.info("Restored the yard at {} from {}", format(min), file);
+                return true;
+            } finally {
+                ServerChunkManager chunkManager = world.getChunkManager();
+                for (ChunkPos pos : forced) chunkManager.setChunkForced(pos, false);
+            }
+        } catch (IOException | RuntimeException e) {
+            WatheUtils.LOGGER.error("Restoring the yard failed", e);
+            return false;
+        }
+    }
+
     @Override
     public void applyVariables(MapDefinition map) {
         MinecraftServer minecraftServer = server;
@@ -277,6 +379,10 @@ public final class ServerMapManager implements MapManager {
         ServerWorld world = minecraftServer.getOverworld();
         MapVariables variables = map.variables();
         BlockPos origin = pasteOrigin();
+        if (origin == null) {
+            WatheUtils.LOGGER.warn("Cannot apply {}: the lobby play area is unknown", map.id());
+            return;
+        }
         MapVariablesWorldComponent areas = MapVariablesWorldComponent.KEY.get(world);
         snapshotLobby(areas);
 
