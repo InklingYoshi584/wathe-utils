@@ -116,7 +116,8 @@ public final class KittyMapImport {
                 null,
                 DEFAULT_MIN_PLAYERS,
                 Integer.MAX_VALUE,
-                List.of());
+                List.of(),
+                false);
         return new MapDefinition(
                 mapId,
                 MapDefinition.CURRENT_FORMAT,

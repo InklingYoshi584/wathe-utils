@@ -218,14 +218,15 @@ public final class MapSaver {
                 arrival,
                 spectator,
                 relativePlayArea,
-                WatheMapEffects.GENERIC_ID,
+                editor.mapEffect(),
                 editor.timeOfDay(),
                 MapVariables.KEEP_WEATHER,
                 editor.modes(),
                 editor.defaultMode(),
                 editor.minPlayers(),
                 editor.maxPlayers(),
-                arrivals);
+                arrivals,
+                editor.steelDoorsLocked());
 
         NbtCompound structure = null;
         if (!editor.isStatic()) {

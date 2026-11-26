@@ -23,6 +23,7 @@ import java.util.List;
  * @param minPlayers      minimum players for this map
  * @param maxPlayers      advisory maximum, never enforced
  * @param arrivals        explicit arrival points; empty means use {@code arrival}
+ * @param steelDoorsLocked whether the map's steel doors are locked for the whole round
  */
 public record MapVariables(
         MapPoint arrival,
@@ -35,7 +36,8 @@ public record MapVariables(
         Identifier defaultMode,
         int minPlayers,
         int maxPlayers,
-        List<MapPoint> arrivals
+        List<MapPoint> arrivals,
+        boolean steelDoorsLocked
 ) {
     public static final int KEEP_TIME = -1;
     public static final String KEEP_WEATHER = "keep";

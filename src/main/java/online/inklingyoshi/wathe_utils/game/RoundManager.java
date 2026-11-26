@@ -837,6 +837,8 @@ public final class RoundManager {
         // lobby, on the train) and only move it into the map right before the handover:
         // the arena view is not worth taking the lobby away from the players waiting.
         setPhase(GamePhase.WARMUP, warmupSeconds() * TICKS_PER_SECOND, "map pasted");
+        // The round's scene: the map's motion (train or still), daytime, and the door lock.
+        ServerMapManager.get().applyScene(map.variables());
         // The start window: Wathe counts its roster through the ready area, so from now on
         // the play area answers that read, and the roster is placed on the map's arrivals.
         swapReadyAreaForStart(minecraftServer);
@@ -941,6 +943,9 @@ public final class RoundManager {
                            String reason) {
         boolean wasVoting = voting != null;
         restoreReadyArea();
+        // End the round's scene before the geometry is restored: the train stops and the
+        // steel doors a map locked are released again.
+        ServerMapManager.get().clearScene();
         // The staged geometry lives in the world component, so a long-idle staged map is
         // saved as the lobby by every autosave. The round is over here: put the lobby's own
         // play area, spawn and spectator point back before anyone reads them again.

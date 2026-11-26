@@ -2,6 +2,7 @@ package online.inklingyoshi.wathe_utils.block.entity;
 
 import net.minecraft.block.BlockState;
 import net.minecraft.block.entity.BlockEntity;
+import dev.doctor4t.wathe.api.WatheMapEffects;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.inventory.Inventories;
 import net.minecraft.inventory.Inventory;
@@ -70,6 +71,8 @@ public class MapEditorBlockEntity extends BlockEntity implements Inventory {
     private static final String KEY_VIGI_ITEMS = "vigi";
     private static final String KEY_KILLER_ITEMS = "killer";
     private static final String KEY_ROOMS = "rooms";
+    private static final String KEY_MAP_EFFECT = "mapEffect";
+    private static final String KEY_STEEL_DOORS = "steelDoorsLocked";
 
     private static final String KEY_BOX_MIN_X = "minX";
     private static final String KEY_BOX_MIN_Y = "minY";
@@ -103,6 +106,10 @@ public class MapEditorBlockEntity extends BlockEntity implements Inventory {
     private Identifier defaultMode;
     private int minPlayers;
     private int maxPlayers;
+    /** Motion of the round: the generic (still) effect or a Harpy Express train effect. */
+    private Identifier mapEffect = WatheMapEffects.GENERIC_ID;
+    /** Whether the map's steel doors stay locked for the whole round. */
+    private boolean steelDoorsLocked;
 
     public MapEditorBlockEntity(BlockPos pos, BlockState state) {
         super(EditorContent.MAP_EDITOR_BLOCK_ENTITY, pos, state);
@@ -291,6 +298,25 @@ public class MapEditorBlockEntity extends BlockEntity implements Inventory {
         markDirty();
     }
 
+    /** Map effect id; {@code wathe:generic} is the still scene, Harpy Express effects move. */
+    public Identifier mapEffect() {
+        return mapEffect == null ? WatheMapEffects.GENERIC_ID : mapEffect;
+    }
+
+    public void setMapEffect(Identifier mapEffect) {
+        this.mapEffect = mapEffect == null ? WatheMapEffects.GENERIC_ID : mapEffect;
+        markDirty();
+    }
+
+    public boolean steelDoorsLocked() {
+        return steelDoorsLocked;
+    }
+
+    public void setSteelDoorsLocked(boolean steelDoorsLocked) {
+        this.steelDoorsLocked = steelDoorsLocked;
+        markDirty();
+    }
+
     // --- Role item lists ----------------------------------------------------------
 
     /** Items given to every participant; includes empty slots as empty stacks. */
@@ -435,6 +461,8 @@ public class MapEditorBlockEntity extends BlockEntity implements Inventory {
         if (defaultMode != null) nbt.putString(KEY_DEFAULT_MODE, defaultMode.toString());
         nbt.putInt(KEY_MIN_PLAYERS, minPlayers);
         nbt.putInt(KEY_MAX_PLAYERS, maxPlayers);
+        if (mapEffect != null) nbt.putString(KEY_MAP_EFFECT, mapEffect.toString());
+        nbt.putBoolean(KEY_STEEL_DOORS, steelDoorsLocked);
 
         NbtCompound items = new NbtCompound();
         items.put(KEY_ALL_ITEMS, writeRole(ALL_SLOTS_START, registries));
@@ -480,6 +508,9 @@ public class MapEditorBlockEntity extends BlockEntity implements Inventory {
         defaultMode = parseIdentifier(nbt.getString(KEY_DEFAULT_MODE));
         minPlayers = nbt.getInt(KEY_MIN_PLAYERS);
         maxPlayers = nbt.getInt(KEY_MAX_PLAYERS);
+        Identifier effect = parseIdentifier(nbt.getString(KEY_MAP_EFFECT));
+        mapEffect = effect == null ? WatheMapEffects.GENERIC_ID : effect;
+        steelDoorsLocked = nbt.getBoolean(KEY_STEEL_DOORS);
 
         for (int i = 0; i < roleItems.size(); i++) {
             roleItems.set(i, ItemStack.EMPTY);

@@ -91,6 +91,7 @@ public final class MapCodec {
     private static final String DEFAULT_MODE_KEY = "defaultMode";
     private static final String MIN_PLAYERS_KEY = "minPlayers";
     private static final String MAX_PLAYERS_KEY = "maxPlayers";
+    private static final String STEEL_DOORS_KEY = "steelDoorsLocked";
 
     private static final String MIN_X_KEY = "minX";
     private static final String MIN_Y_KEY = "minY";
@@ -307,6 +308,7 @@ public final class MapCodec {
         putIdentifier(out, DEFAULT_MODE_KEY, variables.defaultMode());
         out.putInt(MIN_PLAYERS_KEY, variables.minPlayers());
         out.putInt(MAX_PLAYERS_KEY, variables.maxPlayers());
+        out.putBoolean(STEEL_DOORS_KEY, variables.steelDoorsLocked());
         return out;
     }
 
@@ -373,7 +375,8 @@ public final class MapCodec {
                 defaultMode,
                 tag.getInt(MIN_PLAYERS_KEY),
                 tag.getInt(MAX_PLAYERS_KEY),
-                arrivals);
+                arrivals,
+                tag.contains(STEEL_DOORS_KEY) && tag.getBoolean(STEEL_DOORS_KEY));
     }
 
     private static MapPoint readPoint(NbtCompound tag, String key, Identifier id) {

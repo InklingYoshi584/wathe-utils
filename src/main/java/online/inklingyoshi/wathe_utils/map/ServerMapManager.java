@@ -59,6 +59,12 @@ public final class ServerMapManager implements MapManager {
     /** How often a paste retries the region load before giving up. */
     private static final int LOAD_ATTEMPTS = 4;
 
+    /** Train speed the moving Harpy Express effect uses; any non-zero value locks the doors. */
+    private static final int MOVING_TRAIN_SPEED = 1;
+
+    /** Noon in ticks, so a round starts in daylight. */
+    private static final long DAY_TICKS = 1000L;
+
     private static final ServerMapManager INSTANCE = new ServerMapManager();
 
     /** Set while the integrated or dedicated server runs; a paste cannot happen without it. */
@@ -366,6 +372,82 @@ public final class ServerMapManager implements MapManager {
         } catch (IOException | RuntimeException e) {
             WatheUtils.LOGGER.error("Restoring the yard failed", e);
             return false;
+        }
+    }
+
+    /** Bounds of the last pasted structure, or null when nothing is staged. */
+    public Box stagedBounds() {
+        return lastMin == null || lastMax == null ? null : boxOf(lastMin, lastMax);
+    }
+
+    /**
+     * Applies the round's scene at warmup: the map's motion (a Harpy Express effect moves the
+     * train, the generic one keeps it still), daytime, and the steel-door lock.
+     */
+    public void applyScene(MapVariables variables) {
+        MinecraftServer current = server;
+        ServerWorld world = current == null ? null : current.getOverworld();
+        if (world == null || variables == null) return;
+        boolean moving = isMovingEffect(variables.mapEffect());
+        try {
+            dev.doctor4t.wathe.cca.TrainWorldComponent train =
+                    dev.doctor4t.wathe.cca.TrainWorldComponent.KEY.get(world);
+            train.setSpeed(moving ? MOVING_TRAIN_SPEED : 0);
+            train.setTimeOfDay(dev.doctor4t.wathe.cca.TrainWorldComponent.TimeOfDay.DAY);
+        } catch (RuntimeException e) {
+            WatheUtils.LOGGER.warn("Could not apply the train scene", e);
+        }
+        world.setTimeOfDay(DAY_TICKS);
+        lockSteelDoors(variables.steelDoorsLocked());
+    }
+
+    /** Whether the effect id belongs to a moving Harpy Express train. */
+    private static boolean isMovingEffect(Identifier effect) {
+        if (effect == null) return false;
+        return effect.equals(dev.doctor4t.wathe.api.WatheMapEffects.HARPY_EXPRESS_DAY_ID)
+                || effect.equals(dev.doctor4t.wathe.api.WatheMapEffects.HARPY_EXPRESS_NIGHT_ID)
+                || effect.equals(dev.doctor4t.wathe.api.WatheMapEffects.HARPY_EXPRESS_SUNDOWN_ID);
+    }
+
+    /** Jams every steel door inside the staged bounds, or clears the jam on them. */
+    public void lockSteelDoors(boolean locked) {
+        MinecraftServer current = server;
+        ServerWorld world = current == null ? null : current.getOverworld();
+        Box bounds = stagedBounds();
+        if (world == null || bounds == null) return;
+        int changed = 0;
+        BlockPos min = new BlockPos((int) Math.floor(bounds.minX), (int) Math.floor(bounds.minY),
+                (int) Math.floor(bounds.minZ));
+        BlockPos max = new BlockPos((int) Math.ceil(bounds.maxX), (int) Math.ceil(bounds.maxY),
+                (int) Math.ceil(bounds.maxZ));
+        for (BlockPos pos : BlockPos.iterate(min, max)) {
+            if (!(world.getBlockEntity(pos) instanceof dev.doctor4t.wathe.block_entity.DoorBlockEntity door)) {
+                continue;
+            }
+            if (locked) {
+                door.jam();
+            } else if (door.isJammed()) {
+                door.setJammed(0);
+            }
+            changed++;
+        }
+        WatheUtils.LOGGER.info("{} {} steel door(s) in the staged map",
+                locked ? "Locked" : "Released", changed);
+    }
+
+    /** Ends the round's scene: the train stops and every jammed door is released. */
+    public void clearScene() {
+        lockSteelDoors(false);
+        MinecraftServer current = server;
+        ServerWorld world = current == null ? null : current.getOverworld();
+        if (world == null) return;
+        try {
+            dev.doctor4t.wathe.cca.TrainWorldComponent train =
+                    dev.doctor4t.wathe.cca.TrainWorldComponent.KEY.get(world);
+            train.setSpeed(0);
+            train.setTimeOfDay(dev.doctor4t.wathe.cca.TrainWorldComponent.TimeOfDay.DAY);
+        } catch (RuntimeException e) {
+            WatheUtils.LOGGER.warn("Could not stop the train scene", e);
         }
     }
 
