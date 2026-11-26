@@ -92,6 +92,7 @@ public final class ServerMapManager implements MapManager {
 
     /** Lobby geometry from before the first staged map, restored by {@link #unstage()}. */
     private MapVariablesWorldComponent.PosWithOrientation savedSpectatorSpawn;
+    private MapVariablesWorldComponent.PosWithOrientation savedSpawnPos;
     private Box savedPlayArea;
     private Vec3i savedPlayAreaOffset;
 
@@ -238,6 +239,17 @@ public final class ServerMapManager implements MapManager {
         MapVariablesWorldComponent areas = MapVariablesWorldComponent.KEY.get(world);
         snapshotLobby(areas);
 
+        // The map's own start position: Wathe places and resets players at spawnPos, and the
+        // lobby's value points into the lobby, not into the pasted structure. The arrival
+        // anchor is the authored start point, so it becomes the spawn for this map. It comes
+        // from spawnPoints(), which clamps into the play area, so respawns and the round's
+        // placement can never disagree about where the map starts.
+        MapPoint arrival = variables.spawnPoints().getFirst();
+        Vec3i arrivalOffset = arrival.offset();
+        areas.setSpawnPos(new MapVariablesWorldComponent.PosWithOrientation(
+                Vec3d.of(origin).add(arrivalOffset.getX(), arrivalOffset.getY(), arrivalOffset.getZ()),
+                arrival.yaw(), arrival.pitch()));
+
         MapPoint spectator = variables.spectator();
         Vec3i spectatorOffset = spectator.offset();
         areas.setSpectatorSpawnPos(new MapVariablesWorldComponent.PosWithOrientation(
@@ -253,7 +265,7 @@ public final class ServerMapManager implements MapManager {
         areas.setPlayAreaOffset(Vec3i.ZERO);
         // Wathe queues a train reset on every round; GameWorldComponentMixin cancels it
         // while our map is staged, because the stage manager re-pastes instead.
-        // The lobby spawn and the ready area belong to the server config and are never touched.
+        // The ready area belongs to the server config and is never touched.
 
         // MapEffect wiring belongs to the map/mode system in M2: applying it here would change
         // Wathe's active effect outside the round flow. Record the id so data can be checked now.
@@ -280,6 +292,7 @@ public final class ServerMapManager implements MapManager {
             return;
         }
         savedSpectatorSpawn = areas.getSpectatorSpawnPos();
+        savedSpawnPos = areas.getSpawnPos();
         savedPlayArea = areas.getPlayArea();
         savedPlayAreaOffset = areas.getPlayAreaOffset();
     }
@@ -293,12 +306,14 @@ public final class ServerMapManager implements MapManager {
         if (current != null && savedPlayArea != null) {
             MapVariablesWorldComponent areas = MapVariablesWorldComponent.KEY.get(current.getOverworld());
             areas.setSpectatorSpawnPos(savedSpectatorSpawn);
+            areas.setSpawnPos(savedSpawnPos);
             areas.setPlayArea(savedPlayArea);
             areas.setPlayAreaOffset(savedPlayAreaOffset);
             areas.sync();
             WatheUtils.LOGGER.info("Restored the lobby map variables");
         }
         savedSpectatorSpawn = null;
+        savedSpawnPos = null;
         savedPlayArea = null;
         savedPlayAreaOffset = null;
         currentVariables = null;
