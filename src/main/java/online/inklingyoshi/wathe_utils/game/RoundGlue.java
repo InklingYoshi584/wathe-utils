@@ -41,31 +41,9 @@ public final class RoundGlue {
         // The stage is a single overworld location; another dimension would teleport to the
         // right coordinates in the wrong world.
         if (serverWorld != serverWorld.getServer().getOverworld()) return;
-        // The participant filter has run by the time this event fires, so the start window
-        // ends here whether or not the placement below finds a staged map.
+        // Warmup already placed the roster on the map, and Wathe placed nobody itself
+        // (playAreaOffset is zero), so initialization must not move anyone: end the start
+        // window and leave the players where they stand.
         RoundManager.get().finishStartWindow();
-
-        ServerMapManager manager = ServerMapManager.get();
-        MapVariables variables = manager.currentVariables();
-        if (variables == null) return;
-
-        BlockPos origin = manager.stageOrigin();
-        List<MapPoint> points = variables.spawnPoints();
-        int teleported = 0;
-        int index = 0;
-        for (ServerPlayerEntity player : serverWorld.getPlayers()) {
-            if (gameComponent.getRole(player) == null || player.isSpectator()) continue;
-            MapPoint point = points.get(index % points.size());
-            Vec3i offset = point.offset();
-            player.teleport(serverWorld,
-                    origin.getX() + offset.getX() + 0.5,
-                    origin.getY() + offset.getY(),
-                    origin.getZ() + offset.getZ() + 0.5,
-                    point.yaw(), point.pitch());
-            index++;
-            teleported++;
-        }
-        WatheUtils.LOGGER.info("Placed {} participants across {} arrival point(s) of map {}",
-                teleported, points.size(), manager.currentMapId());
     }
 }

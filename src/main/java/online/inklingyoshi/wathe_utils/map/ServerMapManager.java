@@ -127,6 +127,28 @@ public final class ServerMapManager implements MapManager {
         return WatheUtilsServerConfig.get().stageOriginPos();
     }
 
+    /**
+     * Where maps are pasted: the lobby play area's minimum corner, so a round happens in the
+     * yard the lobby already defines instead of a separate stage. Falls back to the configured
+     * stage origin before the lobby geometry is known.
+     */
+    public BlockPos pasteOrigin() {
+        Box yard = lobbyPlayArea();
+        if (yard == null) return stageOrigin();
+        return new BlockPos((int) Math.floor(yard.minX), (int) Math.floor(yard.minY),
+                (int) Math.floor(yard.minZ));
+    }
+
+    /** The lobby play area: the saved snapshot if there is one, else the live component. */
+    public Box lobbyPlayArea() {
+        if (savedPlayArea == null) {
+            loadLobbySnapshot();
+        }
+        if (savedPlayArea != null) return savedPlayArea;
+        MapVariablesWorldComponent areas = liveComponent();
+        return areas == null ? null : areas.getPlayArea();
+    }
+
     @Override
     public void setStageOrigin(BlockPos pos) {
         WatheUtilsServerConfig.get().setStageOrigin(pos);
@@ -174,7 +196,7 @@ public final class ServerMapManager implements MapManager {
         }
 
         long startedAt = System.nanoTime();
-        BlockPos origin = stageOrigin();
+        BlockPos origin = pasteOrigin();
         NbtCompound tag = map.structure();
         ServerWorld world = minecraftServer.getOverworld();
 
@@ -254,7 +276,7 @@ public final class ServerMapManager implements MapManager {
         }
         ServerWorld world = minecraftServer.getOverworld();
         MapVariables variables = map.variables();
-        BlockPos origin = stageOrigin();
+        BlockPos origin = pasteOrigin();
         MapVariablesWorldComponent areas = MapVariablesWorldComponent.KEY.get(world);
         snapshotLobby(areas);
 

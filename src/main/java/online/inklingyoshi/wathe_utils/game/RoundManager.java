@@ -70,6 +70,9 @@ public final class RoundManager {
 
     private static final int TICKS_PER_SECOND = 20;
 
+    /** How far apart players on the same arrival anchor are placed during warmup. */
+    private static final double SPREAD_BLOCKS = 2.0;
+
     /** How long STARTING waits for Wathe to initialize the round before giving up. */
     private static final int INITIALIZE_WATCHDOG_TICKS = 5 * TICKS_PER_SECOND;
 
@@ -484,29 +487,39 @@ public final class RoundManager {
     /**
      * Teleports the frozen roster onto the staged map's arrival points.
      *
-     * <p>Runs when {@code WARMUP} starts and again right before the round is handed to
-     * Wathe, so the players the vote counted stand inside the play area when Wathe reads
-     * its roster. {@link #swapReadyAreaForStart} keeps the ready-area read inside that same
-     * window the play area, or Wathe would drop everyone standing in the arena.
+     * <p>Runs when {@code WARMUP} starts. {@link #swapReadyAreaForStart} keeps the ready-area
+     * read the play area from then on, so the start needs no second teleport: Wathe reads
+     * exactly the players standing on the map. Several players on one anchor are spread two
+     * blocks apart inside the map's play area instead of stacking.
      *
      * @return the number of players moved to an arrival point
      */
     private int stageRosterOnArrivals(MinecraftServer minecraftServer, MapDefinition map) {
         ServerWorld overworld = minecraftServer.getOverworld();
         if (overworld == null || stagedRoster.isEmpty()) return 0;
-        BlockPos origin = MapServices.manager().stageOrigin();
+        BlockPos origin = ServerMapManager.get().pasteOrigin();
         List<MapPoint> points = map.variables().spawnPoints();
+        Box play = map.variables().playArea();
         int index = 0;
         int staged = 0;
         for (UUID playerId : stagedRoster) {
             ServerPlayerEntity player = minecraftServer.getPlayerManager().getPlayer(playerId);
             if (player == null) continue;
-            MapPoint point = points.get(index % points.size());
+            int anchor = index % points.size();
+            int slot = index / points.size();
+            MapPoint point = points.get(anchor);
             Vec3i offset = point.offset();
-            player.teleport(overworld,
-                    origin.getX() + offset.getX() + 0.5,
-                    origin.getY() + offset.getY(),
-                    origin.getZ() + offset.getZ() + 0.5,
+            double x = origin.getX() + offset.getX() + 0.5 + (slot % 4 - 1.5) * SPREAD_BLOCKS;
+            double z = origin.getZ() + offset.getZ() + 0.5 + (slot / 4) * SPREAD_BLOCKS;
+            if (play != null) {
+                double minX = origin.getX() + play.minX + 0.5;
+                double maxX = origin.getX() + play.maxX - 0.5;
+                double minZ = origin.getZ() + play.minZ + 0.5;
+                double maxZ = origin.getZ() + play.maxZ - 0.5;
+                x = Math.max(minX, Math.min(maxX, x));
+                z = Math.max(minZ, Math.min(maxZ, z));
+            }
+            player.teleport(overworld, x, origin.getY() + offset.getY(), z,
                     point.yaw(), point.pitch());
             index++;
             staged++;
@@ -607,15 +620,8 @@ public final class RoundManager {
         }
         GameMode mode = resolveMode(map);
         MapEffect effect = resolveEffect(map);
-        // The start window: Wathe counts its roster through the ready area, so the play
-        // area answers that read while the round is handed over and initialized.
-        swapReadyAreaForStart(minecraftServer);
-        int staged = stageRosterOnArrivals(minecraftServer, map);
-        if (staged > 0) {
-            WatheUtils.LOGGER.info(
-                    "Staged {} participant(s) at the map arrival points for the round start",
-                    staged);
-        }
+        // No teleport here: warmup already placed the roster on the map and the ready area
+        // answers with the play area, so Wathe reads exactly those players.
         setPhase(GamePhase.STARTING, 0, "starting " + map.id());
 
         internalStart = true;
@@ -825,12 +831,19 @@ public final class RoundManager {
         }
         if (phase != GamePhase.PASTING) return false;
 
-        // Wathe is not started yet: the lobby sees the pasted map during WARMUP and only
-        // receives roles when startWatheRound hands the map over. The roster stays where it
-        // is for the whole countdown (in the lobby, on the train); it is only moved to the
-        // map's arrival points right before the handover, because the arena view is not
-        // worth taking the lobby away from the players waiting out the timer.
+        // Wathe is not started yet. The map is pasted into the lobby's play area, so the
+        // round happens where the lobby says it does. Keep the roster where it is (in the
+        // lobby, on the train) and only move it into the map right before the handover:
+        // the arena view is not worth taking the lobby away from the players waiting.
         setPhase(GamePhase.WARMUP, warmupSeconds() * TICKS_PER_SECOND, "map pasted");
+        // The start window: Wathe counts its roster through the ready area, so from now on
+        // the play area answers that read, and the roster is placed on the map's arrivals.
+        swapReadyAreaForStart(minecraftServer);
+        int staged = stageRosterOnArrivals(minecraftServer, map);
+        if (staged > 0) {
+            WatheUtils.LOGGER.info(
+                    "Staged {} participant(s) on the map for warmup", staged);
+        }
         WatheUtils.LOGGER.info("Map {} pasted; warmup started", map.id());
         return true;
     }
