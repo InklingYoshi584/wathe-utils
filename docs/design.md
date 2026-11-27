@@ -271,9 +271,11 @@ stateDiagram-v2
 - Save block GUI is one 340×224 screen with four tabs (Map, Rooms, Items, Look) and a Save
   button that stays visible at the bottom on every tab:
   - Map: id (slug, collision suffix), name, author, the time preset (Day 6000 / Sunset
-    12800 / Night 18000 as a cycle button), the recommended player-range
-    slider, and the motion (still / train) and doors (open / locked) selectors, plus
-    the arrival count readout and the play-area hint (the play area is the wand selection).
+    12800 / Night 18000 as a cycle button), the starting game mode
+    (Murder / Discovery / Loose Ends as a cycle button that keeps all three enabled), the
+    recommended player-range slider, and the motion (still / train) and doors
+    (open / locked) selectors, plus the arrival count readout and the play-area hint (the
+    play area is the wand selection).
   - Rooms: the map's sorted door key list shown as two columns of six rows with wheel
     scrolling, each row with Remove, a text field plus Add (trim, reject empty and
     case-sensitive duplicates), Clear all, and Scan.
@@ -563,10 +565,11 @@ the Carpet fake-player flow; editor-phase acceptance does not depend on a live r
 
 Editor screen: one 420×224 tabbed `HandledScreen` with four 80px tabs
 (Map/Rooms/Items/Look). The Map tab has text fields for id, name and author, a Time cycle
-button (Day 6000 / Sunset 12800 / Night 18000), motion (still/train) and doors
-(open/locked) cycle buttons, the two-handle recommended-player-range slider, the arrival
-count readout and the play-area hint. The Rooms tab shows the sorted door-key list as
-two columns of six rows with wheel scrolling and a per-row Remove button, a text field with
+button (Day 6000 / Sunset 12800 / Night 18000), a starting-mode cycle button (Murder /
+Discovery / Loose Ends), motion (still/train) and doors (open/locked) cycle buttons, the
+two-handle recommended-player-range slider, the arrival count readout and the play-area
+hint. The Rooms tab shows the sorted door-key list as two columns of six rows with wheel
+scrolling and a per-row Remove button, a text field with
 Add (trim; reject empty and case-sensitive duplicates), Clear all, and Scan; overflow is
 reported as a count line, not a truncated list. Scan uses the map's selection, loads those
 chunks (capped at 1024), collects Wathe `DoorBlockEntity` key names, merges unique names,

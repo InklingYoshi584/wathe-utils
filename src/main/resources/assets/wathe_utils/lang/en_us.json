@@ -4,7 +4,7 @@
   "item.wathe_utils.editor_wand.mode.selection": "Mode: Selection",
   "item.wathe_utils.editor_wand.mode.arrival": "Mode: Arrival",
   "item.wathe_utils.editor_wand.hint.selection": "Left-click corner A / right-click corner B",
-  "item.wathe_utils.editor_wand.hint.arrival": "Left-click a block to add an arrival point",
+  "item.wathe_utils.editor_wand.hint.arrival": "Left-click a block to add or remove an arrival point",
   "block.wathe_utils.map_editor": "Map Editor",
   "block.wathe_utils.map_editor.tooltip": "Right-click with an empty hand to edit and save a map.",
   "command.wathe_utils.root": "Wathe Utils map and stage commands",

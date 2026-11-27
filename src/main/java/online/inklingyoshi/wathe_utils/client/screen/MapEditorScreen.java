@@ -62,6 +62,12 @@ public final class MapEditorScreen extends HandledScreen<MapEditorScreenHandler>
             + WatheGameModes.DISCOVERY_ID + "," + WatheGameModes.LOOSE_ENDS_ID;
     private static final String DEFAULT_MODE = WatheGameModes.MURDER_ID.toString();
 
+    /** Modes the Mode button cycles; every new draft enables all of them. */
+    private static final String[] MODE_IDS = {
+            WatheGameModes.MURDER_ID.toString(),
+            WatheGameModes.DISCOVERY_ID.toString(),
+            WatheGameModes.LOOSE_ENDS_ID.toString()};
+
     private enum Tab {
         MAP("Map"),
         ROOMS("Rooms"),
@@ -213,6 +219,7 @@ public final class MapEditorScreen extends HandledScreen<MapEditorScreenHandler>
     private ButtonWidget chooseBackgroundButton;
     private PlayerRangeSlider playersSlider;
     private ButtonWidget timeButton;
+    private ButtonWidget modeButton;
     private ButtonWidget motionButton;
     private ButtonWidget steelDoorsButton;
 
@@ -296,11 +303,20 @@ public final class MapEditorScreen extends HandledScreen<MapEditorScreenHandler>
                 .build();
         addDrawableChild(timeButton);
 
-        playersSlider = new PlayerRangeSlider(x + LEFT_FIELD_X, y + MAP_PLAYER_ROW_Y,
+        playersSlider = new PlayerRangeSlider(x + RIGHT_FIELD_X, y + MAP_PLAYER_ROW_Y,
                 FIELD_W, FIELD_H, 1, 24, minPlayers, maxPlayers);
         playersSlider.setTooltip(Tooltip.of(Text.literal(
                 "Recommended player range for this map; 24 means 24 or more.")));
         addDrawableChild(playersSlider);
+
+        modeButton = ButtonWidget.builder(modeText(), button -> {
+            defaultMode = nextMode(defaultMode);
+            button.setMessage(modeText());
+        }).dimensions(x + LEFT_FIELD_X, y + MAP_PLAYER_ROW_Y, FIELD_W, FIELD_H)
+                .tooltip(Tooltip.of(Text.literal(
+                        "Game mode the round starts in; the other modes stay available.")))
+                .build();
+        addDrawableChild(modeButton);
 
         motionButton = ButtonWidget.builder(motionText(), button -> {
             boolean moving = isMovingEffect(mapEffect);
@@ -331,6 +347,36 @@ public final class MapEditorScreen extends HandledScreen<MapEditorScreenHandler>
 
     private Text steelDoorsText() {
         return Text.literal(steelDoorsLocked ? "Doors: Locked" : "Doors: Open");
+    }
+
+    private Text modeText() {
+        return Text.literal("Mode: " + modeLabel(defaultMode));
+    }
+
+    /** Cycles the starting mode through the three modes every map enables. */
+    private static String nextMode(String current) {
+        for (int i = 0; i < MODE_IDS.length; i++) {
+            if (MODE_IDS[i].equals(current)) return MODE_IDS[(i + 1) % MODE_IDS.length];
+        }
+        return MODE_IDS[0];
+    }
+
+    private static String modeLabel(String id) {
+        String path = id == null ? "" : id.substring(id.indexOf(':') + 1);
+        return switch (path) {
+            case "murder" -> "Murder";
+            case "discovery" -> "Discovery";
+            case "loose_ends" -> "Loose Ends";
+            default -> path.isEmpty() ? "Murder" : path;
+        };
+    }
+
+    /** The draft's enabled-mode list with {@code mode} guaranteed to be in it. */
+    private static String withMode(String csv, String mode) {
+        for (String part : csv.split(",")) {
+            if (part.trim().equals(mode)) return csv;
+        }
+        return csv.isBlank() ? mode : csv + "," + mode;
     }
 
     private void createRoomWidgets() {
@@ -488,6 +534,7 @@ public final class MapEditorScreen extends HandledScreen<MapEditorScreenHandler>
             playersSlider.setRange(minPlayers, maxPlayers);
         }
         if (timeButton != null) timeButton.setMessage(timeText());
+        if (modeButton != null) modeButton.setMessage(modeText());
         refreshRoomWidgets();
     }
 
@@ -504,6 +551,7 @@ public final class MapEditorScreen extends HandledScreen<MapEditorScreenHandler>
         setWidgetVisible(nameBox, map);
         setWidgetVisible(authorBox, map);
         setWidgetVisible(timeButton, map);
+        setWidgetVisible(modeButton, map);
         setWidgetVisible(motionButton, map);
         setWidgetVisible(steelDoorsButton, map);
         setWidgetVisible(playersSlider, map);
@@ -840,7 +888,7 @@ public final class MapEditorScreen extends HandledScreen<MapEditorScreenHandler>
         return new MapEditorState(
                 mapId, mapName, author, iconPath, color,
                 textColor, fallbackColor, blurhash, iconBytes, backgroundBytes,
-                low, high, timeOfDay, modesCsv, defaultMode, rooms,
+                low, high, timeOfDay, withMode(modesCsv, defaultMode), defaultMode, rooms,
                 mapEffect, steelDoorsLocked,
                 readoutArrivalCount, readoutHasSelection);
     }
@@ -1046,7 +1094,8 @@ public final class MapEditorScreen extends HandledScreen<MapEditorScreenHandler>
         drawLabel(context, "Id", LEFT_LABEL_X, MAP_ROW_Y);
         drawLabel(context, "Name", RIGHT_LABEL_X, MAP_ROW_Y);
         drawLabel(context, "Author", LEFT_LABEL_X, MAP_ROW_Y + MAP_ROW_PITCH);
-        drawLabel(context, "Players", LEFT_LABEL_X, MAP_PLAYER_ROW_Y);
+        drawLabel(context, "Mode", LEFT_LABEL_X, MAP_PLAYER_ROW_Y);
+        drawLabel(context, "Players", RIGHT_LABEL_X, MAP_PLAYER_ROW_Y);
         context.drawText(textRenderer, "Arrival points: " + readoutArrivalCount,
                 LEFT_LABEL_X, MAP_ARRIVALS_Y, 0x404040, false);
         context.drawText(textRenderer,
