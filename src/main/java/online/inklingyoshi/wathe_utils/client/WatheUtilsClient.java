@@ -41,7 +41,7 @@ public class WatheUtilsClient implements ClientModInitializer {
                 // One component per line: a newline inside a single text is rendered as a
                 // control glyph in tooltips, it does not break the line.
                 String mode = ClientAnchorsState.mode();
-                if (!mode.equals("arrival") && !mode.equals("spectator")) {
+                if (!mode.equals("arrival")) {
                     mode = "selection";
                 }
                 lines.add(Text.translatable("item.wathe_utils.editor_wand.mode." + mode)
@@ -79,7 +79,6 @@ public class WatheUtilsClient implements ClientModInitializer {
             MatrixStack matrices = context.matrixStack();
             BlockPos a = ClientSelectionState.a();
             BlockPos b = ClientSelectionState.b();
-            BlockPos spectator = ClientAnchorsState.spectator();
             List<BlockPos> arrivals = ClientAnchorsState.arrivals();
 
             // Draw every fill first, then the wireframes: fetching a buffer for another layer
@@ -89,11 +88,6 @@ public class WatheUtilsClient implements ClientModInitializer {
                 fillBox(filled, matrices,
                         selectionBox(a, b).offset(-camera.x, -camera.y, -camera.z),
                         0.25f, 0.85f, 1.0f, 0.16f);
-            }
-            if (spectator != null) {
-                fillBox(filled, matrices,
-                        new Box(spectator).expand(0.05).offset(-camera.x, -camera.y, -camera.z),
-                        0.85f, 0.3f, 1.0f, 0.3f);
             }
             for (BlockPos arrival : arrivals) {
                 fillBox(filled, matrices,
@@ -111,10 +105,6 @@ public class WatheUtilsClient implements ClientModInitializer {
                 if (corner == null) continue;
                 Box marker = new Box(corner).offset(-camera.x, -camera.y, -camera.z);
                 WorldRenderer.drawBox(matrices, lines, marker, 1.0f, 0.85f, 0.2f, 1.0f);
-            }
-            if (spectator != null) {
-                Box marker = new Box(spectator).expand(0.05).offset(-camera.x, -camera.y, -camera.z);
-                WorldRenderer.drawBox(matrices, lines, marker, 0.9f, 0.4f, 1.0f, 1.0f);
             }
             for (BlockPos arrival : arrivals) {
                 Box marker = new Box(arrival).expand(0.05).offset(-camera.x, -camera.y, -camera.z);

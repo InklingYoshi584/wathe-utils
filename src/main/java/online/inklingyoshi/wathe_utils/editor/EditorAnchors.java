@@ -15,9 +15,9 @@ import java.util.UUID;
 
 /**
  * Wand modes and the anchors they collect. The wand's selection mode sets the two selection
- * corners; sneak-right-click cycles through arrival and spectator modes, where left-click
- * records an arrival point (several allowed, spread evenly at round start) or the spectator
- * point on top of the clicked block.
+ * corners; sneak-right-click cycles to arrival mode, where left-click records an arrival
+ * point (several allowed, spread evenly at round start) on top of the clicked block. The
+ * spectator spawn is Wathe's own, so the wand does not collect one.
  *
  * <p>The anchors belong to the editor block the wand is bound to, so they persist with the
  * map document. Only the wand mode is per player and in memory, dropped when the player
@@ -27,8 +27,7 @@ public final class EditorAnchors {
 
     public enum Mode {
         SELECT,
-        ARRIVAL,
-        SPECTATOR
+        ARRIVAL
     }
 
     private static final Map<UUID, Mode> MODES = new HashMap<>();
@@ -55,8 +54,7 @@ public final class EditorAnchors {
     public static Mode cycle(ServerPlayerEntity player) {
         Mode next = switch (mode(player)) {
             case SELECT -> Mode.ARRIVAL;
-            case ARRIVAL -> Mode.SPECTATOR;
-            case SPECTATOR -> Mode.SELECT;
+            case ARRIVAL -> Mode.SELECT;
         };
         MODES.put(player.getUuid(), next);
         sync(player);
@@ -110,20 +108,10 @@ public final class EditorAnchors {
         sync(player);
     }
 
-    public static void setSpectator(ServerPlayerEntity player, BlockPos pos) {
-        EditorSelection.boundEditor(player).ifPresent(editor -> editor.setSpectatorPos(pos));
-        sync(player);
-    }
-
-    public static BlockPos spectator(ServerPlayerEntity player) {
-        return EditorSelection.boundEditor(player)
-                .map(MapEditorBlockEntity::spectatorPos)
-                .orElse(null);
-    }
-
     /** Sends the current anchors and mode to the client so the markers and tooltip stay in step. */
     private static void sync(ServerPlayerEntity player) {
-        EditorNetwork.sendAnchors(player, arrivals(player), spectator(player),
+        // No spectator argument: the wand collects no spectator point, so the client marker clears.
+        EditorNetwork.sendAnchors(player, arrivals(player), null,
                 mode(player).name().toLowerCase(Locale.ROOT));
     }
 

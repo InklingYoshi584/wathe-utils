@@ -3,7 +3,6 @@ package online.inklingyoshi.wathe_utils.network;
 import io.netty.handler.codec.DecoderException;
 import net.minecraft.network.PacketByteBuf;
 import net.minecraft.util.Identifier;
-import net.minecraft.util.math.BlockPos;
 import online.inklingyoshi.wathe_utils.block.entity.MapEditorBlockEntity;
 
 import java.util.ArrayList;
@@ -16,10 +15,9 @@ import java.util.Objects;
  * slots. Rooms are included because they have no slot backing. The icon and background
  * image bytes are capped so a malformed packet cannot allocate an unbounded array.
  *
- * <p>The selection, arrivals and spectator anchor live in the block entity and are owned
- * by the wand, so they are readouts here: {@code arrivalCount}, {@code spectator} and
- * {@code hasSelection} are sent to the screen but never written back by
- * {@link #applyTo(MapEditorBlockEntity)}.
+ * <p>The selection and arrivals live in the block entity and are owned by the wand, so
+ * they are readouts here: {@code arrivalCount} and {@code hasSelection} are sent to the
+ * screen but never written back by {@link #applyTo(MapEditorBlockEntity)}.
  */
 public record MapEditorState(
         String mapId,
@@ -41,7 +39,6 @@ public record MapEditorState(
         String mapEffect,
         boolean steelDoorsLocked,
         int arrivalCount,
-        BlockPos spectator,
         boolean hasSelection
 ) {
     private static final int MAX_STRING = 4096;
@@ -102,7 +99,6 @@ public record MapEditorState(
                 editor.mapEffect().toString(),
                 editor.steelDoorsLocked(),
                 editor.arrivals().size(),
-                editor.spectatorPos(),
                 editor.selectionA() != null && editor.selectionB() != null);
     }
 
@@ -151,7 +147,6 @@ public record MapEditorState(
         buf.writeString(mapEffect, MAX_STRING);
         buf.writeBoolean(steelDoorsLocked);
         buf.writeInt(arrivalCount);
-        writePos(buf, spectator);
         buf.writeBoolean(hasSelection);
     }
 
@@ -176,7 +171,6 @@ public record MapEditorState(
                 buf.readString(MAX_STRING),
                 buf.readBoolean(),
                 buf.readInt(),
-                readPos(buf),
                 buf.readBoolean());
     }
 
@@ -205,15 +199,6 @@ public record MapEditorState(
         byte[] bytes = new byte[length];
         buf.readBytes(bytes);
         return bytes;
-    }
-
-    private static void writePos(PacketByteBuf buf, BlockPos pos) {
-        buf.writeBoolean(pos != null);
-        if (pos != null) buf.writeBlockPos(pos);
-    }
-
-    private static BlockPos readPos(PacketByteBuf buf) {
-        return buf.readBoolean() ? buf.readBlockPos() : null;
     }
 
     private static List<Identifier> parseModes(String csv) {

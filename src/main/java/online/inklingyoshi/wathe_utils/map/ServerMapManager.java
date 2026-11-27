@@ -508,11 +508,9 @@ public final class ServerMapManager implements MapManager {
                 Vec3d.of(origin).add(arrivalOffset.getX(), arrivalOffset.getY(), arrivalOffset.getZ()),
                 arrival.yaw(), arrival.pitch()));
 
-        MapPoint spectator = variables.spectator();
-        Vec3i spectatorOffset = spectator.offset();
-        areas.setSpectatorSpawnPos(new MapVariablesWorldComponent.PosWithOrientation(
-                Vec3d.of(origin).add(spectatorOffset.getX(), spectatorOffset.getY(), spectatorOffset.getZ()),
-                spectator.yaw(), spectator.pitch()));
+        // The map's spectator field still exists for the file format, but nothing authors it:
+        // it mirrors the primary arrival. Applying a map must not overwrite Wathe's own
+        // spectator spawn, so the lobby component value survives every round.
 
         // Wathe shifts participants by playAreaOffset in its own initializer; we teleport
         // ourselves, so the area is stored in absolute stage coordinates and the offset is zero.

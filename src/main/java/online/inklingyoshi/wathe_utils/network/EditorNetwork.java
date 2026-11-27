@@ -105,8 +105,10 @@ public final class EditorNetwork {
     }
 
     /**
-     * Mirrors the player's wand anchors and mode to their client for the arrival and spectator
-     * markers and the wand tooltip.
+     * Mirrors the player's wand anchors and mode to their client for the arrival markers and
+     * the wand tooltip. {@code spectator} is always null now that the wand collects only
+     * arrivals; the payload's optional spectator slot is kept so an absent marker clears the
+     * client's previous one.
      */
     public static void sendAnchors(ServerPlayerEntity player, List<BlockPos> arrivals,
                                    BlockPos spectator, String mode) {

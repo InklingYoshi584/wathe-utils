@@ -169,24 +169,21 @@ public final class MapSaver {
         // The first recorded arrival is the primary one; the rest become extra spawn points.
         List<BlockPos> anchors = editor.arrivals();
         BlockPos arrivalSource = anchors.isEmpty() ? null : anchors.getFirst();
-        BlockPos spectatorSource = editor.spectatorPos();
-        if (arrivalSource == null || spectatorSource == null) {
-            return fail(player, List.of("Record an arrival point and a spectator point."), announce);
+        if (arrivalSource == null) {
+            return fail(player, List.of("Record an arrival point."), announce);
         }
         BlockPos arrivalPos = freeSpot(player.getServerWorld(),
                 arrivalSource, min, max);
         if (arrivalPos == null) {
             return fail(player, List.of("The arrival point has no free space above it."), announce);
         }
-        BlockPos spectatorPos = freeSpot(player.getServerWorld(),
-                spectatorSource, min, max);
-        if (spectatorPos == null) {
-            return fail(player, List.of("The spectator point has no free space above it."), announce);
-        }
         // The save block stores the recorded positions; facing comes from the author at
         // the moment of saving because the editor does not persist separate rotations.
         MapPoint arrival = pointAt(arrivalPos, min, player);
-        MapPoint spectator = pointAt(spectatorPos, min, player);
+        // The map format still requires a spectator point, but the editor no longer authors
+        // one: Wathe's own spectator spawn is used in game, so the field mirrors the primary
+        // arrival at the same position, yaw and pitch and the file stays valid.
+        MapPoint spectator = arrival;
 
         String name = editor.mapName().isBlank() ? path : editor.mapName().trim();
         String author = editor.author().isBlank() ? player.getName().getString() : editor.author().trim();

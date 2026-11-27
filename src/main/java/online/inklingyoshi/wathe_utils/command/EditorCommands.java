@@ -79,9 +79,7 @@ public final class EditorCommands {
                 .then(literal("anchor")
                         .requires(admin())
                         .then(literal("arrival")
-                                .executes(context -> setAnchor(context, false)))
-                        .then(literal("spectator")
-                                .executes(context -> setAnchor(context, true))))
+                                .executes(EditorCommands::setAnchor)))
                 .then(literal("map")
                         .then(literal("save")
                                 .requires(admin())
@@ -219,10 +217,10 @@ public final class EditorCommands {
     }
 
     /**
-     * Applies the wand's arrival or spectator action at the block the player looks at, so the
-     * anchors can be set from chat or a script when clicking is not convenient.
+     * Applies the wand's arrival action at the block the player looks at, so the anchor can be
+     * set from chat or a script when clicking is not convenient.
      */
-    private static int setAnchor(CommandContext<ServerCommandSource> context, boolean spectator) {
+    private static int setAnchor(CommandContext<ServerCommandSource> context) {
         ServerCommandSource source = context.getSource();
         ServerPlayerEntity player = source.getPlayer();
         if (player == null) {
@@ -240,29 +238,23 @@ public final class EditorCommands {
             return 0;
         }
         BlockPos top = target.get().up();
-        if (spectator) {
-            EditorAnchors.setSpectator(player, top);
-            source.sendFeedback(() -> Text.literal(
-                            "Spectator point on top of " + format(target.get()) + ".")
+        EditorAnchors.toggleArrival(player, top).ifPresent(added -> {
+            int count = EditorAnchors.arrivals(player).size();
+            source.sendFeedback(() -> Text.literal(added
+                            ? "Arrival point " + count + " on top of " + format(target.get()) + "."
+                            : "Arrival point removed from " + format(target.get())
+                                    + " (" + count + " left).")
                     .formatted(Formatting.AQUA), false);
-        } else {
-            EditorAnchors.toggleArrival(player, top).ifPresent(added -> {
-                int count = EditorAnchors.arrivals(player).size();
-                source.sendFeedback(() -> Text.literal(added
-                                ? "Arrival point " + count + " on top of " + format(target.get()) + "."
-                                : "Arrival point removed from " + format(target.get())
-                                        + " (" + count + " left).")
-                        .formatted(Formatting.AQUA), false);
-            });
-        }
+        });
         return 1;
     }
 
     /**
      * Saves the current selection with command defaults for the fields the (deferred) save
-     * GUI would otherwise collect: arrival/spectator at the author's position when it is
-     * inside the selection, otherwise at the selection minimum; murder, discovery and
-     * loose ends enabled; 2-12 players; generic map effect; keep time and weather.
+     * GUI would otherwise collect: the arrival at the author's position when it is inside
+     * the selection, otherwise at the selection minimum; murder, discovery and loose ends
+     * enabled; 2-12 players; generic map effect; keep time and weather. The map's spectator
+     * field mirrors that arrival, so the file stays valid.
      */
     private static int saveMap(CommandContext<ServerCommandSource> context) {
         ServerCommandSource source = context.getSource();
@@ -278,9 +270,9 @@ public final class EditorCommands {
         editor.setMapName(name);
 
         List<BlockPos> savedAnchors = editor.arrivals();
-        BlockPos marker = savedAnchors.isEmpty() ? editor.spectatorPos() : savedAnchors.getFirst();
+        BlockPos marker = savedAnchors.isEmpty() ? player.getBlockPos() : savedAnchors.getFirst();
         source.sendFeedback(() -> Text.literal("Saving " + id
-                        + " with command defaults: arrival and spectator at " + format(marker)
+                        + " with command defaults: arrival at " + format(marker)
                         + ", modes murder/discovery/loose_ends, players "
                         + DEFAULT_MIN_PLAYERS + "-" + DEFAULT_MAX_PLAYERS + ".")
                 .formatted(Formatting.GRAY), false);
@@ -305,12 +297,10 @@ public final class EditorCommands {
                     ? player.getBlockPos()
                     : selection.min().orElse(player.getBlockPos());
         }
-        BlockPos spectatorMarker = EditorAnchors.spectator(player);
         // The block entity is the document: the saver reads the corners and anchors from it,
         // so a detached entity has to carry the wand's live state or the save fails as empty.
         editor.setSelection(selection.pos1(), selection.pos2());
         editor.setArrivals(anchors.isEmpty() ? List.of(marker) : anchors);
-        editor.setSpectatorPos(spectatorMarker == null ? marker : spectatorMarker);
         editor.setModes(List.of(
                 WatheGameModes.MURDER_ID,
                 WatheGameModes.DISCOVERY_ID,

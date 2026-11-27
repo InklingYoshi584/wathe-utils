@@ -39,8 +39,7 @@ public final class EditorClientNetwork {
 
         ClientPlayNetworking.registerGlobalReceiver(AnchorsS2CPayload.ID, (payload, context) ->
                 context.client().execute(() -> ClientAnchorsState.accept(
-                        payload.hasSpectator(), payload.spectator(), payload.arrivals(),
-                        payload.mode())));
+                        payload.arrivals(), payload.mode())));
 
         ClientPlayNetworking.registerGlobalReceiver(RoomsS2CPayload.ID, (payload, context) ->
                 context.client().execute(() -> {

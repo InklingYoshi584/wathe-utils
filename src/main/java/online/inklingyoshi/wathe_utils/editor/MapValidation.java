@@ -55,13 +55,6 @@ public final class MapValidation {
             }
         }
 
-        BlockPos spectator = editor.spectatorPos();
-        if (spectator == null) {
-            problems.add("Record a spectator point.");
-        } else if (selection.isComplete() && !selection.contains(spectator)) {
-            problems.add("Spectator point must be inside the selection.");
-        }
-
         List<Identifier> modes = editor.modes();
         if (modes.isEmpty()) {
             problems.add("Enable at least one game mode.");

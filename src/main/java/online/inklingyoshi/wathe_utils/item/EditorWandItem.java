@@ -42,8 +42,8 @@ import java.util.UUID;
  * right-clicking an editor block while unbound binds the wand to it, and every later
  * selection or anchor edit is written to that block. Sneak-right-click cycles the wand
  * mode. In selection mode a left-click sets corner A and a right-click sets corner B; in
- * arrival and spectator mode a left-click records the point on top of the clicked block.
- * A bound wand passes on editor blocks so their screen opens as usual.
+ * arrival mode a left-click records the point on top of the clicked block. A bound wand
+ * passes on editor blocks so their screen opens as usual.
  */
 public class EditorWandItem extends Item {
 
@@ -191,7 +191,7 @@ public class EditorWandItem extends Item {
      */
     public static void syncFocus(ServerPlayerEntity player, MapEditorBlockEntity editor) {
         EditorNetwork.sendSelection(player, editor.selectionA(), editor.selectionB());
-        EditorNetwork.sendAnchors(player, editor.arrivals(), editor.spectatorPos(), modeName(player));
+        EditorNetwork.sendAnchors(player, editor.arrivals(), null, modeName(player));
     }
 
     /**
@@ -244,9 +244,8 @@ public class EditorWandItem extends Item {
 
     private static void applyAt(ServerPlayerEntity player, BlockPos pos) {
         switch (EditorAnchors.mode(player)) {
-            case ARRIVAL, SPECTATOR -> player.sendMessage(Text.literal(
-                            "Left-click to set the " + (EditorAnchors.mode(player) == EditorAnchors.Mode.ARRIVAL
-                                    ? "arrival point" : "spectator point") + " on top of a block.")
+            case ARRIVAL -> player.sendMessage(Text.literal(
+                            "Left-click to set the arrival point on top of a block.")
                     .formatted(Formatting.GRAY), true);
             case SELECT -> {
                 EditorSelection.setPos2(player, pos);
@@ -259,7 +258,6 @@ public class EditorWandItem extends Item {
         String label = switch (mode) {
             case SELECT -> "selection corners";
             case ARRIVAL -> "arrival points (" + EditorAnchors.arrivals(player).size() + ")";
-            case SPECTATOR -> "spectator point";
         };
         player.sendMessage(Text.literal("Wand mode: " + label + " - left-click to apply")
                 .formatted(Formatting.AQUA), true);
@@ -270,8 +268,8 @@ public class EditorWandItem extends Item {
      * current mode instead of starting to break the block. An unbound wand leaves vanilla
      * mining alone. Registered by {@link EditorContent}.
      *
-     * <p>Arrival and spectator points are stored one block above the clicked block so a player
-     * teleported there stands on its top face.
+     * <p>Arrival points are stored one block above the clicked block so a player teleported
+     * there stands on its top face.
      */
     public static ActionResult onAttackBlock(PlayerEntity player, World world, Hand hand, BlockPos pos, Direction direction) {
         // Only the wand takes over left-click; every other held item keeps vanilla breaking.
@@ -313,14 +311,6 @@ public class EditorWandItem extends Item {
                                             + " (" + count + " left).")
                             .formatted(Formatting.AQUA), added);
                 });
-            }
-            case SPECTATOR -> {
-                if (!top.equals(EditorAnchors.spectator(serverPlayer))) {
-                    EditorAnchors.setSpectator(serverPlayer, top);
-                    serverPlayer.sendMessage(Text.literal(
-                                    "Spectator point on top of " + format(pos) + ".")
-                            .formatted(Formatting.AQUA), false);
-                }
             }
         }
         return ActionResult.FAIL;

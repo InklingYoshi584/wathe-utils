@@ -96,7 +96,6 @@ public final class MapEditorScreen extends HandledScreen<MapEditorScreenHandler>
     private static final int MAP_ROW_Y = 48;
     private static final int MAP_ROW_PITCH = 24;
     private static final int MAP_PLAYER_ROW_Y = MAP_ROW_Y + MAP_ROW_PITCH * 3;
-    private static final int MAP_SPECTATOR_Y = 140;
     private static final int MAP_ARRIVALS_Y = 152;
     private static final int MAP_HINT_Y = 164;
 
@@ -189,7 +188,6 @@ public final class MapEditorScreen extends HandledScreen<MapEditorScreenHandler>
     private long awaitingVisualsSince;
     // Read-only copies of the server's anchor state; the wand owns the actual points.
     private int readoutArrivalCount;
-    private BlockPos readoutSpectator;
     private boolean readoutHasSelection;
     private String mapEffect = WatheMapEffects.GENERIC_ID.toString();
     private boolean steelDoorsLocked;
@@ -627,7 +625,6 @@ public final class MapEditorScreen extends HandledScreen<MapEditorScreenHandler>
         textColorHex = hexOf(textColor);
         fallbackColorHex = hexOf(fallbackColor);
         readoutArrivalCount = state.arrivalCount();
-        readoutSpectator = state.spectator();
         readoutHasSelection = state.hasSelection();
         minPlayers = Math.max(1, Math.min(24, state.minPlayers() > 0 ? state.minPlayers() : 1));
         maxPlayers = Math.max(minPlayers, Math.min(24, state.maxPlayers() > 0 ? state.maxPlayers() : 24));
@@ -845,7 +842,7 @@ public final class MapEditorScreen extends HandledScreen<MapEditorScreenHandler>
                 textColor, fallbackColor, blurhash, iconBytes, backgroundBytes,
                 low, high, timeOfDay, modesCsv, defaultMode, rooms,
                 mapEffect, steelDoorsLocked,
-                readoutArrivalCount, readoutSpectator, readoutHasSelection);
+                readoutArrivalCount, readoutHasSelection);
     }
 
     private void copyHeldItem() {
@@ -1050,8 +1047,6 @@ public final class MapEditorScreen extends HandledScreen<MapEditorScreenHandler>
         drawLabel(context, "Name", RIGHT_LABEL_X, MAP_ROW_Y);
         drawLabel(context, "Author", LEFT_LABEL_X, MAP_ROW_Y + MAP_ROW_PITCH);
         drawLabel(context, "Players", LEFT_LABEL_X, MAP_PLAYER_ROW_Y);
-        context.drawText(textRenderer, "Spectator: " + describe(readoutSpectator),
-                LEFT_LABEL_X, MAP_SPECTATOR_Y, 0x404040, false);
         context.drawText(textRenderer, "Arrival points: " + readoutArrivalCount,
                 LEFT_LABEL_X, MAP_ARRIVALS_Y, 0x404040, false);
         context.drawText(textRenderer,
@@ -1239,14 +1234,6 @@ public final class MapEditorScreen extends HandledScreen<MapEditorScreenHandler>
 
     private static int nextTimePreset(int ticks) {
         return TIME_PRESETS[(timeIndexOf(ticks) + 1) % TIME_PRESETS.length];
-    }
-
-    private static String describe(BlockPos pos) {
-        return pos == null ? "not set" : format(pos);
-    }
-
-    private static String format(BlockPos pos) {
-        return pos.getX() + " " + pos.getY() + " " + pos.getZ();
     }
 
     private static Integer parseColor(String raw) {

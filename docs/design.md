@@ -181,7 +181,7 @@ stateDiagram-v2
   the selected structure at the yard's minimum corner and applies that map's variables, so a
   round happens where the lobby itself defines its play area.
 - The lobby is fixed and never overwritten by map variables. Lobby geometry (play area,
-  spawn, spectator point, offset) is snapshotted to
+  spawn, Wathe's own spectator spawn, offset) is snapshotted to
   `config/wathe_utils-lobby-snapshot.json` when the first map is staged and restored on
   every round end and on `/wathe_utils unstage`, so an autosave can never persist the
   arena as the lobby. The yard's blocks are snapshotted once to
@@ -192,7 +192,10 @@ stateDiagram-v2
   bytes, background bytes, blurhash, and the static/legacy flags only imported or stock
   files carry), `variables` (relative coordinates; since the yard rewrite it also carries
   `mapEffect` and the additive `steelDoorsLocked`, which older files simply lack and read
-  as open), the vanilla structure tag, an `items` compound with the four role lists
+  as open. Its required `spectator` point is not authored: the saver writes the primary
+  arrival's position, yaw and pitch there so the file stays valid while in-game spectator
+  placement uses Wathe's own spectator spawn), the vanilla structure tag, an `items`
+  compound with the four role lists
   `all`/`civ`/`vigi`/`killer` (at most five stacks each), and a top-level `rooms` string
   list. Files under 5MB are written raw; larger files are gzip streams (a `compression`
   field records which). Format-1 files still load, but their flat `items` list is
@@ -205,9 +208,10 @@ stateDiagram-v2
   names (`DoorBlockEntity.getKeyName()`); no door positions or counts are stored.
 - Enabled state lives in the server config (`enabledMaps`), not in map files; every new map
   starts disabled and needs an explicit `/wathe_utils map enable <id>`.
-- Applying a map writes absolute `spectatorSpawnPos`, `playArea`, `spawnPos`, time and
-  weather, sets `playAreaOffset` to zero because teleporting is ours, and (with
-  `steelDoorsLocked`) jams the doors inside the pasted bounds. The map's play area is
+- Applying a map writes absolute `playArea`, `spawnPos`, time and weather, sets
+  `playAreaOffset` to zero because teleporting is ours, and (with `steelDoorsLocked`) jams
+  the doors inside the pasted bounds. It never writes `spectatorSpawnPos`: Wathe's own
+  spectator spawn, set from the lobby value, survives the whole round. The map's play area is
   always its selection box, so the two cannot disagree. Time is one of three presets — Day
   6000, Sunset 12800, Night 18000 — snapped on read (anything at or below 0, legacy `-1`
   included, is Day; other values pick the nearest preset, ties to the earlier one);
@@ -259,15 +263,17 @@ stateDiagram-v2
   rebind.
 - Two-point selection with the bound editor wand: left-click corner A, right-click corner B,
   air selection via raycast (default 64 blocks); `/wathe_utils pos1|pos2` accepts explicit
-  coordinates and writes to the same block entity. Corners, arrival points and the
-  spectator point are persisted in the map editor block entity, not per player. Wireframe
-  box, size and block count preview.
+  coordinates and writes to the same block entity. Sneak-right-click cycles the wand
+  between selection and arrival modes; arrival mode's left-click records an arrival point
+  (several allowed). Corners and arrival points are persisted in the map editor block
+  entity, not per player; no spectator point is authored. Wireframe box, size and block
+  count preview.
 - Save block GUI is one 340×224 screen with four tabs (Map, Rooms, Items, Look) and a Save
   button that stays visible at the bottom on every tab:
   - Map: id (slug, collision suffix), name, author, the time preset (Day 6000 / Sunset
     12800 / Night 18000 as a cycle button), the recommended player-range
     slider, and the motion (still / train) and doors (open / locked) selectors, plus
-    readouts of the spectator point and arrival count.
+    the arrival count readout and the play-area hint (the play area is the wand selection).
   - Rooms: the map's sorted door key list shown as two columns of six rows with wheel
     scrolling, each row with Remove, a text field plus Add (trim, reject empty and
     case-sensitive duplicates), Clear all, and Scan.
@@ -285,15 +291,15 @@ stateDiagram-v2
   and merges them into the list. When the selection is unset the player is told to set the
   wand corners; the client reports when the merged list is empty. The chat fallback
   `/wathe_utils scankeys` prints the same names.
-- Every selection corner, arrival point and spectator point change goes straight into the
-  bound block entity; only the wand mode is kept per player in memory. Closing the screen
+- Every selection corner and arrival point change goes straight into the bound block
+  entity; only the wand mode is kept per player in memory. Closing the screen
   (Esc) writes the current metadata, the four role lists and the room list to the block
   entity as a draft; it never writes a map file. Save is the only path that validates and
   writes the datapack file, and a successful save closes the screen.
-- Strict validation before saving: non-empty selection, every arrival point and the
-  spectator point inside the selection, at least one mode and a player limit. The play area
-  is the selection, so there is no separate area to validate. Failures list every problem
-  and block the save.
+- Strict validation before saving: non-empty selection, every arrival point inside the
+  selection, at least one mode and a player limit. No spectator point is validated or
+  required. The play area is the selection, so there is no separate area to validate.
+  Failures list every problem and block the save.
 - "Paste now" test button, only outside a game.
 - Saving requires creative mode. New maps are written as disabled; an op enables them with
   `/wathe_utils map enable <id>`. Disabled maps can still be started explicitly by an op.
@@ -375,7 +381,7 @@ stateDiagram-v2
 ## 13. Commands
 
 - Admin (`op level 2`, configurable):
-  `/wathe_utils forcestart|stop|skip|map <id>|map enable <id>|map disable <id>|map toggle <id>|map list|reload|config|editor [open]|stage|mode <id>|bind [<x> <y> <z>]|unbind|pos1|pos2|anchor (arrival|spectator)|scankeys`
+  `/wathe_utils forcestart|stop|skip|map <id>|map enable <id>|map disable <id>|map toggle <id>|map list|reload|config|editor [open]|stage|mode <id>|bind [<x> <y> <z>]|unbind|pos1|pos2|anchor arrival|scankeys`
 - `/wathe_utils lobby-area <from> <to>` (op 2) stores the lobby's play area and
   `/wathe_utils lobby-spawn` (op 2, player) stores the lobby spawn; both write the lobby
   snapshot (`config/wathe_utils-lobby-snapshot.json`). `/wathe_utils lobby-stock` (op 2)
@@ -394,8 +400,9 @@ stateDiagram-v2
   the wand to the looked-at map editor block (or the given position, which must hold a map
   editor block entity) and clears the binding again. It is the fallback and the only way to
   rebind the wand to a different block.
-- `/wathe_utils anchor arrival|spectator` (op 2, creative) applies the bound wand's anchor
-  action at the looked-at block, storing the point one block above it.
+- `/wathe_utils anchor arrival` (op 2, creative) applies the bound wand's arrival action at
+  the looked-at block, storing the point one block above it. There is no spectator anchor to
+  set: Wathe supplies its own spectator spawn.
 - `/wathe_utils scankeys` (op 2, creative) prints the distinct Wathe door key names in the
   selection of the player's bound map editor, reading loaded chunks only; it is the chat
   fallback for the editor's Rooms tab scan.
@@ -533,8 +540,8 @@ Commands, all using the shared `/wathe_utils` root registered through Fabric's
 - `/wathe_utils editor open` — op 2 and creative; opens the editor for a map editor block
   within 8 blocks (raycast target first, then the nearest block), so a script can drive the
   screen without a right-click.
-- `/wathe_utils anchor arrival|spectator` — op 2 and creative; applies the bound wand's
-  anchor action at the looked-at block, one block above it.
+- `/wathe_utils anchor arrival` — op 2 and creative; applies the bound wand's arrival action
+  at the looked-at block, one block above it.
 - `/wathe_utils reload` — reloads the server config and rescans the pool.
 
 Paste behavior: structures are placed with `StructurePlacementData.setIgnoreEntities(true)`
@@ -557,8 +564,8 @@ the Carpet fake-player flow; editor-phase acceptance does not depend on a live r
 Editor screen: one 420×224 tabbed `HandledScreen` with four 80px tabs
 (Map/Rooms/Items/Look). The Map tab has text fields for id, name and author, a Time cycle
 button (Day 6000 / Sunset 12800 / Night 18000), motion (still/train) and doors
-(open/locked) cycle buttons, the two-handle recommended-player-range slider, and readouts
-of the spectator point and arrival count. The Rooms tab shows the sorted door-key list as
+(open/locked) cycle buttons, the two-handle recommended-player-range slider, the arrival
+count readout and the play-area hint. The Rooms tab shows the sorted door-key list as
 two columns of six rows with wheel scrolling and a per-row Remove button, a text field with
 Add (trim; reject empty and case-sensitive duplicates), Clear all, and Scan; overflow is
 reported as a count line, not a truncated list. Scan uses the map's selection, loads those
@@ -584,17 +591,17 @@ screen. Esc or any other close sends the current metadata, the four role lists a
 list to the block entity as a draft without writing a file; the draft is accepted with op
 level 2, creative mode, the same world and within 8 blocks, and deliberately does not
 require the screen handler to still be open because the close packet can overtake it.
-Selection corners, arrivals and the spectator point are not part of the draft: the wand
-writes them into the block entity live, so the screen only displays them. On save the block
-entity's first arrival becomes the primary arrival and is omitted from the extra arrival
-list. Every field and button has a tooltip; the wand's tooltip shows its binding (or
+Selection corners and arrivals are not part of the draft: the wand writes them into the
+block entity live, so the screen only displays them. On save the block entity's first
+arrival becomes the primary arrival and is omitted from the extra arrival list; the map
+file's required spectator point is written as a copy of that primary arrival rather than
+authored separately. Every field and button has a tooltip; the wand's tooltip shows its binding (or
 `Unbound - right-click a map editor block to bind`) and current mode, and the map editor
 item also carries one. There is no icon capture and no weather field; the map effect and
 doors lock are cycle buttons on the Map tab. Icon paths are resource-pack assets; an empty
-path stores a map without an icon, and the mod ships no per-map icons. On save, arrival and
-spectator are nudged upward to the first two-block space inside the selection (both the
-feet and head blocks must be collision-free), and a point with no such space rejects the
-save.
+path stores a map without an icon, and the mod ships no per-map icons. On save, the arrival
+is nudged upward to the first two-block space inside the selection (both the feet and head
+blocks must be collision-free), and a point with no such space rejects the save.
 
 Map files are format 3. `items` is a compound of the four role lists (maximum five stacks
 each), and `rooms` is a top-level sorted, de-duplicated string list. Loading a format-1
@@ -608,23 +615,23 @@ player per second). Uploads use `wathe_utils:upload_map_image` with the same op-
 creative checks as the rest of the editor; the server verifies the PNG dimensions before
 storing and rejects oversize files.
 
-Wand modes: with the wand bound, left-click applies the current mode — it sets corner A,
+Wand modes: with the wand bound, left-click applies the current mode — it sets corner A or
 adds an arrival point on top of the clicked block (clicking that same block again removes
-it), or sets the spectator point on top of it. Right-click in selection mode sets corner B.
-Sneak-right-click cycles selection, arrival and spectator modes. The first recorded arrival
+it). Right-click in selection mode sets corner B. Sneak-right-click cycles only selection
+and arrival modes; no spectator point is collected or authored. The first recorded arrival
 is the map's primary arrival and every extra anchor is stored beside it;
 `MapVariables.spawnPoints` always lists the primary first, so `RoundGlue` and the warmup
 staging spread participants over the primary and every extra anchor round-robin. Validation
 requires every effective anchor inside the selection, and the saver writes the primary as
 `arrival` plus only the extra anchors as `arrivals`.
-Corners, arrivals and spectator are stored in the bound block entity, so they travel with
-the map rather than with the player; only the mode is per player. While a bound wand is
+Corners and arrivals are stored in the bound block entity, so they travel with the map
+rather than with the player; only the mode is per player. While a bound wand is
 held, the client draws the selection box and both corner markers from a small
 server-to-client selection payload. The wand's item tooltip shows the binding or
 `Unbound - right-click a map editor block to bind`, plus the current mode
 (`AnchorsS2CPayload` carries it, refreshed on every cycle and anchor change) and that
-mode's click actions; save validation checks the same effective arrival/spectator points
-the saver writes, so wand-collected anchors alone are enough.
+mode's click actions; save validation checks the same effective arrival points the saver
+writes, so wand-collected anchors alone are enough.
 
 `/wathe_utils status` (op 2) reports Wathe's game phase, role count, ready players, and the
 staged map; it exists so console-driven tests and admin checks do not need a client.
@@ -780,8 +787,9 @@ holds no item at all:
 | None | RUNNING, living participant | — | — | — |
 
 Right-click is contextual on the server. During `RUNNING` it puts a spectator-side holder
-into spectator mode and teleports them to the map's spectator spawn in the overworld, with
-an action-bar error when the map has no spectator point; a living participant has no item,
+into spectator mode and teleports them to Wathe's own spectator spawn in the overworld
+(`MapVariablesWorldComponent.getSpectatorSpawnPos`, never written by map application), with
+an action-bar error when that spawn is unset; a living participant has no item,
 and a stale stack is refused with an action-bar hint instead of changing their game mode.
 While queued it leaves the queue with
 "Left the queue."; otherwise it joins the queue and reports the result in the action bar,

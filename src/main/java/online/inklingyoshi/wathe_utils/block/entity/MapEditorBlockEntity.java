@@ -27,7 +27,7 @@ import java.util.Objects;
 
 /**
  * Block entity for the map editor block. It is the map document: identity, presentation,
- * the two selection corners, the arrival and spectator anchors, allowed modes, player
+ * the two selection corners, the arrival anchors, allowed modes, player
  * limits, the four role item lists and the map's room names. Coordinates are stored in
  * world space while editing; the saver converts them to offsets relative to the
  * selection's minimum corner.
@@ -63,7 +63,6 @@ public class MapEditorBlockEntity extends BlockEntity implements Inventory {
     private static final String KEY_ARRIVALS = "arrivals";
     /** Legacy single arrival; only read when {@link #KEY_ARRIVALS} is absent. */
     private static final String KEY_ARRIVAL_POS = "arrivalPos";
-    private static final String KEY_SPECTATOR_POS = "spectatorPos";
     private static final String KEY_MODES = "modes";
     private static final String KEY_DEFAULT_MODE = "defaultMode";
     private static final String KEY_MIN_PLAYERS = "minPlayers";
@@ -98,7 +97,6 @@ public class MapEditorBlockEntity extends BlockEntity implements Inventory {
     private BlockPos selectionA;
     private BlockPos selectionB;
     private final List<BlockPos> arrivals = new ArrayList<>();
-    private BlockPos spectatorPos;
     private Identifier defaultMode;
     private int minPlayers;
     private int maxPlayers;
@@ -245,15 +243,6 @@ public class MapEditorBlockEntity extends BlockEntity implements Inventory {
         for (BlockPos pos : newArrivals) {
             if (pos != null) arrivals.add(pos.toImmutable());
         }
-        markDirty();
-    }
-
-    public BlockPos spectatorPos() {
-        return spectatorPos;
-    }
-
-    public void setSpectatorPos(BlockPos spectatorPos) {
-        this.spectatorPos = spectatorPos == null ? null : spectatorPos.toImmutable();
         markDirty();
     }
 
@@ -454,8 +443,8 @@ public class MapEditorBlockEntity extends BlockEntity implements Inventory {
             arrivalList.add(new NbtIntArray(toIntArray(arrival)));
         }
         nbt.put(KEY_ARRIVALS, arrivalList);
-        if (spectatorPos != null) nbt.putIntArray(KEY_SPECTATOR_POS, toIntArray(spectatorPos));
-        // Legacy "static" and "playArea" are never written; play area is the selection.
+        // Legacy "spectatorPos", "static" and "playArea" are never written; the spectator
+        // spawn is Wathe's own and the play area is the selection.
 
         NbtList modeList = new NbtList();
         for (Identifier mode : modes) {
@@ -512,8 +501,9 @@ public class MapEditorBlockEntity extends BlockEntity implements Inventory {
             BlockPos legacyArrival = readPos(nbt, KEY_ARRIVAL_POS);
             if (legacyArrival != null) arrivals.add(legacyArrival);
         }
-        spectatorPos = readPos(nbt, KEY_SPECTATOR_POS);
-        // Legacy "static" and "playArea" keys are read and ignored; play area is the selection.
+        // A legacy "spectatorPos" key is not read: the spectator spawn is Wathe's own and is
+        // never authored here. Legacy "static" and "playArea" keys are ignored too; the play
+        // area is the selection.
 
         modes.clear();
         NbtList modeList = nbt.getList(KEY_MODES, NbtElement.STRING_TYPE);
