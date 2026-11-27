@@ -33,8 +33,12 @@ public final class EditorAnchors {
 
     private static final Map<UUID, Mode> MODES = new HashMap<>();
 
-    /** Ticks within which a repeat attack on the same block is treated as a held click. */
-    private static final long TOGGLE_COOLDOWN_TICKS = 10L;
+    /**
+     * A repeat attack this soon after the previous one on the same block is the held button
+     * repeating every tick, not a new click. A real second click has to release first, so it
+     * always leaves a gap of at least three ticks.
+     */
+    private static final long HOLD_GAP_TICKS = 2L;
 
     private record LastToggle(BlockPos pos, long tick) {
     }
@@ -61,10 +65,10 @@ public final class EditorAnchors {
 
     /**
      * Adds the arrival point on top of {@code pos}, or removes it when it is already there.
-     * Holding left-click repeats the attack packet every tick, so a repeat on the same block
-     * inside the cooldown is ignored instead of flickering the point.
+     * Holding left-click repeats the attack packet every tick; those repeats only refresh the
+     * stamp, so the point toggles once per real click instead of flickering.
      *
-     * @return empty when the wand is unbound or the click repeats a held one; otherwise
+     * @return empty when the wand is unbound or the attack is a held repeat; otherwise
      *         true when the point was added and false when it was removed
      */
     public static Optional<Boolean> toggleArrival(ServerPlayerEntity player, BlockPos pos) {
@@ -74,7 +78,10 @@ public final class EditorAnchors {
         long now = player.getServerWorld().getTime();
         LastToggle last = LAST_TOGGLE.get(player.getUuid());
         if (last != null && last.pos().equals(immutable)
-                && now - last.tick() < TOGGLE_COOLDOWN_TICKS) {
+                && now - last.tick() <= HOLD_GAP_TICKS) {
+            // Still the same held button: push the stamp forward so the gap never grows
+            // while it is held, and leave the point alone.
+            LAST_TOGGLE.put(player.getUuid(), new LastToggle(immutable, now));
             return Optional.empty();
         }
         LAST_TOGGLE.put(player.getUuid(), new LastToggle(immutable, now));
