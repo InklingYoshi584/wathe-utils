@@ -92,6 +92,11 @@ public final class ServerMapManager implements MapManager {
             // cannot permanently overwrite an official map's play area.
             server = stopping;
             INSTANCE.unstage();
+            // Same for the blocks: a server stopped mid-round would otherwise save the
+            // arena into the lobby play area.
+            if (INSTANCE.hasStagedGeometry()) {
+                INSTANCE.restoreYard();
+            }
         });
         ServerLifecycleEvents.SERVER_STOPPED.register(stopped -> {
             server = null;
@@ -681,6 +686,9 @@ public final class ServerMapManager implements MapManager {
         try {
             applyLobbySnapshot(MapVariablesWorldComponent.KEY.get(overworld));
             WatheUtils.LOGGER.warn("Restored the lobby geometry a previous session left staged");
+            // The snapshot means that session died with a map pasted, so the blocks are
+            // still in the yard; put the scenery back as well.
+            INSTANCE.restoreYard();
         } catch (RuntimeException e) {
             WatheUtils.LOGGER.warn("Could not restore the staged lobby geometry", e);
         }
