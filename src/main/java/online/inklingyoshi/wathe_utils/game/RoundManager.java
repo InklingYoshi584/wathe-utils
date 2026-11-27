@@ -950,6 +950,11 @@ public final class RoundManager {
         // saved as the lobby by every autosave. The round is over here: put the lobby's own
         // play area, spawn and spectator point back before anyone reads them again.
         ServerMapManager.get().unstage();
+        // ...and put the scenery the paste overwrote back too. Without this the arena stays
+        // in the world as a floating copy until someone runs restore-yard by hand.
+        if (ServerMapManager.get().hasStagedGeometry()) {
+            ServerMapManager.get().restoreYard();
+        }
         // WARMUP and STARTING are the phases where the roster stands in the arena without
         // roles; a failed or abandoned start returns it to the lobby. Later phases are
         // returned by Wathe's own stop handling.

@@ -79,6 +79,7 @@ public final class ServerMapManager implements MapManager {
             // A new world has nothing pasted yet, whatever the previous one left behind.
             INSTANCE.lastMin = null;
             INSTANCE.lastMax = null;
+            INSTANCE.yardDirty = false;
             INSTANCE.lastFailure = null;
             INSTANCE.currentVariables = null;
             INSTANCE.currentMapId = null;
@@ -96,6 +97,7 @@ public final class ServerMapManager implements MapManager {
             server = null;
             INSTANCE.lastMin = null;
             INSTANCE.lastMax = null;
+            INSTANCE.yardDirty = false;
             INSTANCE.lastFailure = null;
             INSTANCE.currentVariables = null;
             INSTANCE.currentMapId = null;
@@ -104,6 +106,8 @@ public final class ServerMapManager implements MapManager {
 
     private BlockPos lastMin;
     private BlockPos lastMax;
+    /** True between a successful paste and the yard restore that removes it again. */
+    private boolean yardDirty;
     private String lastFailure;
     private MapVariables currentVariables;
     private Identifier currentMapId;
@@ -262,6 +266,7 @@ public final class ServerMapManager implements MapManager {
             int spawned = spawnEntities(world, tag, origin);
             lastMin = origin;
             lastMax = max;
+            yardDirty = true;
             setCurrent(map);
 
             long elapsedMillis = (System.nanoTime() - startedAt) / 1_000_000L;
@@ -364,6 +369,7 @@ public final class ServerMapManager implements MapManager {
                 }
                 StructurePlacementData placement = new StructurePlacementData().setIgnoreEntities(true);
                 template.place(world, min, min, placement, Random.create(0), Block.NOTIFY_LISTENERS);
+                yardDirty = false;
                 WatheUtils.LOGGER.info("Restored the yard at {} from {}", format(min), file);
                 return true;
             } finally {
@@ -379,6 +385,11 @@ public final class ServerMapManager implements MapManager {
     /** Bounds of the last pasted structure, or null when nothing is staged. */
     public Box stagedBounds() {
         return lastMin == null || lastMax == null ? null : boxOf(lastMin, lastMax);
+    }
+
+    /** True while a pasted map is still sitting in the lobby play area. */
+    public boolean hasStagedGeometry() {
+        return yardDirty;
     }
 
     /**
