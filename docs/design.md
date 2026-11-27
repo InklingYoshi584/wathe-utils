@@ -609,13 +609,14 @@ creative checks as the rest of the editor; the server verifies the PNG dimension
 storing and rejects oversize files.
 
 Wand modes: with the wand bound, left-click applies the current mode — it sets corner A,
-appends an arrival point on top of the clicked block, or sets the spectator point on top of
-it. Right-click in selection mode sets corner B. Sneak-right-click cycles selection,
-arrival and spectator modes. The first recorded arrival is the map's primary arrival and
-every extra anchor is stored beside it; `MapVariables.spawnPoints` always lists the primary
-first, so `RoundGlue` and the warmup staging spread participants over the primary and every
-extra anchor round-robin. Validation requires every effective anchor inside the selection,
-and the saver writes the primary as `arrival` plus only the extra anchors as `arrivals`.
+adds an arrival point on top of the clicked block (clicking that same block again removes
+it), or sets the spectator point on top of it. Right-click in selection mode sets corner B.
+Sneak-right-click cycles selection, arrival and spectator modes. The first recorded arrival
+is the map's primary arrival and every extra anchor is stored beside it;
+`MapVariables.spawnPoints` always lists the primary first, so `RoundGlue` and the warmup
+staging spread participants over the primary and every extra anchor round-robin. Validation
+requires every effective anchor inside the selection, and the saver writes the primary as
+`arrival` plus only the extra anchors as `arrivals`.
 Corners, arrivals and spectator are stored in the bound block entity, so they travel with
 the map rather than with the player; only the mode is per player. While a bound wand is
 held, the client draws the selection box and both corner markers from a small

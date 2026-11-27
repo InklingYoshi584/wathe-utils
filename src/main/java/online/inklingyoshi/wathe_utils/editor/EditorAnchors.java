@@ -33,6 +33,14 @@ public final class EditorAnchors {
 
     private static final Map<UUID, Mode> MODES = new HashMap<>();
 
+    /** Ticks within which a repeat attack on the same block is treated as a held click. */
+    private static final long TOGGLE_COOLDOWN_TICKS = 10L;
+
+    private record LastToggle(BlockPos pos, long tick) {
+    }
+
+    private static final Map<UUID, LastToggle> LAST_TOGGLE = new HashMap<>();
+
     private EditorAnchors() {
     }
 
@@ -52,23 +60,36 @@ public final class EditorAnchors {
     }
 
     /**
-     * Records an arrival point on the bound editor once. Holding left-click repeats the
-     * attack packet every tick, so a repeated click on the same block must not add the same
-     * point again.
+     * Adds the arrival point on top of {@code pos}, or removes it when it is already there.
+     * Holding left-click repeats the attack packet every tick, so a repeat on the same block
+     * inside the cooldown is ignored instead of flickering the point.
      *
-     * @return true when the point was new
+     * @return empty when the wand is unbound or the click repeats a held one; otherwise
+     *         true when the point was added and false when it was removed
      */
-    public static boolean addArrival(ServerPlayerEntity player, BlockPos pos) {
+    public static Optional<Boolean> toggleArrival(ServerPlayerEntity player, BlockPos pos) {
         Optional<MapEditorBlockEntity> bound = EditorSelection.boundEditor(player);
-        if (bound.isEmpty()) return false;
-        MapEditorBlockEntity editor = bound.get();
+        if (bound.isEmpty()) return Optional.empty();
         BlockPos immutable = pos.toImmutable();
+        long now = player.getServerWorld().getTime();
+        LastToggle last = LAST_TOGGLE.get(player.getUuid());
+        if (last != null && last.pos().equals(immutable)
+                && now - last.tick() < TOGGLE_COOLDOWN_TICKS) {
+            return Optional.empty();
+        }
+        LAST_TOGGLE.put(player.getUuid(), new LastToggle(immutable, now));
+        MapEditorBlockEntity editor = bound.get();
         List<BlockPos> points = new ArrayList<>(editor.arrivals());
-        if (points.contains(immutable)) return false;
-        points.add(immutable);
+        boolean added;
+        if (points.remove(immutable)) {
+            added = false;
+        } else {
+            points.add(immutable);
+            added = true;
+        }
         editor.setArrivals(points);
         sync(player);
-        return true;
+        return Optional.of(added);
     }
 
     public static List<BlockPos> arrivals(ServerPlayerEntity player) {
@@ -101,9 +122,11 @@ public final class EditorAnchors {
 
     public static void clear(ServerPlayerEntity player) {
         MODES.remove(player.getUuid());
+        LAST_TOGGLE.remove(player.getUuid());
     }
 
     public static void clearAll() {
         MODES.clear();
+        LAST_TOGGLE.clear();
     }
 }

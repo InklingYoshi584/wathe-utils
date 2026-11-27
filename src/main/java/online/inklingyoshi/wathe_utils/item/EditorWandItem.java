@@ -305,12 +305,14 @@ public class EditorWandItem extends Item {
                 }
             }
             case ARRIVAL -> {
-                if (EditorAnchors.addArrival(serverPlayer, top)) {
+                EditorAnchors.toggleArrival(serverPlayer, top).ifPresent(added -> {
                     int count = EditorAnchors.arrivals(serverPlayer).size();
-                    serverPlayer.sendMessage(Text.literal(
-                                    "Arrival point " + count + " on top of " + format(pos) + ".")
-                            .formatted(Formatting.AQUA), false);
-                }
+                    serverPlayer.sendMessage(Text.literal(added
+                                    ? "Arrival point " + count + " on top of " + format(pos) + "."
+                                    : "Arrival point removed from " + format(pos)
+                                            + " (" + count + " left).")
+                            .formatted(Formatting.AQUA), added);
+                });
             }
             case SPECTATOR -> {
                 if (!top.equals(EditorAnchors.spectator(serverPlayer))) {

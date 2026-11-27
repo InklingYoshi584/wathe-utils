@@ -246,12 +246,14 @@ public final class EditorCommands {
                             "Spectator point on top of " + format(target.get()) + ".")
                     .formatted(Formatting.AQUA), false);
         } else {
-            boolean added = EditorAnchors.addArrival(player, top);
-            int count = EditorAnchors.arrivals(player).size();
-            source.sendFeedback(() -> Text.literal(added
-                            ? "Arrival point " + count + " on top of " + format(target.get()) + "."
-                            : "Arrival point already set on top of " + format(target.get()) + ".")
-                    .formatted(Formatting.AQUA), false);
+            EditorAnchors.toggleArrival(player, top).ifPresent(added -> {
+                int count = EditorAnchors.arrivals(player).size();
+                source.sendFeedback(() -> Text.literal(added
+                                ? "Arrival point " + count + " on top of " + format(target.get()) + "."
+                                : "Arrival point removed from " + format(target.get())
+                                        + " (" + count + " left).")
+                        .formatted(Formatting.AQUA), false);
+            });
         }
         return 1;
     }
