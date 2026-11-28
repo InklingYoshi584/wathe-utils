@@ -13,9 +13,8 @@ public interface MapManager {
     void setStageOrigin(BlockPos pos);
 
     /**
-     * Clears non-player entities over the previous map's footprint and pastes the new
-     * structure at the map's paste origin (lobby play area corner plus its saved offset).
-     * Returns false when the paste could not start.
+     * Clears the lobby play area and pastes the new structure at the world's paste anchor
+     * plus the map's saved offset. Returns false when the paste could not start.
      */
     boolean paste(MapDefinition map);
 

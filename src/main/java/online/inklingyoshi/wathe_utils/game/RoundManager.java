@@ -855,11 +855,10 @@ public final class RoundManager {
         }
         if (phase != GamePhase.PASTING) return false;
 
-        // Wathe is not started yet. The map is pasted into the lobby's play area at its
-        // saved offset, so the round happens where the map was authored. Keep the roster
-        // where it is (in the lobby, on the train) and only move it into the map right
-        // before the handover:
-        // the arena view is not worth taking the lobby away from the players waiting.
+        // Wathe is not started yet. The map is pasted at the world's paste anchor plus its
+        // saved offset. Keep the roster where it is (in the lobby, on the train) and only
+        // move it into the map right before the handover: the arena view is not worth taking
+        // the lobby away from the players waiting.
         setPhase(GamePhase.WARMUP, warmupSeconds() * TICKS_PER_SECOND, "map pasted");
         // The round's scene: the map's motion (train or still), daytime, and the door lock.
         ServerMapManager.get().applyScene(map.variables());

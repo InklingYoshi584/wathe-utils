@@ -354,7 +354,7 @@ public final class MapCodec {
                 arrivals.add(readPointCompound(list.getCompound(i), ARRIVALS_KEY, id));
             }
         }
-        // Older files have no offset and must keep pasting at the yard corner.
+        // Older files have no offset; zero means no nudge off the paste anchor.
         int[] offset = tag.getIntArray(PASTE_OFFSET_KEY);
         Vec3i pasteOffset = offset.length == 3
                 ? new Vec3i(offset[0], offset[1], offset[2])
