@@ -329,6 +329,18 @@ public final class WatheUtilsCommand {
         MapDefinition map = mapId == null || !MapServices.isInstalled()
                 ? null
                 : MapServices.pool().get(mapId).orElse(null);
+        if (map == null && MapServices.isInstalled()) {
+            // Imported packs live in their own namespace and Brigadier's word type cannot
+            // carry a colon, so a bare unique path is the only way to name them. Keep it
+            // unambiguous: two maps sharing a path in different namespaces stay unknown.
+            String raw = StringArgumentType.getString(context, "map").trim();
+            int colon = raw.indexOf(':');
+            String bare = colon >= 0 ? raw.substring(colon + 1) : raw;
+            List<MapDefinition> matches = MapServices.pool().all().stream()
+                    .filter(candidate -> candidate.id().getPath().equalsIgnoreCase(bare))
+                    .toList();
+            if (matches.size() == 1) map = matches.getFirst();
+        }
         if (map == null) {
             actionBar(player, "Unknown map.", true);
             return 0;
