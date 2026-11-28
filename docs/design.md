@@ -59,12 +59,22 @@ stateDiagram-v2
   for `warmupSeconds` (20s default).
   Wathe has not been started yet, so nobody holds a role. The map is pasted at the world's
   paste anchor plus its saved `pasteOffset` nudge; the editor round-trips that value, so a
-  loaded map keeps its authored position. Closing the ballot freezes the roster; `WARMUP`
-  then teleports that roster onto the map's arrival points (two blocks apart when several
-  share one anchor, clamped into the map bounds), applies the map's scene — motion, time
-  preset, steel-door lock — and hands the ready area to the play area. Arrival points
-  outside the map's play area are clamped into it, so an imported map with bad arrival data
-  cannot spawn players in empty space.
+  loaded map keeps its authored position. Closing the ballot freezes the roster. The map's
+  scene — motion, time preset, steel-door lock — is applied at the paste, and one second
+  later `WARMUP` places the roster: each arrival is resolved to the nearest column within two
+  blocks that has strict air at the feet and the head and a solid block below, so a doorway,
+  a window pane or any other block that only appears with the scene can never become the
+  standing spot. The first resolved spot is written back as the map spawn, so Wathe's own
+  placement and every respawn land where the placement verified air. Several players sharing
+  one anchor stand on separate verified spots. Arrival points outside the map's play area are
+  clamped into it, so an imported map with bad arrival data cannot spawn players in empty
+  space. The ready area is handed to the play area only at `STARTING`, never during the
+  warmup: Wathe reads a ready roster as soon as the areas match and would run its own start.
+- Wathe resets every alive player that stands inside the play area while no game runs: once
+  every 20 ticks it clears their inventory and moves them to the map spawn. A roster staged
+  for the warmup matches that rule exactly, so `GameFunctionsResetMixin` refuses that reset
+  while the round manager owns the staged roster (`WARMUP` only); `STARTING` keeps it,
+  because Wathe's own initializer resets the participants with the same call.
 - `WARMUP` counts down without roles; the timer, `skip` or the horn moves to `STARTING`.
   `STARTING` teleports nobody: the roster already stands on the map and Wathe reads exactly
   those players because the ready area answers with the play area. `STARTING` is the only
@@ -374,6 +384,10 @@ stateDiagram-v2
   region is loaded.
 - Warmup is safe: no damage, no drops, no PvP; a player below the play area is teleported
   back to the arrival point. Wathe's out-of-bounds elimination only runs after the start.
+- A moving map effect is staged with the train stopped: with the Harpy Express motion running,
+  the arrival cell turns solid a tick after the paste and suffocates whoever stands there
+  (verified 2026-11-28 with a fake player, `inWall` damage at 1 hp/s). The scene stays static
+  until a moving effect can carry its passengers instead of sweeping geometry past them.
 - Lobby Residents are excluded from the base initializer's forced-spectator loop and from
   the finalize reset loop, so a running game never touches them.
 - `/reload` is allowed at any time; a map disappearing mid-vote cancels the vote.

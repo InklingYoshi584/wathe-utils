@@ -31,7 +31,7 @@ public abstract class GameFunctionsResetMixin {
             return;
         }
         if (REPORTED.add(player.getUuid())) {
-            WatheUtils.LOGGER.info("[DEBUG-pos] refused Wathe reset for {} during {}",
+            WatheUtils.LOGGER.debug("Refused Wathe's warmup reset for {} during {}",
                     player.getName().getString(), RoundManager.get().phaseName());
         }
         ci.cancel();

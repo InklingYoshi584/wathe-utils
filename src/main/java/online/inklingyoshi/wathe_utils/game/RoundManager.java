@@ -607,10 +607,8 @@ public final class RoundManager {
                 z = Math.max(origin.getZ() + play.minZ + 0.5,
                         Math.min(origin.getZ() + play.maxZ - 0.5, z));
             }
-            WatheUtils.LOGGER.info("[DEBUG-pos] staging {} -> {}, {}, {} (arrival {}, slot {})",
-                    player.getName().getString(), x, spot.getY(), z, offset, slot);
-            WatheUtils.LOGGER.info("Staged {} at {}, {}, {} (feet {}, head {})",
-                    player.getName().getString(), x, spot.getY(), z,
+            WatheUtils.LOGGER.info("Placed {} at {}, {}, {} (arrival {}, slot {}, feet {}, head {})",
+                    player.getName().getString(), x, spot.getY(), z, offset, slot,
                     overworld.getBlockState(spot).getBlock(),
                     overworld.getBlockState(spot.up()).getBlock());
             player.teleport(overworld, x, spot.getY(), z, point.yaw(), point.pitch());
@@ -740,7 +738,6 @@ public final class RoundManager {
         for (UUID playerId : stagedRoster) {
             ServerPlayerEntity player = minecraftServer.getPlayerManager().getPlayer(playerId);
             if (player == null || player.isSpectator()) continue;
-            WatheUtils.LOGGER.info("[DEBUG-pos] return-to-lobby {}", player.getName().getString());
             player.teleport(overworld, spawn.getX() + 0.5, spawn.getY(), spawn.getZ() + 0.5,
                     0.0F, 0.0F);
             returned++;
@@ -1042,7 +1039,6 @@ public final class RoundManager {
         int returned = 0;
         for (ServerPlayerEntity player : minecraftServer.getPlayerManager().getPlayerList()) {
             if (game.getRole(player) == null) continue;
-            WatheUtils.LOGGER.info("[DEBUG-pos] game-over-to-lobby {}", player.getName().getString());
             player.teleport(overworld, spawn.getX() + 0.5, spawn.getY(), spawn.getZ() + 0.5,
                     0.0F, 0.0F);
             returned++;

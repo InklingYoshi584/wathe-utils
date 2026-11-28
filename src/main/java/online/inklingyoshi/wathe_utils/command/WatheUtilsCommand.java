@@ -18,7 +18,6 @@ import net.minecraft.util.Formatting;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.math.BlockPos;
 import online.inklingyoshi.wathe_utils.EditorContent;
-import online.inklingyoshi.wathe_utils.WatheUtils;
 import online.inklingyoshi.wathe_utils.block.entity.MapEditorBlockEntity;
 import online.inklingyoshi.wathe_utils.config.WatheUtilsServerConfig;
 import online.inklingyoshi.wathe_utils.editor.EditorSelection;
@@ -363,8 +362,6 @@ public final class WatheUtilsCommand {
             return 0;
         }
         BlockPos spawn = WatheUtilsServerConfig.get().lobbySpawnPos();
-        WatheUtils.LOGGER.info("[DEBUG-pos] lobby-command {} -> {}, {}, {}",
-                player.getName().getString(), spawn.getX(), spawn.getY(), spawn.getZ());
         player.teleport(source.getServer().getOverworld(),
                 spawn.getX() + 0.5, spawn.getY(), spawn.getZ() + 0.5, 0.0F, 0.0F);
         actionBar(player, "Returned to the lobby.", false);
