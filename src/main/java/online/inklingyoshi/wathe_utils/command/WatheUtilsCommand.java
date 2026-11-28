@@ -8,6 +8,7 @@ import dev.doctor4t.wathe.api.WatheGameModes;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.cca.MapVariablesWorldComponent;
 import net.minecraft.command.argument.BlockPosArgumentType;
+import net.minecraft.command.CommandSource;
 import net.minecraft.item.ItemStack;
 import net.minecraft.server.command.ServerCommandSource;
 import net.minecraft.server.network.ServerPlayerEntity;
@@ -28,6 +29,8 @@ import online.inklingyoshi.wathe_utils.map.MapDefinition;
 import online.inklingyoshi.wathe_utils.map.MapPool;
 import online.inklingyoshi.wathe_utils.map.MapServices;
 import online.inklingyoshi.wathe_utils.map.ServerMapManager;
+
+import java.util.List;
 
 import static net.minecraft.server.command.CommandManager.argument;
 import static net.minecraft.server.command.CommandManager.literal;
@@ -73,6 +76,8 @@ public final class WatheUtilsCommand {
                         .requires(source -> source.hasPermissionLevel(ADMIN_LEVEL))
                         .executes(context -> forceStart(context, null))
                         .then(argument("mode", StringArgumentType.word())
+                                .suggests((context, builder) -> CommandSource.suggestMatching(
+                                        modeSuggestions(), builder))
                                 .executes(context -> forceStart(
                                         context, StringArgumentType.getString(context, "mode")))))
                 .then(literal("stop")
@@ -91,6 +96,8 @@ public final class WatheUtilsCommand {
                         .executes(WatheUtilsCommand::unbind))
                 .then(literal("vote")
                         .then(argument("map", StringArgumentType.word())
+                                .suggests((context, builder) -> CommandSource.suggestMatching(
+                                        mapSuggestions(), builder))
                                 .executes(WatheUtilsCommand::vote)))
                 .then(literal("lobby")
                         .executes(WatheUtilsCommand::lobby)));
@@ -98,6 +105,8 @@ public final class WatheUtilsCommand {
         // Chat fallbacks from design section 13: players without the client mod use these.
         dispatcher.register(literal("vote")
                 .then(argument("map", StringArgumentType.word())
+                        .suggests((context, builder) -> CommandSource.suggestMatching(
+                                mapSuggestions(), builder))
                         .executes(WatheUtilsCommand::vote)));
         dispatcher.register(literal("lobby")
                 .executes(WatheUtilsCommand::lobby));
@@ -144,6 +153,26 @@ public final class WatheUtilsCommand {
         }
         source.sendFeedback(() -> Text.literal(message), true);
         return 1;
+    }
+
+    /** Loaded map paths, for the vote hint; empty until the pool is installed. */
+    private static List<String> mapSuggestions() {
+        if (!MapServices.isInstalled()) return List.of();
+        return MapServices.pool().all().stream()
+                .map(map -> map.id().getPath())
+                .sorted()
+                .toList();
+    }
+
+    /**
+     * Bare mode names for the command hint. {@code word()} cannot carry the namespace, so the
+     * suggestions are Wathe's own paths and the resolver adds the namespace back.
+     */
+    private static List<String> modeSuggestions() {
+        return WatheGameModes.GAME_MODES.keySet().stream()
+                .map(Identifier::getPath)
+                .sorted()
+                .toList();
     }
 
     /**
