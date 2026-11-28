@@ -2,7 +2,7 @@
 
 ## Stack
 
-- Minecraft 1.21.1, Fabric Loader 0.16.10, Fabric API 0.116.7+1.21.1
+- Minecraft 1.21.1, Fabric Loader 0.20.1, Fabric API 0.116.7+1.21.1
 - Yarn mappings 1.21.1+build.3
 - Java 21, Gradle 8.14.3 wrapper, Fabric Loom 1.13-SNAPSHOT
 - Wathe 1.4.1-1.21.1 from Modrinth, plus Ratatouille 1.4.3, CCA 6.1.1, Datasync 0.9.0
@@ -41,8 +41,17 @@ Dev-only mods (never bundled): Carpet for fake players (Gradle `modLocalRuntime`
 Controlify 2.4.4 with YACL 3.8.2 for controller input. The controller pair lives in
 `run/mods` (untracked) rather than the Gradle classpath, because YACL ships its parser
 libraries as nested jars that only the mods-folder loader unpacks, and because YACL 3.8
-needs Fabric Loader 0.20.1's classTweaker support. Newer Controlify builds also require
-Loom 1.14 metadata, which this project's Loom refuses to load.
+needs Fabric Loader 0.20.1's classTweaker support. Fetch them with:
+
+```sh
+curl -L -o 'run/mods/controlify-2.4.4+1.21.1-fabric.jar' \
+  'https://cdn.modrinth.com/data/DOUdJVEm/versions/IYALn7zh/controlify-2.4.4%2B1.21.1-fabric.jar'
+curl -L -o 'run/mods/yet_another_config_lib_v3-3.8.2+1.21.1-fabric.jar' \
+  'https://cdn.modrinth.com/data/1eAoo2KR/versions/o3cDn8Vp/yet_another_config_lib_v3-3.8.2%2B1.21.1-fabric.jar'
+```
+
+Newer Controlify builds also require Loom 1.14 metadata, which this project's Loom refuses
+to load.
 
 ## Conventions
 
