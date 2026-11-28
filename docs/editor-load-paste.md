@@ -45,14 +45,17 @@ The editor pastes the loaded map's structure so it can be inspected and edited.
      button disarms it. The armed state has no timeout and is not tied to the round phase.
 - The paste itself:
   - Footprint is cleared to air first (structure height, the map's own box).
-  - The structure is placed at the anchor-derived origin **plus one block on +X**; the
-    offset is fixed, never cumulative.
+  - The structure is placed with its minimum corner one block east of and one block above
+    the editor block; the offset is fixed, never cumulative, and it keeps the editor block
+    outside the cleared region.
   - Blocks and entities are placed (structures' armor stands, item frames, ...); hostile
     mobs are filtered out, exactly like the round paste.
   - The draft's selection corners and arrival points move to the new origin; every other
     draft field stays untouched.
-  - Refused when the editor block itself falls inside the footprint (defensive; with a
-    block at the map's minimum corner the +1 X offset keeps it outside).
+  - Refused when the editor block itself falls inside the footprint (defensive; the
+    +1/+1 offset normally makes that impossible).
+- `Load` uses the same reference: the selection and arrivals are placed around the editor
+  block, not around the round's paste anchor.
 - It does not apply map variables (play area, spawn, time, doors) and does not touch the
   round's staging state.
 
@@ -111,9 +114,9 @@ editor. Old files keep the keys; the reader ignores them, so no migration is nee
   the map (the draft stores positions only). Everything else — items, rooms, images,
   colours, name, author, time, weather, effect, doors, players, playArea, `pasteOffset` —
   must match; verify with an NBT diff of a copy saved under a temporary id.
-- `Paste` lands at the anchor-derived origin +1 on X, clears only the footprint, keeps the
-  editor block and its draft alive, and moves the selection and arrivals with the
-  structure.
+- `Paste` lands one block east of and one above the editor block, clears only the
+  footprint, keeps the editor block and its draft alive, and moves the selection and
+  arrivals with the structure.
 - A round paste clears the play area, creates no `wathe_utils_yard.nbt`, and the
   `restore-yard` command no longer exists.
 - The weighted pool filters by ready count; `forcestart <mode>` overrides it and its

@@ -239,20 +239,18 @@ public final class ServerMapManager implements MapManager {
     }
 
     /**
-     * The exclusive block box an editor paste writes for {@code map}: the anchor-derived
-     * origin shifted one block on +X, sized by the structure. Null when the map has no
-     * structure or no computable origin. The editor uses it for the preview and for the
-     * defensive check that its own block is outside the region the paste clears.
+     * The exclusive block box an editor paste writes for {@code map}: the editor block's own
+     * cell shifted one block on +X and one on +Y, sized by the structure, so the block itself
+     * never sits inside the region the paste clears. Null when the map has no structure or no
+     * usable size.
      */
-    public Box pasteFootprint(MapDefinition map) {
-        if (map == null || !map.hasStructure()) return null;
-        BlockPos origin = pasteOrigin(map);
+    public Box pasteFootprint(MapDefinition map, BlockPos editorPos) {
+        if (map == null || !map.hasStructure() || editorPos == null) return null;
         Vec3i size = structureSize(map.structure());
-        if (origin == null || size == null
-                || size.getX() <= 0 || size.getY() <= 0 || size.getZ() <= 0) {
+        if (size == null || size.getX() <= 0 || size.getY() <= 0 || size.getZ() <= 0) {
             return null;
         }
-        BlockPos min = origin.add(1, 0, 0);
+        BlockPos min = editorPos.add(1, 1, 0);
         BlockPos max = min.add(size.getX() - 1, size.getY() - 1, size.getZ() - 1);
         return boxOf(min, max);
     }
@@ -444,9 +442,12 @@ public final class ServerMapManager implements MapManager {
      * @return the world origin the structure was placed at, or null on failure (the reason
      *         is logged; {@link #lastFailure()} is reserved for the round paste)
      */
-    public BlockPos pasteForEditor(MapDefinition map) {
+    public BlockPos pasteForEditor(MapDefinition map, BlockPos editorPos) {
         if (map == null) {
             return editorPasteFailure("(none)", "no map was given");
+        }
+        if (editorPos == null) {
+            return editorPasteFailure(map.id().toString(), "the editor position is unknown");
         }
         if (!map.hasStructure()) {
             return editorPasteFailure(map.id().toString(), "the map has no structure NBT");
@@ -476,11 +477,7 @@ public final class ServerMapManager implements MapManager {
                     "the structure has no blocks and no entities");
         }
 
-        BlockPos base = pasteOrigin(map);
-        if (base == null) {
-            return editorPasteFailure(map.id().toString(), "the lobby play area is unknown");
-        }
-        BlockPos origin = base.add(1, 0, 0);
+        BlockPos origin = editorPos.add(1, 1, 0);
         BlockPos max = origin.add(size.getX() - 1, size.getY() - 1, size.getZ() - 1);
         Box footprint = boxOf(origin, max);
 

@@ -14,7 +14,6 @@ import online.inklingyoshi.wathe_utils.block.entity.MapEditorBlockEntity;
 import online.inklingyoshi.wathe_utils.map.MapDefinition;
 import online.inklingyoshi.wathe_utils.map.MapPoint;
 import online.inklingyoshi.wathe_utils.map.MapVariables;
-import online.inklingyoshi.wathe_utils.map.ServerMapManager;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -56,11 +55,9 @@ public final class MapLoader {
         if (playArea == null) {
             return List.of("Map " + map.id() + " has no play area.");
         }
-        BlockPos origin = ServerMapManager.get().pasteOrigin(map);
-        if (origin == null) {
-            return List.of("The lobby play area is unknown; set it with /wathe_utils "
-                    + "lobby-stock or lobby-area first.");
-        }
+        // The editor block is the placement reference: the structure's minimum corner sits one
+        // block east and one above it, so the block itself never lands inside the footprint.
+        BlockPos origin = editor.getPos().add(1, 1, 0);
 
         int minX = (int) Math.floor(playArea.minX);
         int minY = (int) Math.floor(playArea.minY);

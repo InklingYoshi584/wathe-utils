@@ -322,12 +322,17 @@ stateDiagram-v2
 - `Paste` requires a successful Load and refuses a file without a structure. The first
   click closes the editor, arms the paste and outlines the footprint in green; reopening
   the editor and pressing `Paste` again clears that footprint and pastes the loaded
-  structure at its paste origin plus one block on +X. The +1 X offset is fixed, never
-  cumulative. Blocks and non-hostile entities are placed, the draft's selection corners
-  and arrivals move with the structure, and every other draft field stays untouched. A
+  structure with its minimum corner one block east of and one block above the editor
+  block, so the editor block always sits outside the region it clears. That offset is
+  fixed, never cumulative. Blocks and non-hostile entities are placed, the draft's
+  selection corners and arrivals move with the structure, and every other draft field
+  stays untouched. A
   `Cancel` button disarms the preview, which has no timeout and is not tied to the round
   phase. It does not apply map variables or touch the round's staging state, and is
   refused when the editor block itself sits inside the footprint.
+- `Load` places the draft the same way: the selection and arrivals are put around the
+  editor block, not around the round's paste anchor, because the editor is a free-form
+  tool and its map need not be in the yard.
 - The Items tab is creative+op only like the rest of the editor, and its slots are hidden
   and non-interactive on the other tabs.
 - Rooms are recorded from the world, not designed by hand only: Scan walks the map's

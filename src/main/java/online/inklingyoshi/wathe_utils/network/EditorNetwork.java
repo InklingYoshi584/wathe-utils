@@ -23,6 +23,7 @@ import online.inklingyoshi.wathe_utils.config.WatheUtilsServerConfig;
 import online.inklingyoshi.wathe_utils.editor.EditorSelection;
 import online.inklingyoshi.wathe_utils.editor.MapLoader;
 import online.inklingyoshi.wathe_utils.editor.MapSaver;
+import online.inklingyoshi.wathe_utils.item.EditorWandItem;
 import online.inklingyoshi.wathe_utils.editor.MapValidation;
 import online.inklingyoshi.wathe_utils.map.MapDefinition;
 import online.inklingyoshi.wathe_utils.map.MapServices;
@@ -251,6 +252,9 @@ public final class EditorNetwork {
             return;
         }
         sendState(player, editor);
+        // The wand mirrors corners and arrivals from its own clicks; a load changes them
+        // behind its back, so push them or the overlay keeps the previous document's box.
+        EditorWandItem.syncFocus(player, editor);
         WatheUtils.LOGGER.info("Loaded map {} into the editor at {} for {}",
                 mapId, payload.pos(), player.getName().getString());
     }
@@ -301,9 +305,9 @@ public final class EditorNetwork {
             sendPasteError(player, "Load the map before pasting it.");
             return;
         }
-        Box footprint = ServerMapManager.get().pasteFootprint(map);
+        Box footprint = ServerMapManager.get().pasteFootprint(map, editor.getPos());
         if (footprint == null) {
-            sendPasteError(player, "The paste footprint is unknown; check the lobby play area.");
+            sendPasteError(player, "The paste footprint is unknown; check the structure size.");
             return;
         }
         if (footprint.contains(Vec3d.ofCenter(editor.getPos()))) {
@@ -344,10 +348,10 @@ public final class EditorNetwork {
             sendPasteError(player, "Load the map before pasting it.");
             return;
         }
-        Box footprint = ServerMapManager.get().pasteFootprint(map);
+        Box footprint = ServerMapManager.get().pasteFootprint(map, editor.getPos());
         if (footprint == null) {
             ARMED_PASTES.remove(player.getUuid());
-            sendPasteError(player, "The paste footprint is unknown; check the lobby play area.");
+            sendPasteError(player, "The paste footprint is unknown; check the structure size.");
             return;
         }
         if (footprint.contains(Vec3d.ofCenter(editor.getPos()))) {
@@ -357,7 +361,7 @@ public final class EditorNetwork {
         }
 
         ARMED_PASTES.remove(player.getUuid());
-        BlockPos newOrigin = ServerMapManager.get().pasteForEditor(map);
+        BlockPos newOrigin = ServerMapManager.get().pasteForEditor(map, editor.getPos());
         if (newOrigin == null) {
             sendPasteError(player, "Could not paste the map; see the server log.");
             return;
@@ -382,6 +386,9 @@ public final class EditorNetwork {
         editor.setLoadOrigin(newOrigin);
 
         sendState(player, editor);
+        // The moved corners and arrivals must reach the wand overlay too, or it keeps
+        // drawing the pre-paste box.
+        EditorWandItem.syncFocus(player, editor);
         player.sendMessage(Text.literal("Pasted " + map.id() + " at "
                         + newOrigin.getX() + " " + newOrigin.getY() + " " + newOrigin.getZ() + ".")
                 .formatted(Formatting.GREEN), false);
