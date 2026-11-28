@@ -62,7 +62,13 @@ public final class ServerMapManager implements MapManager {
     /** How often a paste retries the region load before giving up. */
     private static final int LOAD_ATTEMPTS = 4;
 
-    /** Train speed the moving Harpy Express effect uses; any non-zero value locks the doors. */
+    /**
+     * Train speed a moving effect would use. Deliberately zero: with the Harpy Express motion
+     * running, the scene fills the arrival cell a tick after the paste and suffocates whoever
+     * stands there (1 hp/s, verified with a fake player on 2026-11-28). Restore a non-zero
+     * value only once a moving effect carries its passengers instead of sweeping geometry
+     * past them; see {@code docs/design.md} §8. Any non-zero value also locks the doors.
+     */
     private static final int MOVING_TRAIN_SPEED = 0;
 
     /**
