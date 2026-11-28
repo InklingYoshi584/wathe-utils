@@ -23,6 +23,7 @@ import net.minecraft.util.Formatting;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Box;
+import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.util.math.Vec3i;
 import online.inklingyoshi.wathe_utils.WatheUtils;
@@ -72,6 +73,9 @@ public final class RoundManager {
 
     /** How far apart players on the same arrival anchor are placed during warmup. */
     private static final double SPREAD_BLOCKS = 2.0;
+
+    /** How far above an arrival the staging looks for a spot with air at feet and head. */
+    private static final int FREE_SPOT_SCAN = 16;
 
     /** How long STARTING waits for Wathe to initialize the round before giving up. */
     private static final int INITIALIZE_WATCHDOG_TICKS = 5 * TICKS_PER_SECOND;
@@ -536,12 +540,34 @@ public final class RoundManager {
                 x = Math.max(minX, Math.min(maxX, x));
                 z = Math.max(minZ, Math.min(maxZ, z));
             }
-            player.teleport(overworld, x, origin.getY() + offset.getY(), z,
-                    point.yaw(), point.pitch());
+            double y = origin.getY() + offset.getY();
+            // The arrival can sit inside the pasted structure (a wall, a crate); dropping the
+            // player there suffocates them and the death/re-lobby cycle reads as constant
+            // teleporting, so look upward for a standing spot first.
+            double freeY = freeSpotY(overworld, MathHelper.floor(x), (int) Math.floor(y),
+                    MathHelper.floor(z));
+            player.teleport(overworld, x, freeY, z, point.yaw(), point.pitch());
             index++;
             staged++;
         }
         return staged;
+    }
+
+    /**
+     * The first Y at or above {@code startY} with air at the feet and the head, or the start
+     * itself when the column is solid all the way up (the player then stands where the map
+     * intended and the usual collision handling takes over).
+     */
+    private static double freeSpotY(ServerWorld world, int x, int startY, int z) {
+        BlockPos.Mutable pos = new BlockPos.Mutable();
+        for (int y = startY; y < startY + FREE_SPOT_SCAN; y++) {
+            pos.set(x, y, z);
+            boolean feet = world.getBlockState(pos).getCollisionShape(world, pos).isEmpty();
+            pos.set(x, y + 1, z);
+            boolean head = world.getBlockState(pos).getCollisionShape(world, pos).isEmpty();
+            if (feet && head) return y;
+        }
+        return startY;
     }
 
     /**
