@@ -240,9 +240,9 @@ public final class ServerMapManager implements MapManager {
 
     /**
      * The exclusive block box an editor paste writes for {@code map}: the editor block's own
-     * cell shifted one block on +X and one on +Y, sized by the structure, so the block itself
-     * never sits inside the region the paste clears. Null when the map has no structure or no
-     * usable size.
+     * cell shifted one block on +X, sized by the structure, so the block itself never sits
+     * inside the region the paste clears. Null when the map has no structure or no usable
+     * size.
      */
     public Box pasteFootprint(MapDefinition map, BlockPos editorPos) {
         if (map == null || !map.hasStructure() || editorPos == null) return null;
@@ -250,7 +250,7 @@ public final class ServerMapManager implements MapManager {
         if (size == null || size.getX() <= 0 || size.getY() <= 0 || size.getZ() <= 0) {
             return null;
         }
-        BlockPos min = editorPos.add(1, 1, 0);
+        BlockPos min = editorPos.add(1, 0, 0);
         BlockPos max = min.add(size.getX() - 1, size.getY() - 1, size.getZ() - 1);
         return boxOf(min, max);
     }
@@ -477,7 +477,7 @@ public final class ServerMapManager implements MapManager {
                     "the structure has no blocks and no entities");
         }
 
-        BlockPos origin = editorPos.add(1, 1, 0);
+        BlockPos origin = editorPos.add(1, 0, 0);
         BlockPos max = origin.add(size.getX() - 1, size.getY() - 1, size.getZ() - 1);
         Box footprint = boxOf(origin, max);
 

@@ -56,8 +56,9 @@ public final class MapLoader {
             return List.of("Map " + map.id() + " has no play area.");
         }
         // The editor block is the placement reference: the structure's minimum corner sits one
-        // block east and one above it, so the block itself never lands inside the footprint.
-        BlockPos origin = editor.getPos().add(1, 1, 0);
+        // block east of it at the same height, so the block itself never lands inside the
+        // footprint.
+        BlockPos origin = editor.getPos().add(1, 0, 0);
 
         int minX = (int) Math.floor(playArea.minX);
         int minY = (int) Math.floor(playArea.minY);

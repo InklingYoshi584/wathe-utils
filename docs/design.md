@@ -322,8 +322,8 @@ stateDiagram-v2
 - `Paste` requires a successful Load and refuses a file without a structure. The first
   click closes the editor, arms the paste and outlines the footprint in green; reopening
   the editor and pressing `Paste` again clears that footprint and pastes the loaded
-  structure with its minimum corner one block east of and one block above the editor
-  block, so the editor block always sits outside the region it clears. That offset is
+  structure with its minimum corner one block east of the editor block at the same height,
+  so the editor block always sits outside the region it clears. That offset is
   fixed, never cumulative. Blocks and non-hostile entities are placed, the draft's
   selection corners and arrivals move with the structure, and every other draft field
   stays untouched. A
