@@ -522,6 +522,10 @@ public final class MapEditorScreen extends HandledScreen<MapEditorScreenHandler>
             playersSlider.setRange(minPlayers, maxPlayers);
         }
         if (timeButton != null) timeButton.setMessage(timeText());
+        // Loading a map changes these behind the buttons' construction-time text, so they
+        // have to be refreshed with the rest of the state or the panel lies about the map.
+        if (motionButton != null) motionButton.setMessage(motionText());
+        if (steelDoorsButton != null) steelDoorsButton.setMessage(steelDoorsText());
         refreshRoomWidgets();
     }
 
