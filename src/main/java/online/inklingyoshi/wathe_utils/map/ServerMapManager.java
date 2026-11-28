@@ -6,6 +6,8 @@ import dev.doctor4t.wathe.cca.MapVariablesWorldComponent;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.block.Block;
+import net.minecraft.block.BlockState;
+import net.minecraft.block.Blocks;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityType;
 import net.minecraft.entity.mob.MobEntity;
@@ -44,9 +46,11 @@ import java.util.Locale;
 import java.util.Set;
 
 /**
- * The single overworld stage. Every round of every map is pasted into the lobby play area
- * at that area's minimum corner plus the map's saved paste offset, so map coordinates stay
- * relative and no two maps have to agree on where they live in the world.
+ * The single overworld stage. Dynamic maps are pasted so that the structure's minimum X
+ * and Y land on the world's paste anchor and its wheel Z centre lands on the anchor's Z,
+ * with the map's saved paste offset applied as a nudge; coordinates stay relative and no
+ * two maps have to agree on where they live in the world. Static maps keep the legacy
+ * lobby-corner origin.
  */
 public final class ServerMapManager implements MapManager {
     /** A paste that takes longer than this is worth a warning: it froze the server tick. */
@@ -83,6 +87,8 @@ public final class ServerMapManager implements MapManager {
             INSTANCE.lastFailure = null;
             INSTANCE.currentVariables = null;
             INSTANCE.currentMapId = null;
+            INSTANCE.cachedOriginMapId = null;
+            INSTANCE.cachedOrigin = null;
             // A snapshot on disk means the previous session died with a map staged: put the
             // lobby geometry back before anything reads it.
             INSTANCE.healStagedLobby(started);
@@ -106,6 +112,8 @@ public final class ServerMapManager implements MapManager {
             INSTANCE.lastFailure = null;
             INSTANCE.currentVariables = null;
             INSTANCE.currentMapId = null;
+            INSTANCE.cachedOriginMapId = null;
+            INSTANCE.cachedOrigin = null;
         });
     }
 
@@ -116,6 +124,9 @@ public final class ServerMapManager implements MapManager {
     private String lastFailure;
     private MapVariables currentVariables;
     private Identifier currentMapId;
+    /** Origin of the last computed map, so apply-variables does not rescan the structure. */
+    private Identifier cachedOriginMapId;
+    private BlockPos cachedOrigin;
 
     /** Lobby geometry from before the first staged map, restored by {@link #unstage()}. */
     private MapVariablesWorldComponent.PosWithOrientation savedSpectatorSpawn;
@@ -145,19 +156,130 @@ public final class ServerMapManager implements MapManager {
     }
 
     /**
-     * Where a map is pasted: the lobby play area's minimum corner plus the map's saved
-     * paste offset, so a map captured away from that corner keeps its relative position in
-     * the yard instead of always landing at the corner. Null before the lobby geometry is
-     * known. The yard snapshot and restore deliberately stay at the corner, not here.
+     * The world's paste anchor: a structure's minimum X and Y land at {@code x}/{@code y},
+     * and its wheel Z centre lands at {@code z}. An explicit component wins; otherwise the
+     * lobby play area supplies a default one block above its floor and at its centre. Null
+     * only when neither exists.
      */
-    public BlockPos pasteOrigin(MapVariables variables) {
+    public BlockPos pasteAnchor() {
+        MinecraftServer minecraftServer = server;
+        if (minecraftServer != null) {
+            PasteAnchorComponent component = PasteAnchorComponent.KEY.get(minecraftServer.getOverworld());
+            if (component.isSet()) {
+                return component.anchor();
+            }
+        }
+        Box yard = lobbyPlayArea();
+        if (yard == null) return null;
+        return new BlockPos(
+                (int) Math.floor(yard.minX),
+                (int) Math.floor(yard.minY) + 1,
+                (int) Math.floor((yard.minZ + yard.maxZ) / 2.0));
+    }
+
+    /** Stores the world's paste anchor; the next origin computation picks it up. */
+    public void setPasteAnchor(BlockPos pos) {
+        MinecraftServer minecraftServer = server;
+        if (minecraftServer == null || pos == null) return;
+        PasteAnchorComponent.KEY.get(minecraftServer.getOverworld()).set(pos);
+        invalidateOriginCache();
+    }
+
+    /** Drops the cached paste origin after anything the anchor derives from changes. */
+    private void invalidateOriginCache() {
+        cachedOriginMapId = null;
+        cachedOrigin = null;
+    }
+
+    /**
+     * Where a map is pasted: the effective anchor plus the map's saved paste offset. A
+     * structure additionally puts its wheel Z centre (or the middle of its depth) on the
+     * anchor's Z. Static maps keep the legacy lobby-corner origin. The result is cached per
+     * map id because reading the structure's block list is expensive. Null when the lobby
+     * play area is unknown. The yard snapshot and restore deliberately stay at the corner,
+     * not here.
+     */
+    public BlockPos pasteOrigin(MapDefinition map) {
+        if (map == null) return null;
+        Identifier id = map.id();
+        if (cachedOrigin != null && id.equals(cachedOriginMapId)) {
+            return cachedOrigin;
+        }
+        NbtCompound structure = map.hasStructure() ? map.structure() : null;
+        Vec3i size = structure == null ? null : structureSize(structure);
+        BlockPos origin = pasteOrigin(map.variables(), structure, size);
+        if (origin != null) {
+            cachedOriginMapId = id;
+            cachedOrigin = origin;
+        }
+        return origin;
+    }
+
+    /** The origin rule proper; {@code structure} is null for maps that are already built in. */
+    private BlockPos pasteOrigin(MapVariables variables, NbtCompound structure, Vec3i size) {
         Box yard = lobbyPlayArea();
         if (yard == null) return null;
         Vec3i offset = variables == null ? Vec3i.ZERO : variables.pasteOffset();
+        if (structure == null) {
+            return new BlockPos(
+                    (int) Math.floor(yard.minX) + offset.getX(),
+                    (int) Math.floor(yard.minY) + offset.getY(),
+                    (int) Math.floor(yard.minZ) + offset.getZ());
+        }
+        BlockPos anchor = pasteAnchor();
+        if (anchor == null) return null;
+        Double wheelZ = wheelCentreZ(structure);
+        double centre;
+        if (wheelZ != null) {
+            centre = wheelZ;
+        } else if (size != null) {
+            centre = size.getZ() / 2.0;
+        } else {
+            return null;
+        }
         return new BlockPos(
-                (int) Math.floor(yard.minX) + offset.getX(),
-                (int) Math.floor(yard.minY) + offset.getY(),
-                (int) Math.floor(yard.minZ) + offset.getZ());
+                anchor.getX() + offset.getX(),
+                anchor.getY() + offset.getY(),
+                (int) Math.floor(anchor.getZ() - centre) + offset.getZ());
+    }
+
+    private static Vec3i structureSize(NbtCompound structure) {
+        NbtList size = structure.getList(StructureTemplate.SIZE_KEY, NbtElement.INT_TYPE);
+        if (size.size() != 3) return null;
+        return new Vec3i(size.getInt(0), size.getInt(1), size.getInt(2));
+    }
+
+    /**
+     * The Z midpoint of every {@code wathe:wheel} block in the structure, or null when the
+     * structure has none. The plain box centre is the caller's fallback.
+     */
+    private static Double wheelCentreZ(NbtCompound structure) {
+        NbtList palette = structure.getList(StructureTemplate.PALETTE_KEY, NbtElement.COMPOUND_TYPE);
+        boolean[] wheels = new boolean[palette.size()];
+        boolean anyWheel = false;
+        for (int i = 0; i < palette.size(); i++) {
+            if ("wathe:wheel".equals(palette.getCompound(i).getString("Name"))) {
+                wheels[i] = true;
+                anyWheel = true;
+            }
+        }
+        if (!anyWheel) return null;
+
+        NbtList blocks = structure.getList(StructureTemplate.BLOCKS_KEY, NbtElement.COMPOUND_TYPE);
+        int minZ = Integer.MAX_VALUE;
+        int maxZ = Integer.MIN_VALUE;
+        for (int i = 0; i < blocks.size(); i++) {
+            NbtCompound block = blocks.getCompound(i);
+            int state = block.getInt("state");
+            if (state < 0 || state >= wheels.length || !wheels[state]) continue;
+            NbtList pos = block.getList("pos", NbtElement.INT_TYPE);
+            if (pos.size() != 3) continue;
+            int z = pos.getInt(2);
+            minZ = Math.min(minZ, z);
+            maxZ = Math.max(maxZ, z);
+        }
+        if (minZ > maxZ) return null;
+        return (minZ + maxZ) / 2.0;
     }
 
     /** The lobby play area: the saved snapshot if there is one, else the live component. */
@@ -217,11 +339,6 @@ public final class ServerMapManager implements MapManager {
         }
 
         long startedAt = System.nanoTime();
-        BlockPos origin = pasteOrigin(map.variables());
-        if (origin == null) {
-            return fail(map.id().toString(),
-                    "the lobby play area is unknown; set it with /wathe_utils lobby-stock or lobby-area first");
-        }
         captureYardOnce(minecraftServer.getOverworld());
         NbtCompound tag = map.structure();
         ServerWorld world = minecraftServer.getOverworld();
@@ -243,6 +360,14 @@ public final class ServerMapManager implements MapManager {
             return fail(map.id().toString(), "the structure has no blocks and no entities");
         }
 
+        BlockPos origin = pasteOrigin(map.variables(), tag, size);
+        if (origin == null) {
+            return fail(map.id().toString(),
+                    "the lobby play area is unknown; set it with /wathe_utils lobby-stock or lobby-area first");
+        }
+        cachedOriginMapId = map.id();
+        cachedOrigin = origin;
+
         BlockPos max = origin.add(size.getX() - 1, size.getY() - 1, size.getZ() - 1);
         Box footprint = boxOf(origin, max);
 
@@ -260,6 +385,11 @@ public final class ServerMapManager implements MapManager {
             }
 
             int discarded = 0;
+            // Every paste starts from the bare yard: the snapshot holds the lobby scenery,
+            // so wiping the whole play area first means the new map never inherits the
+            // previous map's or the original scenery's blocks. Never wipe without a
+            // snapshot to restore from.
+            int cleared = clearPlayArea(world);
             if (previous != null) discarded += discardEntities(world, previous);
             discarded += discardEntities(world, footprint);
 
@@ -284,7 +414,8 @@ public final class ServerMapManager implements MapManager {
             } else {
                 WatheUtils.LOGGER.info("Pasted map {} at {} ({} ms)", map.id(), format(origin), elapsedMillis);
             }
-            WatheUtils.LOGGER.info("Stage cleanup for {}: {} entities removed, {} spawned", map.id(), discarded, spawned);
+            WatheUtils.LOGGER.info("Stage cleanup for {}: {} entities removed, {} blocks cleared, {} spawned",
+                    map.id(), discarded, cleared, spawned);
             return true;
         } catch (RuntimeException e) {
             return fail(map.id().toString(), "unexpected error while pasting (" + e + ")");
@@ -410,17 +541,50 @@ public final class ServerMapManager implements MapManager {
         ServerWorld world = current == null ? null : current.getOverworld();
         if (world == null || variables == null) return;
         boolean moving = isMovingEffect(variables.mapEffect());
-        int ticks = MapVariables.snapTimeOfDay(variables.timeOfDay());
         try {
             dev.doctor4t.wathe.cca.TrainWorldComponent train =
                     dev.doctor4t.wathe.cca.TrainWorldComponent.KEY.get(world);
             train.setSpeed(moving ? MOVING_TRAIN_SPEED : 0);
-            train.setTimeOfDay(trainTimeOfDay(ticks));
         } catch (RuntimeException e) {
             WatheUtils.LOGGER.warn("Could not apply the train scene", e);
         }
-        world.setTimeOfDay(ticks);
+        applyTimeOfDay(variables);
         lockSteelDoors(variables.steelDoorsLocked());
+    }
+
+    /**
+     * Puts the map's time preset into the world and Wathe's train sky. Warmup calls
+     * {@link #forceDaylight()} instead and this runs when the round actually starts, so a
+     * night map still gives players a lit arena to load into.
+     */
+    public void applyTimeOfDay(MapVariables variables) {
+        MinecraftServer current = server;
+        ServerWorld world = current == null ? null : current.getOverworld();
+        if (world == null || variables == null) return;
+        int ticks = MapVariables.snapTimeOfDay(variables.timeOfDay());
+        try {
+            dev.doctor4t.wathe.cca.TrainWorldComponent train =
+                    dev.doctor4t.wathe.cca.TrainWorldComponent.KEY.get(world);
+            train.setTimeOfDay(trainTimeOfDay(ticks));
+        } catch (RuntimeException e) {
+            WatheUtils.LOGGER.warn("Could not set the train sky", e);
+        }
+        world.setTimeOfDay(ticks);
+    }
+
+    /** Daylight for the warmup window, whatever the map asks for. */
+    public void forceDaylight() {
+        MinecraftServer current = server;
+        ServerWorld world = current == null ? null : current.getOverworld();
+        if (world == null) return;
+        try {
+            dev.doctor4t.wathe.cca.TrainWorldComponent train =
+                    dev.doctor4t.wathe.cca.TrainWorldComponent.KEY.get(world);
+            train.setTimeOfDay(dev.doctor4t.wathe.cca.TrainWorldComponent.TimeOfDay.DAY);
+        } catch (RuntimeException e) {
+            WatheUtils.LOGGER.warn("Could not set the train sky to day", e);
+        }
+        world.setTimeOfDay(MapVariables.DAY_TICKS);
     }
 
     /** Maps one of the staged time presets to Wathe's train time of day. */
@@ -493,7 +657,7 @@ public final class ServerMapManager implements MapManager {
         }
         ServerWorld world = minecraftServer.getOverworld();
         MapVariables variables = map.variables();
-        BlockPos origin = pasteOrigin(map.variables());
+        BlockPos origin = pasteOrigin(map);
         if (origin == null) {
             WatheUtils.LOGGER.warn("Cannot apply {}: the lobby play area is unknown", map.id());
             return;
@@ -604,6 +768,7 @@ public final class ServerMapManager implements MapManager {
                     box.get("maxY").getAsDouble(), box.get("maxZ").getAsDouble());
             savedPlayAreaOffset = new Vec3i(root.get("offsetX").getAsInt(),
                     root.get("offsetY").getAsInt(), root.get("offsetZ").getAsInt());
+            invalidateOriginCache();
             return true;
         } catch (IOException | RuntimeException e) {
             WatheUtils.LOGGER.warn("Could not read the lobby snapshot", e);
@@ -621,6 +786,7 @@ public final class ServerMapManager implements MapManager {
         if (areas == null || area == null) return false;
         captureMissingLobbyFields(areas);
         savedPlayArea = area;
+        invalidateOriginCache();
         areas.setPlayArea(area);
         areas.sync();
         saveLobbySnapshot();
@@ -651,6 +817,7 @@ public final class ServerMapManager implements MapManager {
         MapVariablesWorldComponent areas = liveComponent();
         if (areas == null) return false;
         savedPlayArea = new Box(-140.0, 118.0, -550.5, 230.0, 200.0, -520.5);
+        invalidateOriginCache();
         savedPlayAreaOffset = new Vec3i(963, 121, -175);
         savedSpawnPos = new MapVariablesWorldComponent.PosWithOrientation(
                 new Vec3d(-872.5, 0.0, -323.0), 90.0F, 0.0F);
@@ -738,6 +905,7 @@ public final class ServerMapManager implements MapManager {
         savedSpawnPos = null;
         savedPlayArea = null;
         savedPlayAreaOffset = null;
+        invalidateOriginCache();
         clearLobbySnapshot();
     }
 
@@ -817,6 +985,46 @@ public final class ServerMapManager implements MapManager {
                 target.add(new ChunkPos(x, z));
             }
         }
+    }
+
+    /**
+     * Empties the lobby play area so a paste starts from bare ground. The yard snapshot is
+     * the only copy of the lobby scenery, so nothing is wiped until that file exists.
+     */
+    private int clearPlayArea(ServerWorld world) {
+        if (!Files.isRegularFile(yardFile())) return 0;
+        Box yard = lobbyPlayArea();
+        if (yard == null) return 0;
+        BlockPos min = new BlockPos((int) Math.floor(yard.minX), (int) Math.floor(yard.minY),
+                (int) Math.floor(yard.minZ));
+        BlockPos max = new BlockPos((int) Math.floor(yard.maxX) - 1, (int) Math.floor(yard.maxY) - 1,
+                (int) Math.floor(yard.maxZ) - 1);
+        return clearBlocks(world, min, max);
+    }
+
+    /**
+     * Sets every block of the previous map's footprint to air. A structure paste only writes
+     * the blocks it contains, so without this a smaller or differently shaped map leaves the
+     * previous one's floor, walls and props standing inside the overlap.
+     */
+    private static int clearBlocks(ServerWorld world, BlockPos min, BlockPos max) {
+        BlockState air = Blocks.AIR.getDefaultState();
+        BlockPos.Mutable pos = new BlockPos.Mutable();
+        int cleared = 0;
+        for (int x = min.getX(); x <= max.getX(); x++) {
+            for (int y = min.getY(); y <= max.getY(); y++) {
+                for (int z = min.getZ(); z <= max.getZ(); z++) {
+                    pos.set(x, y, z);
+                    if (!world.isAir(pos)) {
+                        // FORCE_STATE keeps neighbour updates out and SKIP_DROPS stops beds,
+                        // signs and doors from dropping themselves as the box empties.
+                        world.setBlockState(pos, air, Block.FORCE_STATE | Block.SKIP_DROPS);
+                        cleared++;
+                    }
+                }
+            }
+        }
+        return cleared;
     }
 
     /** Discards everything except players inside the box; the map owns those entities. */

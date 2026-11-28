@@ -42,6 +42,16 @@ public final class EditorContent {
             Identifier.of(WatheUtils.MOD_ID, "map_editor_screen");
     public static final ExtendedScreenHandlerType<MapEditorScreenHandler, BlockPos> MAP_EDITOR_SCREEN_HANDLER =
             new ExtendedScreenHandlerType<>(MapEditorScreenHandler::create, BlockPos.PACKET_CODEC);
+    /** Creative tab holding the editor block and wand, so neither needs a command. */
+    public static final net.minecraft.item.ItemGroup ITEM_GROUP = net.fabricmc.fabric.api.itemgroup.v1.FabricItemGroup
+            .builder()
+            .displayName(net.minecraft.text.Text.translatable("itemGroup.wathe_utils.main"))
+            .icon(() -> new net.minecraft.item.ItemStack(MAP_EDITOR_ITEM))
+            .entries((context, entries) -> {
+                entries.add(MAP_EDITOR_ITEM);
+                entries.add(EDITOR_WAND);
+            })
+            .build();
 
     private EditorContent() {
     }
@@ -59,6 +69,7 @@ public final class EditorContent {
         Registry.register(Registries.ITEM, MAP_EDITOR_ID, MAP_EDITOR_ITEM);
         Registry.register(Registries.BLOCK_ENTITY_TYPE, MAP_EDITOR_ID, MAP_EDITOR_BLOCK_ENTITY);
         Registry.register(Registries.SCREEN_HANDLER, MAP_EDITOR_SCREEN_ID, MAP_EDITOR_SCREEN_HANDLER);
+        Registry.register(Registries.ITEM_GROUP, Identifier.of(WatheUtils.MOD_ID, "main"), ITEM_GROUP);
 
         EditorNetwork.register();
         AttackBlockCallback.EVENT.register(EditorWandItem::onAttackBlock);

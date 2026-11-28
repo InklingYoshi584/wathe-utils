@@ -52,12 +52,16 @@ stateDiagram-v2
   `skip` is used or an op `forcestart` closes it; the ready count dropping below the vote
   minimum, a candidate map disappearing, map services being lost or a roster below the
   chosen mode's own minimum return to `IDLE`.
-- `PASTING` is synchronous and paste-only: clear non-player entities in the yard, paste the
-  structure and apply the map variables. Any failure returns to `IDLE`; success enters
+- `PASTING` is synchronous and paste-only: the whole lobby play area is cleared to air, the
+  previous map's entities are discarded, then the structure is pasted and the map variables
+  are applied. Clearing first means a new map never inherits the previous map's blocks or
+  the lobby scenery's (the yard snapshot is the only copy of that scenery, so the wipe only
+  runs once that file exists). Any failure returns to `IDLE`;
+  success enters
   `WARMUP` for `warmupSeconds` (20s default). Wathe has not been started yet, so nobody
-  holds a role. The map is pasted at the lobby play area's minimum corner plus the map's
-  saved `pasteOffset`, so the round happens where the map was captured relative to the
-  lobby; files without an offset (zero) still land at the corner. Closing the ballot
+  holds a role. The map is pasted at the world's paste anchor plus its saved `pasteOffset`
+  nudge; the editor writes a zero offset, so the anchor alone decides where the round
+  happens. Closing the ballot
   freezes the roster; `WARMUP`
   then teleports that roster onto the map's arrival points (two blocks apart when several
   share one anchor, clamped into the map bounds), applies the map's scene — motion, time
@@ -172,33 +176,38 @@ stateDiagram-v2
 - Server config can override the mode globally.
 - "Mixed game modes" (config): a weighted pool of `{mode, weight, minPlayers}`, filtered by
   the current ready count, sampled per round.
-- Default pool: murder(10, min 5), discovery(1, min 4), loose_ends(1, min 2),
-  secret_murder(0, min 6, disabled).
+- Default pool: murder(10, min 6), discovery(1, min 4), loose_ends(1, min 2),
+  secret_murder(0, min 6, disabled). The minimums come from Wathe's own
+  `GameMode.minPlayerCount` and are read at runtime rather than copied here: Wathe 1.4.1
+  reports 6 for murder, and a round below a mode's minimum is refused before pasting.
 - Wathe's secret-murder upgrade (`secretMurderRoundChance`, default 0.1) stays active when
   murder is selected; the chance is exposed in this mod's server config and can be set to 0.
 
 ## 6. Maps
 
 - Physical model: one yard — the lobby play area — in the overworld. Switching maps pastes
-  the selected structure at the yard's minimum corner plus the map's saved `pasteOffset`
-  (the selection's minimum corner relative to the lobby play area at save time) and applies
-  that map's variables, so a map captured away from the corner keeps its authored position
-  in the yard.
+  the selected structure onto the world's paste anchor: the structure's minimum X and Y
+  land at the anchor's X and Y, and the Z centre of its `wathe:wheel` blocks lands at the
+  anchor's Z (with no wheels, the middle of the structure's depth is used instead). The
+  map's saved `pasteOffset` is added to the resulting origin as a per-map nudge, so a map
+  keeps its authored position in the yard. The world's anchor is stored in the
+  `wathe_utils:paste_anchor` CCA component and set with `/wathe_utils paste-anchor`.
 - The lobby is fixed and never overwritten by map variables. Lobby geometry (play area,
   spawn, Wathe's own spectator spawn, offset) is snapshotted to
   `config/wathe_utils-lobby-snapshot.json` when the first map is staged and restored on
   every round end and on `/wathe_utils unstage`, so an autosave can never persist the
   arena as the lobby. The yard's blocks are snapshotted once to
   `<world>/wathe_utils_yard.nbt` before the first paste and restored by
-  `/wathe_utils restore-yard`.
+  `/wathe_utils restore-yard`; every paste first clears the play area, so a round shows
+  only the staged map and none of the scenery or the previous map.
 - Storage: one NBT file per map at `data/<ns>/wathe_utils/maps/<id>.nbt`, format 3. It
   contains `format`, `meta` (name, author, iconBorderColor, textColor, fallbackColor, icon
   bytes, background bytes, blurhash, and the static/legacy flags only imported or stock
   files carry), `variables` (coordinates relative to the structure's minimum corner; the
-  `pasteOffset` int[3] stores that corner minus the floored lobby play area minimum at save
-  time, and files without the key read it as `0,0,0`, which keeps the old paste-at-the-
-  corner behaviour. Since the yard rewrite it also carries `mapEffect` and the additive
-  `steelDoorsLocked`, which older files simply lack and read as open. Its required
+  `pasteOffset` int[3] is a manual nudge added to the anchor-derived paste origin. The
+  editor writes `0,0,0` because the anchor already positions the structure, and files
+  without the key read it as zero. Since the yard rewrite it also carries `mapEffect` and
+  the additive `steelDoorsLocked`, which older files simply lack and read as open. Its required
   `spectator` point is not authored: the saver writes the primary
   arrival's position, yaw and pitch there so the file stays valid while in-game spectator
   placement uses Wathe's own spectator spawn), the vanilla structure tag, an `items`
@@ -224,13 +233,20 @@ stateDiagram-v2
   included, is Day; other values pick the nearest preset, ties to the earlier one);
   applying it sets both the world time and Wathe's train sky
   (`TrainWorldComponent.TimeOfDay` = DAY / SUNDOWN / NIGHT), and the lobby reset returns
-  both to Day. The paste origin is the lobby play area's minimum corner plus
-  `variables.pasteOffset`; a paste is refused while that area is unknown, and the yard
-  snapshot/restore stay anchored at the corner itself.
+  both to Day. Warmup does not use the map's preset: the scene is applied at the paste and
+  the warmup window is forced to Day, then the map's preset is applied when the round
+  starts, so a night map still loads into a lit arena. The paste origin is the world's
+  paste anchor plus `variables.pasteOffset`: structure minimum X and Y map to the anchor's
+  X and Y, and the `wathe:wheel` Z centre (or the middle of the depth when there are no
+  wheels) maps to the anchor's Z. The anchor is stored per world in the `wathe_utils:paste_anchor` CCA
+  component and set with `/wathe_utils paste-anchor`; when unset it derives from the lobby
+  play area as its minimum X, one block above its minimum Y, and its Z centre. A paste is
+  refused while that area is unknown, and the yard snapshot/restore stay anchored at the
+  corner itself.
 - Save block writes into `<world>/datapacks/...` and prompts `/reload`; it never reloads
   automatically unless explicitly enabled.
 - Coordinates are stored relative to the selection's minimum corner; paste translates them
-  to the paste origin (yard corner plus `pasteOffset`).
+  to the paste origin (anchor plus `pasteOffset`).
 - `variables.mapEffect` is the map's motion: `wathe:generic` keeps the train still, a
   Harpy Express effect runs it (the client slides the scenery, and `TrainDoorBlock` locks
   steel doors while the train speed is non-zero). `variables.steelDoorsLocked` jams every
@@ -321,9 +337,9 @@ stateDiagram-v2
 
 - The paste happens after the vote closes and before players are teleported: clear
   non-player entities in the stage, paste the structure, apply variables, then teleport.
-- The paste origin is the lobby play area's minimum corner plus the map's `pasteOffset`;
-  arrivals, spawn and play area are applied from that same origin. The yard snapshot and
-  restore continue to use the lobby corner, not the offset origin.
+- The paste origin is the world's paste anchor plus the map's `pasteOffset`; arrivals,
+  spawn and play area are applied from that same origin. The yard snapshot and restore
+  continue to use the lobby corner, not the offset origin.
 - Every round re-pastes, including consecutive rounds on the same map.
 - Wathe's `resetTemplateArea`/`resetPasteOffset` reset path is neutralized.
 - Entities restored from the structure exclude players and living mobs.
@@ -673,11 +689,13 @@ writer of the phase; clients mirror it from the phase payload. The transitions a
 - `PASTING` is synchronous and paste-only: paste into the yard, apply variables and clear
   non-player entities in one tick, with no Wathe start. Any failure returns to `IDLE`;
   success enters `WARMUP` for `warmupSeconds` with no roles assigned. `WARMUP` teleports the
-  frozen roster onto the map's arrival points, applies the scene (motion, time preset,
-  steel-door lock) and swaps the ready area to the play area.
+  frozen roster onto the map's arrival points, applies the scene (motion, steel-door lock,
+  forced daytime) and swaps the ready area to the play area; the map's own time preset is
+  applied at `STARTING`.
 - `WARMUP` counts down and becomes `STARTING`; `skip` ends it early and `STARTING` teleports
   nobody — the roster is already on the map and the ready-area swap makes Wathe read it.
-  `STARTING` is the only path that calls `GameFunctions.startGame` (with the internal-start
+  `STARTING` applies the map's time preset and is the only path that calls
+  `GameFunctions.startGame` (with the internal-start
   marker) and arms a 5s watchdog; the ready area is restored when Wathe finishes
   initialization (`ON_FINISH_INITIALIZE`). It becomes `RUNNING` on the first tick where
   Wathe's status is no longer INACTIVE or roles exist, and returns to `IDLE` with a chat

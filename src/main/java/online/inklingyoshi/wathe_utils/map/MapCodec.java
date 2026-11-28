@@ -37,9 +37,9 @@ import java.util.function.Supplier;
  * <p>The compound stores the format version, a {@code meta} compound (name, author, the
  * icon border, text and fallback colors, the icon and background image bytes, the blurhash
  * preview, static/legacy flags), a {@code variables} compound whose coordinates are
- * relative to the structure's minimum corner ({@code pasteOffset} stores that corner
- * relative to the lobby play area; files without the key read as zero and paste at the
- * yard corner), the vanilla {@code StructureTemplate} tag
+ * relative to the structure's minimum corner ({@code pasteOffset} is a manual nudge added
+ * to the anchor-derived origin; files without the key read as zero), the vanilla
+ * {@code StructureTemplate} tag
  * under {@code structure}, an {@code items} compound with one list per role, and the
  * top-level {@code rooms} string list. Format 1's flat item list is dropped on read.
  * Formats below 3 stored the icon border color under {@code color}; that key is still read

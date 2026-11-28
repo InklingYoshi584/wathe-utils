@@ -53,6 +53,12 @@ public final class WatheUtilsCommand {
                 .then(literal("status")
                         .requires(source -> source.hasPermissionLevel(ADMIN_LEVEL))
                         .executes(WatheUtilsCommand::status))
+                .then(literal("paste-anchor")
+                        .requires(source -> source.hasPermissionLevel(ADMIN_LEVEL))
+                        .executes(context -> pasteAnchor(context, null))
+                        .then(argument("pos", BlockPosArgumentType.blockPos())
+                                .executes(context -> pasteAnchor(
+                                        context, BlockPosArgumentType.getBlockPos(context, "pos")))))
                 .then(literal("unstage")
                         .requires(source -> source.hasPermissionLevel(ADMIN_LEVEL))
                         .executes(context -> {
@@ -175,6 +181,31 @@ public final class WatheUtilsCommand {
         EditorWandItem.syncFocus(player, editor);
         player.sendMessage(Text.literal("Wand bound to " + EditorWandItem.mapLabel(editor)
                 + " at " + position(target)).formatted(Formatting.AQUA), false);
+        return 1;
+    }
+
+    /**
+     * Sets the world's paste anchor and confirms the effective value. Without coordinates
+     * the executing player's feet block is used; console callers must give one.
+     */
+    private static int pasteAnchor(CommandContext<ServerCommandSource> context, BlockPos explicit) {
+        ServerCommandSource source = context.getSource();
+        BlockPos target = explicit;
+        if (target == null) {
+            ServerPlayerEntity player = source.getPlayer();
+            if (player == null) {
+                source.sendError(Text.literal(
+                        "Only a player can use their current position; give coordinates instead."));
+                return 0;
+            }
+            target = player.getBlockPos();
+        }
+        ServerMapManager manager = ServerMapManager.get();
+        manager.setPasteAnchor(target);
+        BlockPos effective = manager.pasteAnchor();
+        BlockPos shown = effective == null ? target : effective;
+        source.sendFeedback(() -> Text.literal(
+                "Paste anchor set to " + position(shown) + "."), true);
         return 1;
     }
 
@@ -316,6 +347,9 @@ public final class WatheUtilsCommand {
                         + " offset=" + areas.getPlayAreaOffset()
                         + " spawn=" + areas.getSpawnPos().pos
                         + " reset=" + areas.getResetTemplateArea()), false);
+        BlockPos pasteAnchor = ServerMapManager.get().pasteAnchor();
+        source.sendFeedback(() -> Text.literal(
+                "pasteAnchor=" + (pasteAnchor == null ? "unknown" : position(pasteAnchor))), false);
         return 1;
     }
 

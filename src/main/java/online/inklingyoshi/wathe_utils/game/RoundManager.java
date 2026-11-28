@@ -337,6 +337,18 @@ public final class RoundManager {
         List<MapDefinition> candidates = candidateMaps(enabled);
         if (candidates.isEmpty()) candidates = enabled;
         MapDefinition map = candidates.get(ThreadLocalRandom.current().nextInt(candidates.size()));
+        // Wathe silently refuses a mode below its own minimum, which leaves the round stuck
+        // in STARTING after a full paste. Refuse here instead of overwriting the yard.
+        GameMode mode = resolveMode(map);
+        int participants = readyPlayerIds(current).size();
+        if (participants < mode.minPlayerCount) {
+            WatheUtils.LOGGER.warn("Forced start refused: {} needs {} players, {} ready",
+                    mode.identifier, mode.minPlayerCount, participants);
+            current.getPlayerManager().broadcast(Text.literal(
+                    "Mode " + mode.identifier + " needs " + mode.minPlayerCount + " players; only "
+                            + participants + " ready. Not starting.").formatted(Formatting.YELLOW), false);
+            return false;
+        }
         return beginRound(current, map);
     }
 
@@ -497,7 +509,7 @@ public final class RoundManager {
     private int stageRosterOnArrivals(MinecraftServer minecraftServer, MapDefinition map) {
         ServerWorld overworld = minecraftServer.getOverworld();
         if (overworld == null || stagedRoster.isEmpty()) return 0;
-        BlockPos origin = ServerMapManager.get().pasteOrigin(map.variables());
+        BlockPos origin = ServerMapManager.get().pasteOrigin(map);
         if (origin == null) return 0;
         List<MapPoint> points = map.variables().spawnPoints();
         Box play = map.variables().playArea();
@@ -624,6 +636,8 @@ public final class RoundManager {
         // No teleport here: warmup already placed the roster on the map and the ready area
         // answers with the play area, so Wathe reads exactly those players.
         setPhase(GamePhase.STARTING, 0, "starting " + map.id());
+        // Warmup ran in daylight; the map's time preset takes over for the round itself.
+        ServerMapManager.get().applyTimeOfDay(map.variables());
 
         internalStart = true;
         try {
@@ -840,6 +854,9 @@ public final class RoundManager {
         setPhase(GamePhase.WARMUP, warmupSeconds() * TICKS_PER_SECOND, "map pasted");
         // The round's scene: the map's motion (train or still), daytime, and the door lock.
         ServerMapManager.get().applyScene(map.variables());
+        // Warmup is always day so players load into a lit arena; the map's own time preset
+        // is applied when the round starts.
+        ServerMapManager.get().forceDaylight();
         // The start window: Wathe counts its roster through the ready area, so from now on
         // the play area answers that read, and the roster is placed on the map's arrivals.
         swapReadyAreaForStart(minecraftServer);
