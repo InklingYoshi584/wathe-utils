@@ -65,6 +65,13 @@ public final class ServerMapManager implements MapManager {
     /** Train speed the moving Harpy Express effect uses; any non-zero value locks the doors. */
     private static final int MOVING_TRAIN_SPEED = 1;
 
+    /**
+     * True while the staged map uses a moving train effect. Wathe locks train doors whenever
+     * the train speed is non-zero, and this flag lets players open them anyway, so a moving
+     * map stays playable.
+     */
+    private boolean movingScene;
+
     /** The staged times of day in world ticks; daylight (6000) is the default in the snap. */
     private static final int SUNDOWN_TICKS = 12800;
     private static final int NIGHT_TICKS = 18000;
@@ -75,6 +82,10 @@ public final class ServerMapManager implements MapManager {
     private static MinecraftServer server;
 
     static {
+        // A moving train locks its doors through Wathe's speed rule; this event is the
+        // supported override, so a round on a moving map is not sealed inside the carriages.
+        dev.doctor4t.wathe.api.event.AllowPlayerOpenLockedDoor.EVENT.register(
+                player -> INSTANCE.movingScene);
         // The stage is server-only state, but the class lives in the common source set, so
         // it tracks the server through the lifecycle events instead of assuming an entrypoint.
         ServerLifecycleEvents.SERVER_STARTED.register(started -> {
@@ -534,7 +545,10 @@ public final class ServerMapManager implements MapManager {
             WatheUtils.LOGGER.warn("Could not apply the train scene", e);
         }
         applyTimeOfDay(variables);
-        lockSteelDoors(variables.steelDoorsLocked());
+        // A moving train already locks its doors through Wathe's speed rule; jamming them too
+        // would make the round unplayable, so the map's locked flag only applies to still maps.
+        movingScene = moving;
+        lockSteelDoors(!moving && variables.steelDoorsLocked());
     }
 
     /**
@@ -617,6 +631,7 @@ public final class ServerMapManager implements MapManager {
 
     /** Ends the round's scene: the train stops and every jammed door is released. */
     public void clearScene() {
+        movingScene = false;
         lockSteelDoors(false);
         MinecraftServer current = server;
         ServerWorld world = current == null ? null : current.getOverworld();

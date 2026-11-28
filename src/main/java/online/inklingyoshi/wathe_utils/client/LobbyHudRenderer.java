@@ -25,6 +25,13 @@ public final class LobbyHudRenderer {
     private static final int TEAL = 0xFF00BC16;
     private static final int GRAY = 0xFFAAAAAA;
 
+    /**
+     * Wathe's role announcement runs its welcome window for 180 ticks and paints the screen
+     * black; the alive line waits for it so the counter never floats over the start card and
+     * appears only once the round is really on.
+     */
+    private static final int WELCOME_TICKS = 180;
+
     /** Wathe's own literal, used when its translation key is untranslated. */
     private static final String CREDITS_FALLBACK =
             "Thank you for playing The Last Voyage of the Harpy Express!\n"
@@ -36,6 +43,7 @@ public final class LobbyHudRenderer {
                     + " - RAT / doctor4t";
 
     private static boolean registered;
+    private static int runningTicks;
 
     private LobbyHudRenderer() {
     }
@@ -45,6 +53,13 @@ public final class LobbyHudRenderer {
         if (registered) return;
         registered = true;
         HudRenderCallback.EVENT.register((drawContext, tickCounter) -> render(drawContext));
+        net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents.END_CLIENT_TICK
+                .register(client -> tick());
+    }
+
+    /** Counts how long the round has been running, which the start screen gates on. */
+    private static void tick() {
+        runningTicks = "RUNNING".equals(LobbyClientState.phase()) ? runningTicks + 1 : 0;
     }
 
     private static void render(DrawContext context) {
@@ -59,6 +74,12 @@ public final class LobbyHudRenderer {
 
         String phase = LobbyClientState.phase();
         if ("RUNNING".equals(phase)) {
+            // The role card owns the screen for the first moments of the round; the alive
+            // line joins once that black banner is gone.
+            if (runningTicks <= WELCOME_TICKS) {
+                matrices.pop();
+                return;
+            }
             // A living participant gets no ready item and needs no lobby line; only the
             // role-less, the eliminated and spectators see how many players are left.
             if (isLivingParticipant(client)) {

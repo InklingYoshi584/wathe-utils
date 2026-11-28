@@ -229,8 +229,8 @@ stateDiagram-v2
 - Enabled state lives in the server config (`enabledMaps`), not in map files; every new map
   starts disabled and needs an explicit `/wathe_utils map enable <id>`.
 - Applying a map writes absolute `playArea`, `spawnPos`, time and weather, sets
-  `playAreaOffset` to zero because teleporting is ours, and (with `steelDoorsLocked`) jams
-  the doors inside the pasted bounds. It never writes `spectatorSpawnPos`: Wathe's own
+  `playAreaOffset` to zero because teleporting is ours, and (with `steelDoorsLocked`, still
+  maps only) jams the doors inside the pasted bounds. It never writes `spectatorSpawnPos`: Wathe's own
   spectator spawn, set from the lobby value, survives the whole round. The map's play area is
   always its selection box, so the two cannot disagree. Time is one of three presets — Day
   6000, Sunset 12800, Night 18000 — snapped on read (anything at or below 0, legacy `-1`
@@ -252,8 +252,10 @@ stateDiagram-v2
   to the paste origin (anchor plus `pasteOffset`).
 - `variables.mapEffect` is the map's motion: `wathe:generic` keeps the train still, a
   Harpy Express effect runs it (the client slides the scenery, and `TrainDoorBlock` locks
-  steel doors while the train speed is non-zero). `variables.steelDoorsLocked` jams every
-  steel door in the map for the round regardless of the effect. The editor exposes both as
+  steel doors while the train speed is non-zero). A moving effect never jams doors itself —
+  the mod answers Wathe's `AllowPlayerOpenLockedDoor` event so players can still open the
+  train's doors — and `variables.steelDoorsLocked` is only applied to still maps. The editor
+  exposes both as
   cycle buttons on the Map tab, next to the time preset: motion (still / train) and doors
   (open / locked).
 - `static: true` maps are already built in the world: no structure, no paste, only
