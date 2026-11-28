@@ -26,11 +26,12 @@ public final class LobbyHudRenderer {
     private static final int GRAY = 0xFFAAAAAA;
 
     /**
-     * Wathe's role announcement runs its welcome window for 180 ticks and paints the screen
-     * black; the alive line waits for it so the counter never floats over the start card and
-     * appears only once the round is really on.
+     * Wathe's role announcement runs its welcome window for 280 ticks (RoundTextRenderer
+     * .startWelcome sets welcomeTime = 280) and paints the screen black; the alive line waits
+     * for it so the counter never floats over the start card and appears only once the round
+     * is really on.
      */
-    private static final int WELCOME_TICKS = 180;
+    private static final int WELCOME_TICKS = 280;
 
     /** Wathe's own literal, used when its translation key is untranslated. */
     private static final String CREDITS_FALLBACK =
