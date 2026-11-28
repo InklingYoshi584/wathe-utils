@@ -543,9 +543,13 @@ public final class RoundManager {
             double y = origin.getY() + offset.getY();
             // The arrival can sit inside the pasted structure (a wall, a crate); dropping the
             // player there suffocates them and the death/re-lobby cycle reads as constant
-            // teleporting, so look upward for a standing spot first.
+            // teleporting, so look upward for a standing spot first. The scan stops at the
+            // play area's ceiling: a player on the roof would be outside the region Wathe
+            // counts at start.
+            int top = play == null ? (int) Math.floor(y) + FREE_SPOT_SCAN
+                    : origin.getY() + (int) Math.floor(play.maxY) - 1;
             double freeY = freeSpotY(overworld, MathHelper.floor(x), (int) Math.floor(y),
-                    MathHelper.floor(z));
+                    MathHelper.floor(z), top);
             player.teleport(overworld, x, freeY, z, point.yaw(), point.pitch());
             index++;
             staged++;
@@ -554,13 +558,13 @@ public final class RoundManager {
     }
 
     /**
-     * The first Y at or above {@code startY} with air at the feet and the head, or the start
-     * itself when the column is solid all the way up (the player then stands where the map
-     * intended and the usual collision handling takes over).
+     * The first Y at or above {@code startY} and at or below {@code topY} with air at the
+     * feet and the head, or the start itself when the column is solid all the way up (the
+     * player then stands where the map intended and the usual collision handling takes over).
      */
-    private static double freeSpotY(ServerWorld world, int x, int startY, int z) {
+    private static double freeSpotY(ServerWorld world, int x, int startY, int z, int topY) {
         BlockPos.Mutable pos = new BlockPos.Mutable();
-        for (int y = startY; y < startY + FREE_SPOT_SCAN; y++) {
+        for (int y = startY; y <= topY; y++) {
             pos.set(x, y, z);
             boolean feet = world.getBlockState(pos).getCollisionShape(world, pos).isEmpty();
             pos.set(x, y + 1, z);
@@ -668,11 +672,17 @@ public final class RoundManager {
             return false;
         }
         MapEffect effect = resolveEffect(map);
-        // No teleport here: warmup already placed the roster on the map and the ready area
-        // answers with the play area, so Wathe reads exactly those players.
         setPhase(GamePhase.STARTING, 0, "starting " + map.id());
         // Warmup ran in daylight; the map's time preset takes over for the round itself.
         ServerMapManager.get().applyTimeOfDay(map.variables());
+        // The start window: Wathe counts its roster through the ready area, so the play area
+        // answers that read from here on, and the roster is placed on the map's arrivals
+        // right before Wathe is asked to start.
+        swapReadyAreaForStart(minecraftServer);
+        int staged = stageRosterOnArrivals(minecraftServer, map);
+        if (staged > 0) {
+            WatheUtils.LOGGER.info("Staged {} participant(s) on the map for the start", staged);
+        }
 
         internalStart = true;
         try {
@@ -882,23 +892,16 @@ public final class RoundManager {
         if (phase != GamePhase.PASTING) return false;
 
         // Wathe is not started yet. The map is pasted at the world's paste anchor plus its
-        // saved offset. Keep the roster where it is (in the lobby, on the train) and only
-        // move it into the map right before the handover: the arena view is not worth taking
-        // the lobby away from the players waiting.
+        // saved offset. The roster stays in the lobby for the whole warmup: swapping the
+        // ready area to the play area this early makes Wathe see a ready roster and run its
+        // own start sequence (teleports and refused startGame calls), so the swap and the
+        // placement happen together at STARTING instead.
         setPhase(GamePhase.WARMUP, warmupSeconds() * TICKS_PER_SECOND, "map pasted");
         // The round's scene: the map's motion (train or still), daytime, and the door lock.
         ServerMapManager.get().applyScene(map.variables());
         // Warmup is always day so players load into a lit arena; the map's own time preset
         // is applied when the round starts.
         ServerMapManager.get().forceDaylight();
-        // The start window: Wathe counts its roster through the ready area, so from now on
-        // the play area answers that read, and the roster is placed on the map's arrivals.
-        swapReadyAreaForStart(minecraftServer);
-        int staged = stageRosterOnArrivals(minecraftServer, map);
-        if (staged > 0) {
-            WatheUtils.LOGGER.info(
-                    "Staged {} participant(s) on the map for warmup", staged);
-        }
         WatheUtils.LOGGER.info("Map {} pasted; warmup started", map.id());
         return true;
     }
