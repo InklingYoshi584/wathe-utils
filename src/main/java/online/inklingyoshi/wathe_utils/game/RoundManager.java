@@ -77,6 +77,9 @@ public final class RoundManager {
     /** How far above an arrival the staging looks for a spot with air at feet and head. */
     private static final int FREE_SPOT_SCAN = 16;
 
+    /** Ticks between applying the scene and placing the roster on the map. */
+    private static final int STAGE_DELAY_TICKS = 20;
+
     /** How long STARTING waits for Wathe to initialize the round before giving up. */
     private static final int INITIALIZE_WATCHDOG_TICKS = 5 * TICKS_PER_SECOND;
 
@@ -105,6 +108,8 @@ public final class RoundManager {
     private Voting.Session voting;
     private List<Identifier> voteCandidates = List.of();
     private Identifier currentMapId;
+    /** Ticks left before the warmup places the roster on the map; zero when nothing is due. */
+    private int pendingStageTicks;
     /** Mode selected for this round when it was forced or its vote closed; reused at start. */
     private GameMode roundMode;
     private MinecraftServer server;
@@ -165,6 +170,22 @@ public final class RoundManager {
     /** Current server-authoritative phase. */
     public GamePhase phase() {
         return phase;
+    }
+
+    /**
+     * Whether the round manager is holding a staged roster on the map. Wathe's own "reset
+     * anyone inside the play area while no game runs" rule must not fire in that window: it
+     * clears the inventory and teleports the player to the map spawn every 20 ticks. Only
+     * {@code WARMUP} qualifies: in {@code STARTING} the same reset is how Wathe's own
+     * initializer puts the participants into their round state.
+     */
+    public boolean ownsStagedRoster() {
+        return phase == GamePhase.WARMUP;
+    }
+
+    /** The phase name, for one-line diagnostics. */
+    public String phaseName() {
+        return phase.name();
     }
 
     /**
@@ -494,6 +515,17 @@ public final class RoundManager {
     }
 
     private void tickWarmup(MinecraftServer minecraftServer) {
+        if (pendingStageTicks > 0 && --pendingStageTicks == 0) {
+            MapDefinition map = MapServices.isInstalled() && currentMapId != null
+                    ? MapServices.pool().get(currentMapId).orElse(null)
+                    : null;
+            if (map != null) {
+                int staged = stageRosterOnArrivals(minecraftServer, map);
+                if (staged > 0) {
+                    WatheUtils.LOGGER.info("Staged {} participant(s) on the map for warmup", staged);
+                }
+            }
+        }
         if (ticksLeft > 0) ticksLeft--;
         if (ticksLeft <= 0) {
             startWatheRound(minecraftServer);
@@ -523,6 +555,9 @@ public final class RoundManager {
         Box play = map.variables().playArea();
         int index = 0;
         int staged = 0;
+        BlockPos spawnSpot = null;
+        float spawnYaw = 0.0F;
+        float spawnPitch = 0.0F;
         for (UUID playerId : stagedRoster) {
             ServerPlayerEntity player = minecraftServer.getPlayerManager().getPlayer(playerId);
             if (player == null) continue;
@@ -530,48 +565,112 @@ public final class RoundManager {
             int slot = index / points.size();
             MapPoint point = points.get(anchor);
             Vec3i offset = point.offset();
-            double x = origin.getX() + offset.getX() + 0.5 + (slot % 4 - 1.5) * SPREAD_BLOCKS;
-            double z = origin.getZ() + offset.getZ() + 0.5 + (slot / 4) * SPREAD_BLOCKS;
-            if (play != null) {
-                double minX = origin.getX() + play.minX + 0.5;
-                double maxX = origin.getX() + play.maxX - 0.5;
-                double minZ = origin.getZ() + play.minZ + 0.5;
-                double maxZ = origin.getZ() + play.maxZ - 0.5;
-                x = Math.max(minX, Math.min(maxX, x));
-                z = Math.max(minZ, Math.min(maxZ, z));
-            }
-            double y = origin.getY() + offset.getY();
-            // The arrival can sit inside the pasted structure (a wall, a crate); dropping the
-            // player there suffocates them and the death/re-lobby cycle reads as constant
-            // teleporting, so look upward for a standing spot first. The scan stops at the
-            // play area's ceiling: a player on the roof would be outside the region Wathe
-            // counts at start.
-            int top = play == null ? (int) Math.floor(y) + FREE_SPOT_SCAN
+            double anchorX = origin.getX() + offset.getX() + 0.5;
+            double anchorZ = origin.getZ() + offset.getZ() + 0.5;
+            int startY = origin.getY() + offset.getY();
+            int top = play == null ? startY + FREE_SPOT_SCAN
                     : origin.getY() + (int) Math.floor(play.maxY) - 1;
-            double freeY = freeSpotY(overworld, MathHelper.floor(x), (int) Math.floor(y),
-                    MathHelper.floor(z), top);
-            player.teleport(overworld, x, freeY, z, point.yaw(), point.pitch());
+            // The first player on an anchor stands on it exactly; only a second player on the
+            // same anchor is spread aside, and that spread spot still has to be checked: the
+            // train is full of two-block partitions, and a wall there suffocates the player.
+            BlockPos spot = null;
+            if (slot > 0) {
+                double spreadX = anchorX + (slot % 4 - 1.5) * SPREAD_BLOCKS;
+                double spreadZ = anchorZ + (slot / 4) * SPREAD_BLOCKS;
+                spot = standingSpot(overworld, MathHelper.floor(spreadX), startY,
+                        MathHelper.floor(spreadZ), top);
+            }
+            if (spot == null) {
+                spot = standingSpot(overworld, MathHelper.floor(anchorX), startY,
+                        MathHelper.floor(anchorZ), top);
+            }
+            if (spot == null) {
+                // Last resort: another arrival point of the same map beats a solid wall.
+                for (MapPoint other : points) {
+                    spot = standingSpot(overworld,
+                            origin.getX() + other.offset().getX(), startY,
+                            origin.getZ() + other.offset().getZ(), top);
+                    if (spot != null) break;
+                }
+            }
+            if (spot == null) {
+                WatheUtils.LOGGER.warn(
+                        "No standing spot near arrival {} of {} for {}; leaving them where they are",
+                        offset, map.id(), player.getName().getString());
+                continue;
+            }
+            double x = spot.getX() + 0.5;
+            double z = spot.getZ() + 0.5;
+            if (play != null) {
+                x = Math.max(origin.getX() + play.minX + 0.5,
+                        Math.min(origin.getX() + play.maxX - 0.5, x));
+                z = Math.max(origin.getZ() + play.minZ + 0.5,
+                        Math.min(origin.getZ() + play.maxZ - 0.5, z));
+            }
+            WatheUtils.LOGGER.info("[DEBUG-pos] staging {} -> {}, {}, {} (arrival {}, slot {})",
+                    player.getName().getString(), x, spot.getY(), z, offset, slot);
+            WatheUtils.LOGGER.info("Staged {} at {}, {}, {} (feet {}, head {})",
+                    player.getName().getString(), x, spot.getY(), z,
+                    overworld.getBlockState(spot).getBlock(),
+                    overworld.getBlockState(spot.up()).getBlock());
+            player.teleport(overworld, x, spot.getY(), z, point.yaw(), point.pitch());
+            if (spawnSpot == null) {
+                spawnSpot = spot;
+                spawnYaw = point.yaw();
+                spawnPitch = point.pitch();
+            }
             index++;
             staged++;
+        }
+        // The authored arrival is a doorway on some maps and Wathe places participants on the
+        // map spawn a second later; the verified spot becomes the spawn so that placement, and
+        // every respawn, lands in air instead of inside the closed door.
+        if (spawnSpot != null) {
+            ServerMapManager.get().alignSpawn(spawnSpot, spawnYaw, spawnPitch);
         }
         return staged;
     }
 
     /**
-     * The first Y at or above {@code startY} and at or below {@code topY} with air at the
-     * feet and the head, or the start itself when the column is solid all the way up (the
-     * player then stands where the map intended and the usual collision handling takes over).
+     * Nearest column, in distance order, tried for a standing spot around an arrival.
      */
-    private static double freeSpotY(ServerWorld world, int x, int startY, int z, int topY) {
-        BlockPos.Mutable pos = new BlockPos.Mutable();
+    private static final int[][] NEARBY = {
+            {0, 0}, {1, 0}, {-1, 0}, {0, 1}, {0, -1},
+            {1, 1}, {-1, 1}, {1, -1}, {-1, -1},
+            {2, 0}, {-2, 0}, {0, 2}, {0, -2},
+    };
+
+    /**
+     * The first spot at or above {@code startY} and at or below {@code topY} with air at the
+     * feet and the head and a block under the feet, checking the exact column before its
+     * neighbours so a wall next to the arrival does not hide the corridor. Returns {@code null}
+     * when nothing qualifies; a caller must then place nobody rather than put a player in a
+     * solid block, where suffocation kills them during the warmup.
+     */
+    private static BlockPos standingSpot(ServerWorld world, int x, int startY, int z, int topY) {
+        if (topY < startY) return null;
         for (int y = startY; y <= topY; y++) {
-            pos.set(x, y, z);
-            boolean feet = world.getBlockState(pos).getCollisionShape(world, pos).isEmpty();
-            pos.set(x, y + 1, z);
-            boolean head = world.getBlockState(pos).getCollisionShape(world, pos).isEmpty();
-            if (feet && head) return y;
+            for (int[] offset : NEARBY) {
+                int spotX = x + offset[0];
+                int spotZ = z + offset[1];
+                if (standable(world, spotX, y, spotZ)) return new BlockPos(spotX, y, spotZ);
+            }
         }
-        return startY;
+        return null;
+    }
+
+    /**
+     * Air at the feet and the head, with a collidable block right below so the player does not
+     * fall through a hole. The feet and head cells must be strictly air, not merely free of
+     * collision: a Wathe steel door whose frame stands where the arrival points has no
+     * collision while it is open and closes a tick after the staging, and a player standing in
+     * that frame then suffocates for the whole warmup.
+     */
+    private static boolean standable(ServerWorld world, int x, int y, int z) {
+        BlockPos.Mutable pos = new BlockPos.Mutable();
+        if (!world.getBlockState(pos.set(x, y, z)).isAir()) return false;
+        if (!world.getBlockState(pos.set(x, y + 1, z)).isAir()) return false;
+        return !world.getBlockState(pos.set(x, y - 1, z)).getCollisionShape(world, pos).isEmpty();
     }
 
     /**
@@ -641,6 +740,7 @@ public final class RoundManager {
         for (UUID playerId : stagedRoster) {
             ServerPlayerEntity player = minecraftServer.getPlayerManager().getPlayer(playerId);
             if (player == null || player.isSpectator()) continue;
+            WatheUtils.LOGGER.info("[DEBUG-pos] return-to-lobby {}", player.getName().getString());
             player.teleport(overworld, spawn.getX() + 0.5, spawn.getY(), spawn.getZ() + 0.5,
                     0.0F, 0.0F);
             returned++;
@@ -902,13 +1002,10 @@ public final class RoundManager {
         // Warmup is always day so players load into a lit arena; the map's own time preset
         // is applied when the round starts.
         ServerMapManager.get().forceDaylight();
-        // The roster waits on the map, but the ready area still points at the lobby: Wathe
-        // only starts counting participants once the swap happens at STARTING, so it cannot
-        // mistake this warmup placement for a ready roster.
-        int staged = stageRosterOnArrivals(minecraftServer, map);
-        if (staged > 0) {
-            WatheUtils.LOGGER.info("Staged {} participant(s) on the map for warmup", staged);
-        }
+        // The roster waits on the map during the warmup; the ready area still points at the
+        // lobby, so Wathe cannot mistake the placement for a ready roster. The placement runs
+        // a second after the scene so anything the scene adds to the train is already there.
+        pendingStageTicks = STAGE_DELAY_TICKS;
         WatheUtils.LOGGER.info("Map {} pasted; warmup started", map.id());
         return true;
     }
@@ -945,6 +1042,7 @@ public final class RoundManager {
         int returned = 0;
         for (ServerPlayerEntity player : minecraftServer.getPlayerManager().getPlayerList()) {
             if (game.getRole(player) == null) continue;
+            WatheUtils.LOGGER.info("[DEBUG-pos] game-over-to-lobby {}", player.getName().getString());
             player.teleport(overworld, spawn.getX() + 0.5, spawn.getY(), spawn.getZ() + 0.5,
                     0.0F, 0.0F);
             returned++;
@@ -1025,6 +1123,7 @@ public final class RoundManager {
         voteCandidates = List.of();
         pendingInitializeTicks = 0;
         pendingInitializeMode = null;
+        pendingStageTicks = 0;
         if (clearParticipants) {
             queue.clear();
             explicitReady.clear();
@@ -1062,6 +1161,7 @@ public final class RoundManager {
         stagedRoster = List.of();
         pendingInitializeTicks = 0;
         pendingInitializeMode = null;
+        pendingStageTicks = 0;
         currentMapId = null;
         roundMode = null;
     }

@@ -14,6 +14,7 @@ import net.minecraft.util.TypedActionResult;
 import net.minecraft.world.GameMode;
 import net.minecraft.world.World;
 import online.inklingyoshi.wathe_utils.LobbyContent;
+import online.inklingyoshi.wathe_utils.WatheUtils;
 import online.inklingyoshi.wathe_utils.game.GamePhase;
 import online.inklingyoshi.wathe_utils.game.RoundManager;
 
@@ -112,6 +113,8 @@ public class ReadyItem extends Item {
             return;
         }
         player.changeGameMode(GameMode.SPECTATOR);
+        WatheUtils.LOGGER.info("[DEBUG-pos] spectator {} -> {}, {}, {}",
+                player.getName().getString(), spawn.pos.x, spawn.pos.y, spawn.pos.z);
         player.teleport(overworld, spawn.pos.x, spawn.pos.y, spawn.pos.z, spawn.yaw, spawn.pitch);
     }
 

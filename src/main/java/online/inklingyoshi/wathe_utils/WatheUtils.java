@@ -20,6 +20,7 @@ public class WatheUtils implements ModInitializer, WorldComponentInitializer {
         EditorContent.register();
         LobbyContent.register();
         MapBootstrap.register();
+        online.inklingyoshi.wathe_utils.debug.DebugWatch.register();
         LOGGER.info("Wathe Utils initialized");
     }
 

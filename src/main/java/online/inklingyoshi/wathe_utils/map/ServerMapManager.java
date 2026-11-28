@@ -63,7 +63,7 @@ public final class ServerMapManager implements MapManager {
     private static final int LOAD_ATTEMPTS = 4;
 
     /** Train speed the moving Harpy Express effect uses; any non-zero value locks the doors. */
-    private static final int MOVING_TRAIN_SPEED = 1;
+    private static final int MOVING_TRAIN_SPEED = 0;
 
     /**
      * True while the staged map uses a moving train effect. Wathe locks train doors whenever
@@ -601,6 +601,27 @@ public final class ServerMapManager implements MapManager {
         return effect.equals(dev.doctor4t.wathe.api.WatheMapEffects.HARPY_EXPRESS_DAY_ID)
                 || effect.equals(dev.doctor4t.wathe.api.WatheMapEffects.HARPY_EXPRESS_NIGHT_ID)
                 || effect.equals(dev.doctor4t.wathe.api.WatheMapEffects.HARPY_EXPRESS_SUNDOWN_ID);
+    }
+
+    /**
+     * Makes a verified standing spot the map's spawn. Wathe places participants, and every
+     * respawn, on this point; leaving it at the authored arrival puts them in the doorway the
+     * staging just avoided.
+     */
+    public void alignSpawn(BlockPos spot, float yaw, float pitch) {
+        MinecraftServer current = server;
+        ServerWorld world = current == null ? null : current.getOverworld();
+        if (world == null) return;
+        try {
+            MapVariablesWorldComponent areas = MapVariablesWorldComponent.KEY.get(world);
+            if (areas == null) return;
+            areas.setSpawnPos(new MapVariablesWorldComponent.PosWithOrientation(
+                    Vec3d.of(spot).add(0.5, 0.0, 0.5), yaw, pitch));
+            WatheUtils.LOGGER.info("Map spawn aligned with the staged spot {}, {}, {}",
+                    spot.getX(), spot.getY(), spot.getZ());
+        } catch (RuntimeException e) {
+            WatheUtils.LOGGER.warn("Could not align the map spawn", e);
+        }
     }
 
     /** Jams every steel door inside the staged bounds, or clears the jam on them. */
