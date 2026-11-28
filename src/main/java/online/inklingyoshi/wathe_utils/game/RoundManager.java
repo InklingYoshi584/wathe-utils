@@ -902,6 +902,13 @@ public final class RoundManager {
         // Warmup is always day so players load into a lit arena; the map's own time preset
         // is applied when the round starts.
         ServerMapManager.get().forceDaylight();
+        // The roster waits on the map, but the ready area still points at the lobby: Wathe
+        // only starts counting participants once the swap happens at STARTING, so it cannot
+        // mistake this warmup placement for a ready roster.
+        int staged = stageRosterOnArrivals(minecraftServer, map);
+        if (staged > 0) {
+            WatheUtils.LOGGER.info("Staged {} participant(s) on the map for warmup", staged);
+        }
         WatheUtils.LOGGER.info("Map {} pasted; warmup started", map.id());
         return true;
     }
