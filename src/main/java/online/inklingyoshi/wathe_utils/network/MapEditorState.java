@@ -33,8 +33,6 @@ public record MapEditorState(
         int minPlayers,
         int maxPlayers,
         int timeOfDay,
-        String modesCsv,
-        String defaultMode,
         List<String> rooms,
         String mapEffect,
         boolean steelDoorsLocked,
@@ -65,8 +63,6 @@ public record MapEditorState(
         if (backgroundBytes.length > MAX_BACKGROUND_BYTES) {
             throw new IllegalArgumentException("Editor background exceeds " + MAX_BACKGROUND_BYTES + " bytes");
         }
-        modesCsv = Objects.requireNonNullElse(modesCsv, "");
-        defaultMode = Objects.requireNonNullElse(defaultMode, "");
         rooms = rooms == null ? List.of()
                 : rooms.stream().filter(Objects::nonNull).toList();
         mapEffect = Objects.requireNonNullElse(mapEffect, "");
@@ -74,11 +70,6 @@ public record MapEditorState(
     }
 
     public static MapEditorState from(MapEditorBlockEntity editor) {
-        StringBuilder modes = new StringBuilder();
-        for (Identifier mode : editor.modes()) {
-            if (modes.length() > 0) modes.append(',');
-            modes.append(mode);
-        }
         return new MapEditorState(
                 editor.mapId(),
                 editor.mapName(),
@@ -93,8 +84,6 @@ public record MapEditorState(
                 editor.minPlayers(),
                 editor.maxPlayers(),
                 editor.timeOfDay(),
-                modes.toString(),
-                editor.defaultMode() == null ? "" : editor.defaultMode().toString(),
                 editor.rooms(),
                 editor.mapEffect().toString(),
                 editor.steelDoorsLocked(),
@@ -117,8 +106,6 @@ public record MapEditorState(
         editor.setMinPlayers(minPlayers);
         editor.setMaxPlayers(maxPlayers);
         editor.setTimeOfDay(timeOfDay);
-        editor.setModes(parseModes(modesCsv));
-        editor.setDefaultMode(parseIdentifier(defaultMode));
         editor.setRooms(rooms);
         editor.setMapEffect(parseIdentifier(mapEffect));
         editor.setSteelDoorsLocked(steelDoorsLocked);
@@ -138,8 +125,6 @@ public record MapEditorState(
         buf.writeInt(minPlayers);
         buf.writeInt(maxPlayers);
         buf.writeInt(timeOfDay);
-        buf.writeString(modesCsv, MAX_STRING);
-        buf.writeString(defaultMode, MAX_STRING);
         buf.writeVarInt(rooms.size());
         for (String room : rooms) {
             buf.writeString(room, MAX_STRING);
@@ -165,8 +150,6 @@ public record MapEditorState(
                 buf.readInt(),
                 buf.readInt(),
                 buf.readInt(),
-                buf.readString(MAX_STRING),
-                buf.readString(MAX_STRING),
                 readRooms(buf),
                 buf.readString(MAX_STRING),
                 buf.readBoolean(),
@@ -199,15 +182,6 @@ public record MapEditorState(
         byte[] bytes = new byte[length];
         buf.readBytes(bytes);
         return bytes;
-    }
-
-    private static List<Identifier> parseModes(String csv) {
-        List<Identifier> modes = new ArrayList<>();
-        for (String part : csv.split(",")) {
-            Identifier id = parseIdentifier(part);
-            if (id != null) modes.add(id);
-        }
-        return modes;
     }
 
     private static Identifier parseIdentifier(String raw) {

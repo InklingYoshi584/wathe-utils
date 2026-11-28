@@ -27,8 +27,8 @@ import java.util.Objects;
 
 /**
  * Block entity for the map editor block. It is the map document: identity, presentation,
- * the two selection corners, the arrival anchors, allowed modes, player
- * limits, the four role item lists and the map's room names. Coordinates are stored in
+ * the two selection corners, the arrival anchors, player limits, the four role item
+ * lists and the map's room names. Coordinates are stored in
  * world space while editing; the saver converts them to offsets relative to the
  * selection's minimum corner.
  *
@@ -63,8 +63,6 @@ public class MapEditorBlockEntity extends BlockEntity implements Inventory {
     private static final String KEY_ARRIVALS = "arrivals";
     /** Legacy single arrival; only read when {@link #KEY_ARRIVALS} is absent. */
     private static final String KEY_ARRIVAL_POS = "arrivalPos";
-    private static final String KEY_MODES = "modes";
-    private static final String KEY_DEFAULT_MODE = "defaultMode";
     private static final String KEY_MIN_PLAYERS = "minPlayers";
     private static final String KEY_MAX_PLAYERS = "maxPlayers";
     private static final String KEY_ITEMS = "items";
@@ -81,7 +79,6 @@ public class MapEditorBlockEntity extends BlockEntity implements Inventory {
     private final DefaultedList<ItemStack> roleItems =
             DefaultedList.ofSize(ROLE_SLOT_COUNT, ItemStack.EMPTY);
     private final List<String> rooms = new ArrayList<>();
-    private final List<Identifier> modes = new ArrayList<>();
 
     private String mapId = "";
     private String mapName = "";
@@ -97,7 +94,6 @@ public class MapEditorBlockEntity extends BlockEntity implements Inventory {
     private BlockPos selectionA;
     private BlockPos selectionB;
     private final List<BlockPos> arrivals = new ArrayList<>();
-    private Identifier defaultMode;
     private int minPlayers;
     private int maxPlayers;
     /** Motion of the round: the generic (still) effect or a Harpy Express train effect. */
@@ -243,28 +239,6 @@ public class MapEditorBlockEntity extends BlockEntity implements Inventory {
         for (BlockPos pos : newArrivals) {
             if (pos != null) arrivals.add(pos.toImmutable());
         }
-        markDirty();
-    }
-
-    public List<Identifier> modes() {
-        return List.copyOf(modes);
-    }
-
-    public void setModes(List<Identifier> modes) {
-        Objects.requireNonNull(modes, "modes");
-        this.modes.clear();
-        for (Identifier mode : modes) {
-            if (mode != null) this.modes.add(mode);
-        }
-        markDirty();
-    }
-
-    public Identifier defaultMode() {
-        return defaultMode;
-    }
-
-    public void setDefaultMode(Identifier defaultMode) {
-        this.defaultMode = defaultMode;
         markDirty();
     }
 
@@ -446,12 +420,6 @@ public class MapEditorBlockEntity extends BlockEntity implements Inventory {
         // Legacy "spectatorPos", "static" and "playArea" are never written; the spectator
         // spawn is Wathe's own and the play area is the selection.
 
-        NbtList modeList = new NbtList();
-        for (Identifier mode : modes) {
-            modeList.add(NbtString.of(mode.toString()));
-        }
-        nbt.put(KEY_MODES, modeList);
-        if (defaultMode != null) nbt.putString(KEY_DEFAULT_MODE, defaultMode.toString());
         nbt.putInt(KEY_MIN_PLAYERS, minPlayers);
         nbt.putInt(KEY_MAX_PLAYERS, maxPlayers);
         if (mapEffect != null) nbt.putString(KEY_MAP_EFFECT, mapEffect.toString());
@@ -505,13 +473,6 @@ public class MapEditorBlockEntity extends BlockEntity implements Inventory {
         // never authored here. Legacy "static" and "playArea" keys are ignored too; the play
         // area is the selection.
 
-        modes.clear();
-        NbtList modeList = nbt.getList(KEY_MODES, NbtElement.STRING_TYPE);
-        for (int i = 0; i < modeList.size(); i++) {
-            Identifier mode = Identifier.tryParse(modeList.getString(i));
-            if (mode != null) modes.add(mode);
-        }
-        defaultMode = parseIdentifier(nbt.getString(KEY_DEFAULT_MODE));
         minPlayers = nbt.getInt(KEY_MIN_PLAYERS);
         maxPlayers = nbt.getInt(KEY_MAX_PLAYERS);
         Identifier effect = parseIdentifier(nbt.getString(KEY_MAP_EFFECT));

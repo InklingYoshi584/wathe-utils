@@ -5,7 +5,6 @@ import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.suggestion.Suggestions;
 import com.mojang.brigadier.suggestion.SuggestionsBuilder;
-import dev.doctor4t.wathe.api.WatheGameModes;
 import net.minecraft.command.CommandSource;
 import net.minecraft.command.argument.BlockPosArgumentType;
 import net.minecraft.command.argument.IdentifierArgumentType;
@@ -252,8 +251,8 @@ public final class EditorCommands {
     /**
      * Saves the current selection with command defaults for the fields the (deferred) save
      * GUI would otherwise collect: the arrival at the author's position when it is inside
-     * the selection, otherwise at the selection minimum; murder, discovery and loose ends
-     * enabled; 2-12 players; generic map effect; keep time and weather. The map's spectator
+     * the selection, otherwise at the selection minimum; 2-12 players; generic map effect;
+     * keep time and weather. The map's spectator
      * field mirrors that arrival, so the file stays valid.
      */
     private static int saveMap(CommandContext<ServerCommandSource> context) {
@@ -273,7 +272,7 @@ public final class EditorCommands {
         BlockPos marker = savedAnchors.isEmpty() ? player.getBlockPos() : savedAnchors.getFirst();
         source.sendFeedback(() -> Text.literal("Saving " + id
                         + " with command defaults: arrival at " + format(marker)
-                        + ", modes murder/discovery/loose_ends, players "
+                        + ", players "
                         + DEFAULT_MIN_PLAYERS + "-" + DEFAULT_MAX_PLAYERS + ".")
                 .formatted(Formatting.GRAY), false);
         MapSaver.Result result = MapSaver.save(player, editor);
@@ -301,11 +300,6 @@ public final class EditorCommands {
         // so a detached entity has to carry the wand's live state or the save fails as empty.
         editor.setSelection(selection.pos1(), selection.pos2());
         editor.setArrivals(anchors.isEmpty() ? List.of(marker) : anchors);
-        editor.setModes(List.of(
-                WatheGameModes.MURDER_ID,
-                WatheGameModes.DISCOVERY_ID,
-                WatheGameModes.LOOSE_ENDS_ID));
-        editor.setDefaultMode(WatheGameModes.MURDER_ID);
         editor.setMinPlayers(DEFAULT_MIN_PLAYERS);
         editor.setMaxPlayers(DEFAULT_MAX_PLAYERS);
         return editor;

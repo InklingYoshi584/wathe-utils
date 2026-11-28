@@ -89,8 +89,6 @@ public final class MapCodec {
     private static final String MAP_EFFECT_KEY = "mapEffect";
     private static final String TIME_OF_DAY_KEY = "timeOfDay";
     private static final String WEATHER_KEY = "weather";
-    private static final String MODES_KEY = "modes";
-    private static final String DEFAULT_MODE_KEY = "defaultMode";
     private static final String MIN_PLAYERS_KEY = "minPlayers";
     private static final String MAX_PLAYERS_KEY = "maxPlayers";
     private static final String STEEL_DOORS_KEY = "steelDoorsLocked";
@@ -300,15 +298,6 @@ public final class MapCodec {
         putIdentifier(out, MAP_EFFECT_KEY, variables.mapEffect());
         out.putInt(TIME_OF_DAY_KEY, variables.timeOfDay());
         out.putString(WEATHER_KEY, Objects.requireNonNullElse(variables.weather(), MapVariables.KEEP_WEATHER));
-
-        NbtList modes = new NbtList();
-        for (Identifier mode : variables.modes()) {
-            if (mode != null) {
-                modes.add(NbtString.of(mode.toString()));
-            }
-        }
-        out.put(MODES_KEY, modes);
-        putIdentifier(out, DEFAULT_MODE_KEY, variables.defaultMode());
         out.putInt(MIN_PLAYERS_KEY, variables.minPlayers());
         out.putInt(MAX_PLAYERS_KEY, variables.maxPlayers());
         out.putBoolean(STEEL_DOORS_KEY, variables.steelDoorsLocked());
@@ -358,11 +347,6 @@ public final class MapCodec {
         Identifier mapEffect = readIdentifier(tag, MAP_EFFECT_KEY, id);
         int timeOfDay = tag.contains(TIME_OF_DAY_KEY) ? tag.getInt(TIME_OF_DAY_KEY) : MapVariables.KEEP_TIME;
         String weather = tag.contains(WEATHER_KEY) ? tag.getString(WEATHER_KEY) : MapVariables.KEEP_WEATHER;
-        List<Identifier> modes = readIdentifiers(tag, MODES_KEY, id);
-        Identifier defaultMode = readIdentifier(tag, DEFAULT_MODE_KEY, id);
-        if (defaultMode == null && !modes.isEmpty()) {
-            defaultMode = modes.get(0);
-        }
         List<MapPoint> arrivals = new ArrayList<>();
         if (tag.contains(ARRIVALS_KEY, NbtElement.LIST_TYPE)) {
             NbtList list = tag.getList(ARRIVALS_KEY, NbtElement.COMPOUND_TYPE);
@@ -382,8 +366,6 @@ public final class MapCodec {
                 mapEffect,
                 timeOfDay,
                 weather,
-                modes,
-                defaultMode,
                 tag.getInt(MIN_PLAYERS_KEY),
                 tag.getInt(MAX_PLAYERS_KEY),
                 arrivals,
@@ -436,29 +418,6 @@ public final class MapCodec {
             throw new IllegalArgumentException("map " + id + " has an invalid identifier in " + key + ": " + value);
         }
         return parsed;
-    }
-
-    private static List<Identifier> readIdentifiers(NbtCompound tag, String key, Identifier id) {
-        if (!tag.contains(key)) {
-            return List.of();
-        }
-        if (tag.getType(key) != NbtElement.LIST_TYPE) {
-            throw new IllegalArgumentException("map " + id + " has a " + key + " that is not a list");
-        }
-        NbtList list = tag.getList(key, NbtElement.STRING_TYPE);
-        List<Identifier> ids = new ArrayList<>(list.size());
-        for (int i = 0; i < list.size(); i++) {
-            String value = list.getString(i);
-            if (value.isEmpty()) {
-                continue;
-            }
-            Identifier parsed = Identifier.tryParse(value);
-            if (parsed == null) {
-                throw new IllegalArgumentException("map " + id + " has an invalid identifier in " + key + ": " + value);
-            }
-            ids.add(parsed);
-        }
-        return ids;
     }
 
     /**

@@ -55,13 +55,6 @@ public final class MapValidation {
             }
         }
 
-        List<Identifier> modes = editor.modes();
-        if (modes.isEmpty()) {
-            problems.add("Enable at least one game mode.");
-        } else if (editor.defaultMode() == null || !modes.contains(editor.defaultMode())) {
-            problems.add("Default game mode must be one of the enabled modes.");
-        }
-
         if (editor.minPlayers() < 1) {
             problems.add("Minimum players must be at least 1.");
         }

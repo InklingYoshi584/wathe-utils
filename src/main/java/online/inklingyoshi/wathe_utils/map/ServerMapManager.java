@@ -15,7 +15,6 @@ import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.nbt.NbtDouble;
 import net.minecraft.nbt.NbtElement;
-import net.minecraft.nbt.NbtIo;
 import net.minecraft.nbt.NbtList;
 import net.minecraft.registry.RegistryKeys;
 import net.minecraft.server.MinecraftServer;
@@ -83,14 +82,13 @@ public final class ServerMapManager implements MapManager {
             // A new world has nothing pasted yet, whatever the previous one left behind.
             INSTANCE.lastMin = null;
             INSTANCE.lastMax = null;
-            INSTANCE.yardDirty = false;
             INSTANCE.lastFailure = null;
             INSTANCE.currentVariables = null;
             INSTANCE.currentMapId = null;
             INSTANCE.cachedOriginMapId = null;
             INSTANCE.cachedOrigin = null;
             // A snapshot on disk means the previous session died with a map staged: put the
-            // lobby geometry back before anything reads it.
+            // lobby's variables back before anything reads them.
             INSTANCE.healStagedLobby(started);
         });
         ServerLifecycleEvents.SERVER_STOPPING.register(stopping -> {
@@ -98,17 +96,11 @@ public final class ServerMapManager implements MapManager {
             // cannot permanently overwrite an official map's play area.
             server = stopping;
             INSTANCE.unstage();
-            // Same for the blocks: a server stopped mid-round would otherwise save the
-            // arena into the lobby play area.
-            if (INSTANCE.hasStagedGeometry()) {
-                INSTANCE.restoreYard();
-            }
         });
         ServerLifecycleEvents.SERVER_STOPPED.register(stopped -> {
             server = null;
             INSTANCE.lastMin = null;
             INSTANCE.lastMax = null;
-            INSTANCE.yardDirty = false;
             INSTANCE.lastFailure = null;
             INSTANCE.currentVariables = null;
             INSTANCE.currentMapId = null;
@@ -119,8 +111,6 @@ public final class ServerMapManager implements MapManager {
 
     private BlockPos lastMin;
     private BlockPos lastMax;
-    /** True between a successful paste and the yard restore that removes it again. */
-    private boolean yardDirty;
     private String lastFailure;
     private MapVariables currentVariables;
     private Identifier currentMapId;
@@ -196,8 +186,7 @@ public final class ServerMapManager implements MapManager {
      * structure additionally puts its wheel Z centre (or the middle of its depth) on the
      * anchor's Z. Static maps keep the legacy lobby-corner origin. The result is cached per
      * map id because reading the structure's block list is expensive. Null when the lobby
-     * play area is unknown. The yard snapshot and restore deliberately stay at the corner,
-     * not here.
+     * play area is unknown.
      */
     public BlockPos pasteOrigin(MapDefinition map) {
         if (map == null) return null;
@@ -339,7 +328,6 @@ public final class ServerMapManager implements MapManager {
         }
 
         long startedAt = System.nanoTime();
-        captureYardOnce(minecraftServer.getOverworld());
         NbtCompound tag = map.structure();
         ServerWorld world = minecraftServer.getOverworld();
 
@@ -385,10 +373,8 @@ public final class ServerMapManager implements MapManager {
             }
 
             int discarded = 0;
-            // Every paste starts from the bare yard: the snapshot holds the lobby scenery,
-            // so wiping the whole play area first means the new map never inherits the
-            // previous map's or the original scenery's blocks. Never wipe without a
-            // snapshot to restore from.
+            // Every paste starts from the bare lobby: wiping the whole play area first means
+            // the new map never inherits the previous map's blocks.
             int cleared = clearPlayArea(world);
             if (previous != null) discarded += discardEntities(world, previous);
             discarded += discardEntities(world, footprint);
@@ -405,7 +391,6 @@ public final class ServerMapManager implements MapManager {
             int spawned = spawnEntities(world, tag, origin);
             lastMin = origin;
             lastMax = max;
-            yardDirty = true;
             setCurrent(map);
 
             long elapsedMillis = (System.nanoTime() - startedAt) / 1_000_000L;
@@ -425,111 +410,9 @@ public final class ServerMapManager implements MapManager {
         }
     }
 
-    /**
-     * Captures the yard once, before the first paste can overwrite it, and keeps the file
-     * so {@link #restoreYard()} can put the original scenery back. The whole lobby play
-     * area is captured, not just the first map's footprint, because later maps differ in
-     * size.
-     */
-    private void captureYardOnce(ServerWorld world) {
-        Path file = yardFile();
-        if (Files.isRegularFile(file)) return;
-        Box yard = lobbyPlayArea();
-        if (yard == null) return;
-        BlockPos min = new BlockPos((int) Math.floor(yard.minX), (int) Math.floor(yard.minY),
-                (int) Math.floor(yard.minZ));
-        Vec3i size = new Vec3i(
-                (int) Math.ceil(yard.maxX - yard.minX),
-                (int) Math.ceil(yard.maxY - yard.minY),
-                (int) Math.ceil(yard.maxZ - yard.minZ));
-        if (size.getX() <= 0 || size.getY() <= 0 || size.getZ() <= 0) return;
-
-        Set<ChunkPos> chunks = new LinkedHashSet<>();
-        collectChunks(boxOf(min, min.add(size.getX() - 1, size.getY() - 1, size.getZ() - 1)), chunks);
-        List<ChunkPos> forced = forceLoad(world, chunks);
-        try {
-            if (!awaitLoaded(world, chunks)) {
-                WatheUtils.LOGGER.warn("Could not load the yard chunks; skipping the yard snapshot");
-                return;
-            }
-            long startedAt = System.nanoTime();
-            StructureTemplate template = new StructureTemplate();
-            template.saveFromWorld(world, min, size, true, net.minecraft.block.Blocks.STRUCTURE_VOID);
-            try {
-                Files.createDirectories(file.getParent());
-                NbtIo.writeCompressed(template.writeNbt(new NbtCompound()), file);
-            } catch (IOException e) {
-                WatheUtils.LOGGER.error("Could not write the yard snapshot", e);
-                return;
-            }
-            WatheUtils.LOGGER.info("Captured the yard at {} ({}x{}x{}) in {} ms to {}",
-                    format(min), size.getX(), size.getY(), size.getZ(),
-                    (System.nanoTime() - startedAt) / 1_000_000L, file);
-        } catch (RuntimeException e) {
-            WatheUtils.LOGGER.error("Capturing the yard failed", e);
-        } finally {
-            ServerChunkManager chunkManager = world.getChunkManager();
-            for (ChunkPos pos : forced) chunkManager.setChunkForced(pos, false);
-        }
-    }
-
-    private Path yardFile() {
-        MinecraftServer current = server;
-        if (current == null) return Path.of("wathe_utils_yard.nbt");
-        return current.getSavePath(net.minecraft.util.WorldSavePath.ROOT).resolve("wathe_utils_yard.nbt");
-    }
-
-    /** Pastes the captured yard back; the rollback for anything a round overwrote. */
-    public boolean restoreYard() {
-        MinecraftServer current = server;
-        ServerWorld world = current == null ? null : current.getOverworld();
-        if (world == null) return false;
-        Path file = yardFile();
-        if (!Files.isRegularFile(file)) {
-            WatheUtils.LOGGER.warn("No yard snapshot at {}; nothing to restore", file);
-            return false;
-        }
-        Box yard = lobbyPlayArea();
-        if (yard == null) return false;
-        BlockPos min = new BlockPos((int) Math.floor(yard.minX), (int) Math.floor(yard.minY),
-                (int) Math.floor(yard.minZ));
-        try {
-            NbtCompound tag = NbtIo.readCompressed(file,
-                    net.minecraft.nbt.NbtSizeTracker.ofUnlimitedBytes());
-            StructureTemplate template = new StructureTemplate();
-            template.readNbt(world.getRegistryManager().get(RegistryKeys.BLOCK).getReadOnlyWrapper(), tag);
-            Vec3i size = template.getSize();
-            Set<ChunkPos> chunks = new LinkedHashSet<>();
-            collectChunks(boxOf(min, min.add(size.getX() - 1, size.getY() - 1, size.getZ() - 1)), chunks);
-            List<ChunkPos> forced = forceLoad(world, chunks);
-            try {
-                if (!awaitLoaded(world, chunks)) {
-                    WatheUtils.LOGGER.warn("Yard chunks did not load; restore aborted");
-                    return false;
-                }
-                StructurePlacementData placement = new StructurePlacementData().setIgnoreEntities(true);
-                template.place(world, min, min, placement, Random.create(0), Block.NOTIFY_LISTENERS);
-                yardDirty = false;
-                WatheUtils.LOGGER.info("Restored the yard at {} from {}", format(min), file);
-                return true;
-            } finally {
-                ServerChunkManager chunkManager = world.getChunkManager();
-                for (ChunkPos pos : forced) chunkManager.setChunkForced(pos, false);
-            }
-        } catch (IOException | RuntimeException e) {
-            WatheUtils.LOGGER.error("Restoring the yard failed", e);
-            return false;
-        }
-    }
-
     /** Bounds of the last pasted structure, or null when nothing is staged. */
     public Box stagedBounds() {
         return lastMin == null || lastMax == null ? null : boxOf(lastMin, lastMax);
-    }
-
-    /** True while a pasted map is still sitting in the lobby play area. */
-    public boolean hasStagedGeometry() {
-        return yardDirty;
     }
 
     /**
@@ -855,9 +738,6 @@ public final class ServerMapManager implements MapManager {
         try {
             applyLobbySnapshot(MapVariablesWorldComponent.KEY.get(overworld));
             WatheUtils.LOGGER.warn("Restored the lobby geometry a previous session left staged");
-            // The snapshot means that session died with a map pasted, so the blocks are
-            // still in the yard; put the scenery back as well.
-            INSTANCE.restoreYard();
         } catch (RuntimeException e) {
             WatheUtils.LOGGER.warn("Could not restore the staged lobby geometry", e);
         }
@@ -988,11 +868,10 @@ public final class ServerMapManager implements MapManager {
     }
 
     /**
-     * Empties the lobby play area so a paste starts from bare ground. The yard snapshot is
-     * the only copy of the lobby scenery, so nothing is wiped until that file exists.
+     * Empties the lobby play area so a paste starts from bare ground instead of inheriting
+     * whatever the previous map left standing.
      */
     private int clearPlayArea(ServerWorld world) {
-        if (!Files.isRegularFile(yardFile())) return 0;
         Box yard = lobbyPlayArea();
         if (yard == null) return 0;
         BlockPos min = new BlockPos((int) Math.floor(yard.minX), (int) Math.floor(yard.minY),

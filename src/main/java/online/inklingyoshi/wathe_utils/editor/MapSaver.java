@@ -208,8 +208,6 @@ public final class MapSaver {
                 editor.mapEffect(),
                 editor.timeOfDay(),
                 MapVariables.KEEP_WEATHER,
-                editor.modes(),
-                editor.defaultMode(),
                 editor.minPlayers(),
                 editor.maxPlayers(),
                 arrivals,

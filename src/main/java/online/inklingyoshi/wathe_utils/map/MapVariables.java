@@ -21,8 +21,6 @@ import java.util.List;
  * @param timeOfDay       a time preset: {@link #DAY_TICKS}, {@link #SUNDOWN_TICKS}
  *                        or {@link #NIGHT_TICKS}; use {@link #snapTimeOfDay} to normalize
  * @param weather         one of clear, rain, thunder, or {@link #KEEP_WEATHER}
- * @param modes           game modes this map allows
- * @param defaultMode     mode used when nobody overrides it
  * @param minPlayers      minimum players for this map
  * @param maxPlayers      advisory maximum, never enforced
  * @param arrivals        explicit arrival points; empty means use {@code arrival}
@@ -38,8 +36,6 @@ public record MapVariables(
         Identifier mapEffect,
         int timeOfDay,
         String weather,
-        List<Identifier> modes,
-        Identifier defaultMode,
         int minPlayers,
         int maxPlayers,
         List<MapPoint> arrivals,
@@ -61,7 +57,6 @@ public record MapVariables(
     public static final String KEEP_WEATHER = "keep";
 
     public MapVariables {
-        modes = List.copyOf(modes);
         arrivals = List.copyOf(arrivals);
         pasteOffset = pasteOffset == null ? Vec3i.ZERO : pasteOffset;
     }

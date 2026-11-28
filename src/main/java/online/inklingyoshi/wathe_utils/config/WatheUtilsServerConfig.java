@@ -2,8 +2,11 @@ package online.inklingyoshi.wathe_utils.config;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
+import dev.doctor4t.wathe.api.WatheGameModes;
 import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.util.Identifier;
 import net.minecraft.util.math.BlockPos;
+import online.inklingyoshi.wathe_utils.WatheUtils;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -37,6 +40,18 @@ public final class WatheUtilsServerConfig {
     public String voteTallyMode = "MOST_VOTES";
     public int excludeLastPlayedMaps = 1;
     public int queueMaxPlayers = 12;
+    /**
+     * Weighted round-mode pool. Each round samples one entry whose {@code minPlayers}
+     * the ready count satisfies; the list replaces the per-map default mode.
+     */
+    public List<ModeEntry> modePool = defaultModePool();
+
+    /** One weighted mode choice; {@code mode} is a Wathe mode id such as {@code wathe:murder}. */
+    public static class ModeEntry {
+        public String mode;
+        public int weight;
+        public int minPlayers;
+    }
 
     public static WatheUtilsServerConfig get() {
         if (instance == null) load();
@@ -71,8 +86,57 @@ public final class WatheUtilsServerConfig {
         loaded.voteTallyMode = normalizeTallyMode(loaded.voteTallyMode);
         if (loaded.excludeLastPlayedMaps < 0) loaded.excludeLastPlayedMaps = 1;
         if (loaded.queueMaxPlayers <= 0) loaded.queueMaxPlayers = 12;
+        if (loaded.modePool == null) loaded.modePool = defaultModePool();
+        loaded.modePool = validatedModePool(loaded.modePool);
         instance = loaded;
         save();
+    }
+
+    /** The stock pool: murder by default, loose ends for small lobbies, no discovery. */
+    private static List<ModeEntry> defaultModePool() {
+        List<ModeEntry> pool = new ArrayList<>(2);
+        pool.add(modeEntry(WatheGameModes.MURDER_ID.toString(), 10, 6));
+        pool.add(modeEntry(WatheGameModes.LOOSE_ENDS_ID.toString(), 1, 2));
+        return pool;
+    }
+
+    private static ModeEntry modeEntry(String mode, int weight, int minPlayers) {
+        ModeEntry entry = new ModeEntry();
+        entry.mode = mode;
+        entry.weight = weight;
+        entry.minPlayers = minPlayers;
+        return entry;
+    }
+
+    /** Drops pool entries that name no loaded mode or can never be sampled. */
+    private static List<ModeEntry> validatedModePool(List<ModeEntry> configured) {
+        List<ModeEntry> validated = new ArrayList<>(configured.size());
+        for (ModeEntry entry : configured) {
+            if (entry == null) {
+                WatheUtils.LOGGER.warn("modePool: dropping an empty entry");
+                continue;
+            }
+            Identifier id = entry.mode == null ? null : Identifier.tryParse(entry.mode);
+            if (id == null || WatheGameModes.GAME_MODES.get(id) == null) {
+                WatheUtils.LOGGER.warn("modePool: dropping unknown mode '{}'", entry.mode);
+                continue;
+            }
+            if (entry.weight <= 0) {
+                WatheUtils.LOGGER.warn(
+                        "modePool: dropping {} because its weight {} is not positive",
+                        id, entry.weight);
+                continue;
+            }
+            if (entry.minPlayers < 1) {
+                WatheUtils.LOGGER.warn(
+                        "modePool: dropping {} because its minPlayers {} is below 1",
+                        id, entry.minPlayers);
+                continue;
+            }
+            entry.mode = id.toString();
+            validated.add(entry);
+        }
+        return validated;
     }
 
     /** Accepts either tally mode case-insensitively; anything else falls back to plurality. */

@@ -112,8 +112,6 @@ public final class KittyMapImport {
                 null,
                 MapVariables.KEEP_TIME,
                 MapVariables.KEEP_WEATHER,
-                List.of(),
-                null,
                 DEFAULT_MIN_PLAYERS,
                 Integer.MAX_VALUE,
                 List.of(),

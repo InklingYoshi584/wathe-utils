@@ -101,6 +101,8 @@ public final class RoundManager {
     private Voting.Session voting;
     private List<Identifier> voteCandidates = List.of();
     private Identifier currentMapId;
+    /** Mode selected for this round when it was forced or its vote closed; reused at start. */
+    private GameMode roundMode;
     private MinecraftServer server;
     /** True only while {@link #beginRound} is handing a pasted map to Wathe. */
     private boolean internalStart;
@@ -303,14 +305,15 @@ public final class RoundManager {
      * from the candidate pool and, when nobody is ready, enters every online player. Any
      * other phase refuses.
      *
+     * @param forcedMode explicit mode for this round, or null to sample the configured pool
      * @return true when a round was started or an open ballot was closed
      */
-    public boolean forcestart() {
+    public boolean forcestart(GameMode forcedMode) {
         MinecraftServer current = server;
         if (current == null || !WatheUtilsServerConfig.get().enabled) return false;
 
         if (phase == GamePhase.VOTING) {
-            closeVote(current);
+            closeVote(current, forcedMode);
             return phase != GamePhase.IDLE;
         }
         if (phase != GamePhase.IDLE || !MapServices.isInstalled()) return false;
@@ -338,9 +341,9 @@ public final class RoundManager {
         if (candidates.isEmpty()) candidates = enabled;
         MapDefinition map = candidates.get(ThreadLocalRandom.current().nextInt(candidates.size()));
         // Wathe silently refuses a mode below its own minimum, which leaves the round stuck
-        // in STARTING after a full paste. Refuse here instead of overwriting the yard.
-        GameMode mode = resolveMode(map);
+        // in STARTING after a full paste. Refuse here instead of overwriting the arena.
         int participants = readyPlayerIds(current).size();
+        GameMode mode = forcedMode != null ? forcedMode : sampleMode(participants);
         if (participants < mode.minPlayerCount) {
             WatheUtils.LOGGER.warn("Forced start refused: {} needs {} players, {} ready",
                     mode.identifier, mode.minPlayerCount, participants);
@@ -349,6 +352,7 @@ public final class RoundManager {
                             + participants + " ready. Not starting.").formatted(Formatting.YELLOW), false);
             return false;
         }
+        roundMode = mode;
         return beginRound(current, map);
     }
 
@@ -430,7 +434,7 @@ public final class RoundManager {
 
         List<MapDefinition> enabled = MapServices.pool().enabled();
         if (enabled.size() < MIN_ENABLED_MAPS) return;
-        if (readyCount(minecraftServer, null) < effectiveVoteThreshold(enabled)) return;
+        if (readyCount(minecraftServer, null) < effectiveVoteThreshold()) return;
         setPhase(GamePhase.COOLDOWN, cooldownTicks(), "ready threshold reached");
     }
 
@@ -439,7 +443,7 @@ public final class RoundManager {
             enterIdle(minecraftServer, false, "the lobby was disabled");
             return;
         }
-        int minimum = effectiveVoteThreshold(enabledMaps());
+        int minimum = effectiveVoteThreshold();
         if (readyCount(minecraftServer, null) < minimum) {
             enterIdle(minecraftServer, false, "ready count dropped below " + minimum);
             return;
@@ -631,7 +635,12 @@ public final class RoundManager {
             enterIdle(minecraftServer, false, "the round map disappeared");
             return false;
         }
-        GameMode mode = resolveMode(map);
+        GameMode mode = roundMode;
+        if (mode == null) {
+            WatheUtils.LOGGER.error("Cannot start {}: no mode was chosen for the round", map.id());
+            enterIdle(minecraftServer, false, "no round mode was chosen");
+            return false;
+        }
         MapEffect effect = resolveEffect(map);
         // No teleport here: warmup already placed the roster on the map and the ready area
         // answers with the play area, so Wathe reads exactly those players.
@@ -721,25 +730,19 @@ public final class RoundManager {
             return;
         }
         int ready = readyCount(minecraftServer, null);
-        // A map whose mode needs more players than are ready would open a ballot that can
-        // only cancel at close, so it is left off this ballot.
-        List<MapDefinition> pool = new ArrayList<>(candidates.size());
-        int smallestModeMinimum = Integer.MAX_VALUE;
-        for (MapDefinition map : candidates) {
-            int modeMinimum = resolveMode(map).minPlayerCount;
-            smallestModeMinimum = Math.min(smallestModeMinimum, modeMinimum);
-            if (ready >= modeMinimum) pool.add(map);
-        }
-        if (pool.isEmpty()) {
+        // A pool mode whose minimum is above the ready count would only cancel at close,
+        // so the ballot does not open until at least one pool entry can start.
+        int smallestModeMinimum = smallestPoolMinimum();
+        if (ready < smallestModeMinimum) {
             WatheUtils.LOGGER.info(
-                    "No candidate map can start with {} ready player(s); smallest mode minimum is {}",
+                    "No mode can start with {} ready player(s); smallest mode minimum is {}",
                     ready, smallestModeMinimum);
             enterIdle(minecraftServer, false,
-                    "no map can start with " + ready + " ready players");
+                    "no mode can start with " + ready + " ready players");
             return;
         }
-        List<Identifier> ids = new ArrayList<>(pool.size());
-        for (MapDefinition map : pool) ids.add(map.id());
+        List<Identifier> ids = new ArrayList<>(candidates.size());
+        for (MapDefinition map : candidates) ids.add(map.id());
 
         voting = new Voting.Session();
         voting.open(ids);
@@ -754,6 +757,11 @@ public final class RoundManager {
     }
 
     private void closeVote(MinecraftServer minecraftServer) {
+        closeVote(minecraftServer, null);
+    }
+
+    /** Closes the ballot; {@code forcedMode} overrides the pool sample for this round. */
+    private void closeVote(MinecraftServer minecraftServer, GameMode forcedMode) {
         // A skip can run between ticks, so drop ballots from players who are no longer
         // ready before taking the frozen roster the tally uses.
         pruneBallots(minecraftServer);
@@ -791,9 +799,9 @@ public final class RoundManager {
         // Wathe silently refuses to initialize a mode below its own minimum: the round
         // would stay INACTIVE and never fire ON_GAME_STOP, leaving the manager in STARTING
         // forever. Refuse before pasting so the world is not overwritten for nothing.
-        GameMode mode = resolveMode(map);
-        int modeMinimum = mode.minPlayerCount;
         int ready = roster.size();
+        GameMode mode = forcedMode != null ? forcedMode : sampleMode(ready);
+        int modeMinimum = mode.minPlayerCount;
         if (ready < modeMinimum) {
             WatheUtils.LOGGER.warn("Mode {} needs {} players, only {} ready; vote cancelled",
                     mode.identifier, modeMinimum, ready);
@@ -804,6 +812,7 @@ public final class RoundManager {
             enterIdle(minecraftServer, false, "mode minimum not met");
             return;
         }
+        roundMode = mode;
         currentMapId = winner;
         broadcastResult(minecraftServer, map);
         beginRound(minecraftServer, map);
@@ -953,6 +962,7 @@ public final class RoundManager {
         votes.clear();
         voteCandidates = List.of();
         currentMapId = null;
+        roundMode = null;
         broadcastVotes(false, List.of());
         setPhase(GamePhase.IDLE, 0, "vote cancelled");
     }
@@ -968,11 +978,6 @@ public final class RoundManager {
         // saved as the lobby by every autosave. The round is over here: put the lobby's own
         // play area, spawn and spectator point back before anyone reads them again.
         ServerMapManager.get().unstage();
-        // ...and put the scenery the paste overwrote back too. Without this the arena stays
-        // in the world as a floating copy until someone runs restore-yard by hand.
-        if (ServerMapManager.get().hasStagedGeometry()) {
-            ServerMapManager.get().restoreYard();
-        }
         // WARMUP and STARTING are the phases where the roster stands in the arena without
         // roles; a failed or abandoned start returns it to the lobby. Later phases are
         // returned by Wathe's own stop handling.
@@ -990,6 +995,7 @@ public final class RoundManager {
             explicitReady.clear();
         }
         currentMapId = null;
+        roundMode = null;
         if (wasVoting) {
             broadcastVotes(false, List.of());
         }
@@ -1022,6 +1028,7 @@ public final class RoundManager {
         pendingInitializeTicks = 0;
         pendingInitializeMode = null;
         currentMapId = null;
+        roundMode = null;
     }
 
     /**
@@ -1082,7 +1089,7 @@ public final class RoundManager {
         Identifier mapId = currentMapId;
         LobbyNetwork.sendPhase(player, phase.name(), secondsLeft(),
                 readyCount(current, null), queuedCount(), maxPlayers(),
-                effectiveVoteThreshold(enabledMaps()),
+                effectiveVoteThreshold(),
                 aliveCount(), isEffectivelyReady(player), mapId == null ? "" : mapId.toString());
         Voting.Session session = voting;
         if (phase == GamePhase.VOTING && session != null) {
@@ -1102,7 +1109,7 @@ public final class RoundManager {
         int ready = readyCount(current, null);
         int queued = queuedCount();
         int max = maxPlayers();
-        int min = effectiveVoteThreshold(enabledMaps());
+        int min = effectiveVoteThreshold();
         int alive = aliveCount();
         String map = mapId == null ? "" : mapId.toString();
         // Readiness is per player, so each player needs their own payload: only a player
@@ -1217,22 +1224,11 @@ public final class RoundManager {
 
     /**
      * The ready count a vote needs: the configured vote minimum, raised to the smallest
-     * mode minimum among the maps the ballot would offer. Opening below it would show a
-     * ballot whose maps Wathe refuses to start, which then cancels at close.
+     * mode minimum in the pool. Opening below it would show a ballot whose mode draws
+     * Wathe refuses to start, which then cancels at close.
      */
-    private int effectiveVoteThreshold(List<MapDefinition> enabled) {
-        int smallest = Integer.MAX_VALUE;
-        for (MapDefinition map : candidateMaps(enabled)) {
-            smallest = Math.min(smallest, resolveMode(map).minPlayerCount);
-        }
-        return smallest == Integer.MAX_VALUE
-                ? voteMinPlayers()
-                : Math.max(voteMinPlayers(), smallest);
-    }
-
-    /** Enabled maps, or an empty list while map services are not installed. */
-    private static List<MapDefinition> enabledMaps() {
-        return MapServices.isInstalled() ? MapServices.pool().enabled() : List.of();
+    private int effectiveVoteThreshold() {
+        return Math.max(voteMinPlayers(), smallestPoolMinimum());
     }
 
     private void rememberPlayed(Identifier mapId) {
@@ -1373,14 +1369,73 @@ public final class RoundManager {
                 : Voting.TallyMode.MOST_VOTES;
     }
 
-    private static GameMode resolveMode(MapDefinition map) {
-        MapVariables variables = map == null ? null : map.variables();
-        Identifier id = variables == null ? null : variables.defaultMode();
-        if (id != null) {
-            GameMode mode = WatheGameModes.GAME_MODES.get(id);
-            if (mode != null) return mode;
+    /**
+     * Samples the configured weighted pool for this round. Only entries whose configured
+     * {@code minPlayers} the ready count meets are eligible; with none eligible the entry
+     * with the largest minimum is returned so the caller can report a meaningful shortage.
+     */
+    private static GameMode sampleMode(int ready) {
+        List<WatheUtilsServerConfig.ModeEntry> pool = config().modePool;
+        if (pool == null || pool.isEmpty()) {
+            WatheUtils.LOGGER.warn("modePool is empty; falling back to {}",
+                    WatheGameModes.MURDER_ID);
+            return WatheGameModes.MURDER;
         }
-        return WatheGameModes.MURDER;
+
+        List<GameMode> eligible = new ArrayList<>(pool.size());
+        List<Integer> weights = new ArrayList<>(pool.size());
+        GameMode largestRequirementMode = null;
+        int largestRequirement = Integer.MIN_VALUE;
+        int totalWeight = 0;
+        for (WatheUtilsServerConfig.ModeEntry entry : pool) {
+            GameMode mode = poolMode(entry);
+            if (mode == null || entry.minPlayers < 1) continue;
+            if (entry.minPlayers > largestRequirement) {
+                largestRequirement = entry.minPlayers;
+                largestRequirementMode = mode;
+            }
+            if (entry.minPlayers <= ready) {
+                int weight = Math.max(1, entry.weight);
+                eligible.add(mode);
+                weights.add(weight);
+                totalWeight += weight;
+            }
+        }
+        if (largestRequirementMode == null) {
+            WatheUtils.LOGGER.warn("modePool has no loaded modes; falling back to {}",
+                    WatheGameModes.MURDER_ID);
+            return WatheGameModes.MURDER;
+        }
+        if (eligible.isEmpty()) return largestRequirementMode;
+
+        int roll = ThreadLocalRandom.current().nextInt(totalWeight);
+        for (int i = 0; i < eligible.size(); i++) {
+            roll -= weights.get(i);
+            if (roll < 0) return eligible.get(i);
+        }
+        return eligible.getLast();
+    }
+
+    /** Resolves a pool entry to its loaded Wathe mode; null when it names none. */
+    private static GameMode poolMode(WatheUtilsServerConfig.ModeEntry entry) {
+        if (entry == null || entry.mode == null) return null;
+        Identifier id = Identifier.tryParse(entry.mode);
+        return id == null ? null : WatheGameModes.GAME_MODES.get(id);
+    }
+
+    /** Smallest configured mode minimum in the pool, defaulting to murder when none resolves. */
+    private static int smallestPoolMinimum() {
+        List<WatheUtilsServerConfig.ModeEntry> pool = config().modePool;
+        if (pool == null) return WatheGameModes.MURDER.minPlayerCount;
+        int smallest = Integer.MAX_VALUE;
+        for (WatheUtilsServerConfig.ModeEntry entry : pool) {
+            if (poolMode(entry) != null && entry.minPlayers >= 1) {
+                smallest = Math.min(smallest, entry.minPlayers);
+            }
+        }
+        return smallest == Integer.MAX_VALUE
+                ? WatheGameModes.MURDER.minPlayerCount
+                : smallest;
     }
 
     private static MapEffect resolveEffect(MapDefinition map) {

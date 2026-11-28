@@ -3,6 +3,8 @@ package online.inklingyoshi.wathe_utils.command;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.context.CommandContext;
+import dev.doctor4t.wathe.api.GameMode;
+import dev.doctor4t.wathe.api.WatheGameModes;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.cca.MapVariablesWorldComponent;
 import net.minecraft.command.argument.BlockPosArgumentType;
@@ -69,7 +71,10 @@ public final class WatheUtilsCommand {
                         }))
                 .then(literal("forcestart")
                         .requires(source -> source.hasPermissionLevel(ADMIN_LEVEL))
-                        .executes(WatheUtilsCommand::forceStart))
+                        .executes(context -> forceStart(context, null))
+                        .then(argument("mode", StringArgumentType.word())
+                                .executes(context -> forceStart(
+                                        context, StringArgumentType.getString(context, "mode")))))
                 .then(literal("stop")
                         .requires(source -> source.hasPermissionLevel(ADMIN_LEVEL))
                         .executes(WatheUtilsCommand::stop))
@@ -103,17 +108,24 @@ public final class WatheUtilsCommand {
 
     /**
      * Starts a round immediately. The manager owns the phase rules; the command only turns
-     * its boolean into feedback and makes the below-minimum start visible in chat.
+     * its boolean into feedback and makes the below-minimum start visible in chat. An
+     * optional mode id overrides the server's weighted pool for this round.
      */
-    private static int forceStart(CommandContext<ServerCommandSource> context) {
+    private static int forceStart(CommandContext<ServerCommandSource> context, String rawMode) {
         ServerCommandSource source = context.getSource();
+        GameMode mode = resolveModeId(rawMode);
+        if (rawMode != null && mode == null) {
+            source.sendError(Text.literal("Unknown mode '" + rawMode
+                    + "'. Use a loaded Wathe mode, for example murder."));
+            return 0;
+        }
         RoundManager rounds = RoundManager.get();
         GamePhase previous = rounds.phase();
         int ready = rounds.readyCount();
         // Mirrors RoundManager's own floor; the warning must match the start decision.
         int minimum = Math.max(2, WatheUtilsServerConfig.get().voteMinPlayers);
 
-        if (!rounds.forcestart()) {
+        if (!rounds.forcestart(mode)) {
             source.sendError(Text.literal("Could not start a round."));
             return 0;
         }
@@ -122,9 +134,31 @@ public final class WatheUtilsCommand {
                     "Started below the configured minimum ("
                             + ready + "/" + minimum + " ready)."), false);
         }
-        source.sendFeedback(() -> Text.literal(previous == GamePhase.VOTING
-                ? "Vote closed; the round is starting." : "Round forced to start."), true);
+        String message;
+        if (previous == GamePhase.VOTING) {
+            message = "Vote closed; the round is starting.";
+        } else if (mode != null) {
+            message = "Round forced to start with mode " + mode.identifier + ".";
+        } else {
+            message = "Round forced to start.";
+        }
+        source.sendFeedback(() -> Text.literal(message), true);
         return 1;
+    }
+
+    /**
+     * Resolves a forcestart mode argument. A full id works when supplied, and a bare name
+     * such as {@code loose_ends} is looked up in Wathe's namespace because Brigadier's
+     * word type cannot carry a colon.
+     */
+    private static GameMode resolveModeId(String raw) {
+        if (raw == null) return null;
+        Identifier id = Identifier.tryParse(raw);
+        GameMode mode = id == null ? null : WatheGameModes.GAME_MODES.get(id);
+        if (mode != null || raw.indexOf(':') >= 0) return mode;
+        Identifier namespaced = Identifier.tryParse(
+                WatheGameModes.MURDER_ID.getNamespace() + ":" + raw);
+        return namespaced == null ? null : WatheGameModes.GAME_MODES.get(namespaced);
     }
 
     private static int stop(CommandContext<ServerCommandSource> context) {
