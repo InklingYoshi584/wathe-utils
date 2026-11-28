@@ -74,6 +74,9 @@ dependencies {
 
 	// Dev-only: fake players for round verification. Never bundled or shipped.
 	modLocalRuntime "maven.modrinth:carpet:1.4.147"
+
+	// Controller support lives in run/mods instead: YACL ships its parsers as nested jars,
+	// which only the mods-folder loader unpacks (a classpath dependency crashes on them).
 }
 
 processResources {

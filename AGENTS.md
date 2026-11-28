@@ -37,6 +37,13 @@ desktop; native Wayland fails on this NVIDIA setup with an EGL context error.
 The first build downloads Minecraft, mappings, and mods, so it is slow. Loom requires
 JDK 21; a newer or older `JAVA_HOME` fails during configuration.
 
+Dev-only mods (never bundled): Carpet for fake players (Gradle `modLocalRuntime`), and
+Controlify 2.4.4 with YACL 3.8.2 for controller input. The controller pair lives in
+`run/mods` (untracked) rather than the Gradle classpath, because YACL ships its parser
+libraries as nested jars that only the mods-folder loader unpacks, and because YACL 3.8
+needs Fabric Loader 0.20.1's classTweaker support. Newer Controlify builds also require
+Loom 1.14 metadata, which this project's Loom refuses to load.
+
 ## Conventions
 
 - Java 21; use yarn 1.21.1 names and Fabric API callbacks before reaching for mixins.
