@@ -70,23 +70,32 @@ public class WatheUtilsClient implements ClientModInitializer {
             MinecraftClient client = MinecraftClient.getInstance();
             PlayerEntity player = client.player;
             if (player == null) return;
-            // The overlay belongs to the wand; hide it as soon as the wand is put away.
-            if (!player.getMainHandStack().isOf(EditorContent.EDITOR_WAND)
-                    && !player.getOffHandStack().isOf(EditorContent.EDITOR_WAND)) {
-                return;
-            }
+            // The armed paste preview is independent of the wand: the player has put the wand
+            // away and is walking back to the editor block, and the footprint must stay
+            // visible. Selection and arrival markers still belong to the wand.
+            BlockPos previewMin = ClientSelectionState.pastePreviewMin();
+            BlockPos previewMax = ClientSelectionState.pastePreviewMax();
+            boolean preview = previewMin != null && previewMax != null;
+            boolean holdingWand = player.getMainHandStack().isOf(EditorContent.EDITOR_WAND)
+                    || player.getOffHandStack().isOf(EditorContent.EDITOR_WAND);
+            if (!preview && !holdingWand) return;
             Vec3d camera = context.camera().getPos();
             MatrixStack matrices = context.matrixStack();
-            BlockPos a = ClientSelectionState.a();
-            BlockPos b = ClientSelectionState.b();
-            List<BlockPos> arrivals = ClientAnchorsState.arrivals();
+            BlockPos a = holdingWand ? ClientSelectionState.a() : null;
+            BlockPos b = holdingWand ? ClientSelectionState.b() : null;
+            List<BlockPos> arrivals = holdingWand ? ClientAnchorsState.arrivals() : List.of();
 
             // Draw every fill first, then the wireframes: fetching a buffer for another layer
             // ends the current builder, so the two layers cannot be interleaved.
             VertexConsumer filled = context.consumers().getBuffer(RenderLayer.getDebugQuads());
+            if (preview) {
+                fillBox(filled, matrices,
+                        inclusiveBox(previewMin, previewMax).offset(-camera.x, -camera.y, -camera.z),
+                        0.3f, 1.0f, 0.5f, 0.16f);
+            }
             if (a != null && b != null) {
                 fillBox(filled, matrices,
-                        selectionBox(a, b).offset(-camera.x, -camera.y, -camera.z),
+                        inclusiveBox(a, b).offset(-camera.x, -camera.y, -camera.z),
                         0.25f, 0.85f, 1.0f, 0.16f);
             }
             for (BlockPos arrival : arrivals) {
@@ -96,9 +105,14 @@ public class WatheUtilsClient implements ClientModInitializer {
             }
 
             VertexConsumer lines = context.consumers().getBuffer(RenderLayer.getLines());
+            if (preview) {
+                WorldRenderer.drawBox(matrices, lines,
+                        inclusiveBox(previewMin, previewMax).offset(-camera.x, -camera.y, -camera.z),
+                        0.3f, 1.0f, 0.5f, 1.0f);
+            }
             if (a != null && b != null) {
                 WorldRenderer.drawBox(matrices, lines,
-                        selectionBox(a, b).offset(-camera.x, -camera.y, -camera.z),
+                        inclusiveBox(a, b).offset(-camera.x, -camera.y, -camera.z),
                         0.25f, 0.85f, 1.0f, 1.0f);
             }
             for (BlockPos corner : new BlockPos[]{a, b}) {
@@ -114,8 +128,8 @@ public class WatheUtilsClient implements ClientModInitializer {
         WatheUtils.LOGGER.info("Wathe Utils client initialized");
     }
 
-    /** The selection's world-space box, covering both corner blocks entirely. */
-    private static Box selectionBox(BlockPos a, BlockPos b) {
+    /** The world-space box covering both inclusive corner blocks entirely. */
+    private static Box inclusiveBox(BlockPos a, BlockPos b) {
         return new Box(
                 Math.min(a.getX(), b.getX()), Math.min(a.getY(), b.getY()),
                 Math.min(a.getZ(), b.getZ()),

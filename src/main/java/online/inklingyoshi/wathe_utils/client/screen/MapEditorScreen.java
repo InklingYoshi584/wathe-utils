@@ -21,14 +21,17 @@ import net.minecraft.util.Identifier;
 import net.minecraft.util.math.BlockPos;
 import online.inklingyoshi.wathe_utils.WatheUtils;
 import online.inklingyoshi.wathe_utils.client.Blurhash;
+import online.inklingyoshi.wathe_utils.client.ClientSelectionState;
 import online.inklingyoshi.wathe_utils.client.EditorClientState;
 import online.inklingyoshi.wathe_utils.client.MapImagePicker;
 import online.inklingyoshi.wathe_utils.client.MapVisualsCache;
 import online.inklingyoshi.wathe_utils.client.ui.MapCardRenderer;
 import online.inklingyoshi.wathe_utils.map.MapDefinition;
 import online.inklingyoshi.wathe_utils.map.MapVariables;
+import online.inklingyoshi.wathe_utils.network.LoadMapC2SPayload;
 import online.inklingyoshi.wathe_utils.network.MapEditorState;
 import online.inklingyoshi.wathe_utils.network.MapVisualsS2CPayload;
+import online.inklingyoshi.wathe_utils.network.PasteMapC2SPayload;
 import online.inklingyoshi.wathe_utils.network.RequestEditorStateC2SPayload;
 import online.inklingyoshi.wathe_utils.network.SaveDraftC2SPayload;
 import online.inklingyoshi.wathe_utils.network.SaveEditorC2SPayload;
@@ -117,6 +120,15 @@ public final class MapEditorScreen extends HandledScreen<MapEditorScreenHandler>
     private static final int SAVE_Y = 194;
     private static final int SAVE_W = 72;
     private static final int SAVE_H = 20;
+    // Load/Paste share the save row; Cancel paste only appears while a paste is armed.
+    private static final int LOAD_X = SAVE_X + SAVE_W + 4;
+    private static final int LOAD_W = 52;
+    private static final int PASTE_X = LOAD_X + LOAD_W + 4;
+    private static final int PASTE_W = 52;
+    private static final int CANCEL_PASTE_X = PASTE_X + PASTE_W + 4;
+    private static final int CANCEL_PASTE_W = 84;
+    // The map save row is full, so its status moves to the free line above it.
+    private static final int MAP_STATUS_Y = 184;
     private static final int COPY_X = 10;
     private static final int COPY_Y = 142;
 
@@ -219,6 +231,13 @@ public final class MapEditorScreen extends HandledScreen<MapEditorScreenHandler>
 
     private ButtonWidget copyHeldButton;
     private ButtonWidget saveButton;
+    private ButtonWidget loadButton;
+    private ButtonWidget pasteButton;
+    private ButtonWidget cancelPasteButton;
+    /** Draft last known to be clean: set on open, after a successful save and after a load. */
+    private MapEditorState cleanState;
+    /** Map id of a load request in flight, so the next state can report success. */
+    private String pendingLoadId;
     private final List<ButtonWidget> tabButtons = new ArrayList<>();
 
     public MapEditorScreen(MapEditorScreenHandler handler, PlayerInventory inventory, Text title) {
@@ -258,6 +277,10 @@ public final class MapEditorScreen extends HandledScreen<MapEditorScreenHandler>
 
         applyToWidgets();
         updateTabVisibility();
+        if (cleanState == null) {
+            cleanState = buildState();
+        }
+        refreshPasteButtons();
 
         if (EditorClientState.get(handler.pos()) == null && !requestedState) {
             requestedState = true;
@@ -425,7 +448,25 @@ public final class MapEditorScreen extends HandledScreen<MapEditorScreenHandler>
                 .dimensions(x + SAVE_X, y + SAVE_Y, SAVE_W, SAVE_H)
                 .tooltip(Tooltip.of(Text.literal("Validate the draft and write the map file.")))
                 .build();
+        loadButton = ButtonWidget.builder(Text.literal("Load…"), button -> load())
+                .dimensions(x + LOAD_X, y + SAVE_Y, LOAD_W, SAVE_H)
+                .tooltip(Tooltip.of(Text.literal(
+                        "Fill the draft from the map named in the Id box.")))
+                .build();
+        pasteButton = ButtonWidget.builder(Text.literal("Paste"), button -> paste())
+                .dimensions(x + PASTE_X, y + SAVE_Y, PASTE_W, SAVE_H)
+                .tooltip(Tooltip.of(Text.literal(
+                        "Arm the loaded map's structure paste, then reopen the editor to confirm.")))
+                .build();
+        cancelPasteButton = ButtonWidget.builder(Text.literal("Cancel paste"),
+                        button -> cancelPaste())
+                .dimensions(x + CANCEL_PASTE_X, y + SAVE_Y, CANCEL_PASTE_W, SAVE_H)
+                .tooltip(Tooltip.of(Text.literal("Disarm the armed structure paste.")))
+                .build();
         addDrawableChild(saveButton);
+        addDrawableChild(loadButton);
+        addDrawableChild(pasteButton);
+        addDrawableChild(cancelPasteButton);
     }
 
     private TextFieldWidget addField(int xPos, int yPos, int width, int maxLength,
@@ -517,6 +558,9 @@ public final class MapEditorScreen extends HandledScreen<MapEditorScreenHandler>
 
         setWidgetVisible(copyHeldButton, activeTab == Tab.ITEMS);
         setWidgetVisible(saveButton, true);
+        setWidgetVisible(loadButton, map);
+        setWidgetVisible(pasteButton, map);
+        refreshPasteButtons();
         refreshRoomWidgets();
         updateTabMessages();
         handler.setItemSlotsEnabled(activeTab == Tab.ITEMS);
@@ -628,7 +672,16 @@ public final class MapEditorScreen extends HandledScreen<MapEditorScreenHandler>
         requestedState = true;
         applyToWidgets();
         refreshVisualCache();
-        if (status.equals("Loading editor state...")) {
+        // A state payload is either the screen opening or a completed load; both are clean.
+        cleanState = buildState();
+        if (pendingLoadId != null) {
+            String requested = pendingLoadId;
+            pendingLoadId = null;
+            // The server resolves a bare id into its namespace, so compare the suffix too.
+            if (mapId.equals(requested) || mapId.endsWith(":" + requested)) {
+                setStatus("Loaded map " + mapId + ".", true);
+            }
+        } else if (status.equals("Loading editor state...")) {
             setStatus("Loaded editor state.", true);
         }
     }
@@ -646,6 +699,7 @@ public final class MapEditorScreen extends HandledScreen<MapEditorScreenHandler>
 
     public void showResult(boolean success, List<String> problems, String savedMapId) {
         if (success) {
+            cleanState = buildState();
             setStatus(savedMapId == null || savedMapId.isBlank()
                     ? "Saved map." : "Saved map " + savedMapId + ".", true);
             close();
@@ -798,6 +852,108 @@ public final class MapEditorScreen extends HandledScreen<MapEditorScreenHandler>
         int green = (abgr >>> 8) & 0xFF;
         int red = abgr & 0xFF;
         return (alpha << 24) | (red << 16) | (green << 8) | blue;
+    }
+
+    /**
+     * Loads the map named in the Id box into the draft. A draft that differs from the last
+     * clean snapshot asks first through {@link LoadConfirmScreen}; loading never touches the
+     * world, so the only loss is unsaved editor input.
+     */
+    private void load() {
+        captureFields();
+        String id = idBox == null ? mapId : idBox.getText().trim();
+        if (id.isEmpty()) {
+            setStatus("Enter a map id to load.", false);
+            return;
+        }
+        if (!ClientPlayNetworking.canSend(LoadMapC2SPayload.ID)) {
+            setStatus("The server does not support loading maps.", false);
+            return;
+        }
+        if (isDirty()) {
+            if (client != null) {
+                client.setScreen(new LoadConfirmScreen(this, id));
+            }
+            return;
+        }
+        sendLoad(id);
+    }
+
+    /** True when the current fields differ from the last opened/saved/loaded state. */
+    private boolean isDirty() {
+        captureFields();
+        return cleanState != null && !cleanState.equals(buildState());
+    }
+
+    /**
+     * Returns to this editor and sends the load request. The confirm screen calls this, so the
+     * editor is the current screen when the packet goes out, which is what the server checks.
+     */
+    void sendLoad(String requestedId) {
+        String id = requestedId == null ? "" : requestedId.trim();
+        if (id.isEmpty()) {
+            setStatus("Enter a map id to load.", false);
+            return;
+        }
+        if (!ClientPlayNetworking.canSend(LoadMapC2SPayload.ID)) {
+            setStatus("The server does not support loading maps.", false);
+            return;
+        }
+        if (client != null && client.currentScreen != this) {
+            client.setScreen(this);
+        }
+        pendingLoadId = id;
+        ClientPlayNetworking.send(new LoadMapC2SPayload(handler.pos(), id));
+        setStatus("Loading map " + id + "...", true);
+    }
+
+    /**
+     * Arms the first paste and confirms the second one. The server authorizes the packet only
+     * while the editor is open, so both paths send before closing; the preview is dropped as
+     * soon as the client hands the paste to the server.
+     */
+    private void paste() {
+        if (!ClientPlayNetworking.canSend(PasteMapC2SPayload.ID)) {
+            setStatus("The server does not support pasting.", false);
+            return;
+        }
+        if (ClientSelectionState.hasPastePreview(handler.pos())) {
+            ClientPlayNetworking.send(new PasteMapC2SPayload(handler.pos(),
+                    PasteMapC2SPayload.Action.CONFIRM));
+            ClientSelectionState.clearPastePreview();
+            setStatus("Pasting the loaded map...", true);
+            close();
+            return;
+        }
+        ClientPlayNetworking.send(new PasteMapC2SPayload(handler.pos(),
+                PasteMapC2SPayload.Action.ARM));
+        setStatus("Paste armed; reopen the editor and press Paste to confirm.", true);
+        close();
+    }
+
+    private void cancelPaste() {
+        if (!ClientPlayNetworking.canSend(PasteMapC2SPayload.ID)) {
+            setStatus("The server does not support pasting.", false);
+            return;
+        }
+        ClientPlayNetworking.send(new PasteMapC2SPayload(handler.pos(),
+                PasteMapC2SPayload.Action.CANCEL));
+        ClientSelectionState.clearPastePreview();
+        refreshPasteButtons();
+        setStatus("Paste cancelled.", true);
+    }
+
+    /** Keeps the armed paste's extra button and the Paste tooltip in sync with the preview. */
+    private void refreshPasteButtons() {
+        boolean armed = ClientSelectionState.hasPastePreview(handler.pos());
+        if (pasteButton != null) {
+            pasteButton.setTooltip(Tooltip.of(Text.literal(armed
+                    ? "Confirm the armed paste: place the loaded structure and close the editor."
+                    : "Arm the loaded map's structure paste, then reopen the editor to confirm.")));
+        }
+        if (cancelPasteButton != null) {
+            setWidgetVisible(cancelPasteButton, activeTab == Tab.MAP && armed);
+        }
     }
 
     private void save() {
@@ -1196,6 +1352,14 @@ public final class MapEditorScreen extends HandledScreen<MapEditorScreenHandler>
         // The Look tab's right column starts at x=270; keep the status text clear of it.
         int width = items ? 78 : activeTab == Tab.LOOK ? 170 : 240;
         int color = statusSuccess ? 0x006400 : 0xAA0000;
+        if (activeTab == Tab.MAP) {
+            // Save, Load, Paste and the conditional Cancel occupy the row the status used.
+            // Problems still reach the player through chat; the line here shows the status.
+            context.drawText(textRenderer,
+                    textRenderer.trimToWidth(status, backgroundWidth - 2 * LEFT_LABEL_X),
+                    LEFT_LABEL_X, MAP_STATUS_Y, color, false);
+            return;
+        }
         context.drawText(textRenderer, textRenderer.trimToWidth(status, width),
                 statusX, statusY, color, false);
         int maxProblems = items ? 3 : 2;
