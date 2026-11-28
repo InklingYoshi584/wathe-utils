@@ -497,7 +497,7 @@ public final class RoundManager {
     private int stageRosterOnArrivals(MinecraftServer minecraftServer, MapDefinition map) {
         ServerWorld overworld = minecraftServer.getOverworld();
         if (overworld == null || stagedRoster.isEmpty()) return 0;
-        BlockPos origin = ServerMapManager.get().pasteOrigin();
+        BlockPos origin = ServerMapManager.get().pasteOrigin(map.variables());
         if (origin == null) return 0;
         List<MapPoint> points = map.variables().spawnPoints();
         Box play = map.variables().playArea();
@@ -832,9 +832,10 @@ public final class RoundManager {
         }
         if (phase != GamePhase.PASTING) return false;
 
-        // Wathe is not started yet. The map is pasted into the lobby's play area, so the
-        // round happens where the lobby says it does. Keep the roster where it is (in the
-        // lobby, on the train) and only move it into the map right before the handover:
+        // Wathe is not started yet. The map is pasted into the lobby's play area at its
+        // saved offset, so the round happens where the map was authored. Keep the roster
+        // where it is (in the lobby, on the train) and only move it into the map right
+        // before the handover:
         // the arena view is not worth taking the lobby away from the players waiting.
         setPhase(GamePhase.WARMUP, warmupSeconds() * TICKS_PER_SECOND, "map pasted");
         // The round's scene: the map's motion (train or still), daytime, and the door lock.

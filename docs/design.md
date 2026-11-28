@@ -55,8 +55,10 @@ stateDiagram-v2
 - `PASTING` is synchronous and paste-only: clear non-player entities in the yard, paste the
   structure and apply the map variables. Any failure returns to `IDLE`; success enters
   `WARMUP` for `warmupSeconds` (20s default). Wathe has not been started yet, so nobody
-  holds a role. The map is pasted at the lobby play area's minimum corner, so the round
-  happens where the lobby says it does. Closing the ballot freezes the roster; `WARMUP`
+  holds a role. The map is pasted at the lobby play area's minimum corner plus the map's
+  saved `pasteOffset`, so the round happens where the map was captured relative to the
+  lobby; files without an offset (zero) still land at the corner. Closing the ballot
+  freezes the roster; `WARMUP`
   then teleports that roster onto the map's arrival points (two blocks apart when several
   share one anchor, clamped into the map bounds), applies the map's scene — motion, time
   preset, steel-door lock — and hands the ready area to the play area. Arrival points outside the
@@ -178,8 +180,10 @@ stateDiagram-v2
 ## 6. Maps
 
 - Physical model: one yard — the lobby play area — in the overworld. Switching maps pastes
-  the selected structure at the yard's minimum corner and applies that map's variables, so a
-  round happens where the lobby itself defines its play area.
+  the selected structure at the yard's minimum corner plus the map's saved `pasteOffset`
+  (the selection's minimum corner relative to the lobby play area at save time) and applies
+  that map's variables, so a map captured away from the corner keeps its authored position
+  in the yard.
 - The lobby is fixed and never overwritten by map variables. Lobby geometry (play area,
   spawn, Wathe's own spectator spawn, offset) is snapshotted to
   `config/wathe_utils-lobby-snapshot.json` when the first map is staged and restored on
@@ -190,9 +194,12 @@ stateDiagram-v2
 - Storage: one NBT file per map at `data/<ns>/wathe_utils/maps/<id>.nbt`, format 3. It
   contains `format`, `meta` (name, author, iconBorderColor, textColor, fallbackColor, icon
   bytes, background bytes, blurhash, and the static/legacy flags only imported or stock
-  files carry), `variables` (relative coordinates; since the yard rewrite it also carries
-  `mapEffect` and the additive `steelDoorsLocked`, which older files simply lack and read
-  as open. Its required `spectator` point is not authored: the saver writes the primary
+  files carry), `variables` (coordinates relative to the structure's minimum corner; the
+  `pasteOffset` int[3] stores that corner minus the floored lobby play area minimum at save
+  time, and files without the key read it as `0,0,0`, which keeps the old paste-at-the-
+  corner behaviour. Since the yard rewrite it also carries `mapEffect` and the additive
+  `steelDoorsLocked`, which older files simply lack and read as open. Its required
+  `spectator` point is not authored: the saver writes the primary
   arrival's position, yaw and pitch there so the file stays valid while in-game spectator
   placement uses Wathe's own spectator spawn), the vanilla structure tag, an `items`
   compound with the four role lists
@@ -217,12 +224,13 @@ stateDiagram-v2
   included, is Day; other values pick the nearest preset, ties to the earlier one);
   applying it sets both the world time and Wathe's train sky
   (`TrainWorldComponent.TimeOfDay` = DAY / SUNDOWN / NIGHT), and the lobby reset returns
-  both to Day. The paste origin is the lobby play area's minimum corner; a paste is refused
-  while that area is unknown.
+  both to Day. The paste origin is the lobby play area's minimum corner plus
+  `variables.pasteOffset`; a paste is refused while that area is unknown, and the yard
+  snapshot/restore stay anchored at the corner itself.
 - Save block writes into `<world>/datapacks/...` and prompts `/reload`; it never reloads
   automatically unless explicitly enabled.
 - Coordinates are stored relative to the selection's minimum corner; paste translates them
-  to the yard origin.
+  to the paste origin (yard corner plus `pasteOffset`).
 - `variables.mapEffect` is the map's motion: `wathe:generic` keeps the train still, a
   Harpy Express effect runs it (the client slides the scenery, and `TrainDoorBlock` locks
   steel doors while the train speed is non-zero). `variables.steelDoorsLocked` jams every
@@ -313,6 +321,9 @@ stateDiagram-v2
 
 - The paste happens after the vote closes and before players are teleported: clear
   non-player entities in the stage, paste the structure, apply variables, then teleport.
+- The paste origin is the lobby play area's minimum corner plus the map's `pasteOffset`;
+  arrivals, spawn and play area are applied from that same origin. The yard snapshot and
+  restore continue to use the lobby corner, not the offset origin.
 - Every round re-pastes, including consecutive rounds on the same map.
 - Wathe's `resetTemplateArea`/`resetPasteOffset` reset path is neutralized.
 - Entities restored from the structure exclude players and living mobs.
@@ -519,8 +530,8 @@ Commands, all using the shared `/wathe_utils` root registered through Fabric's
 
 - `/wathe_utils stage` — records the executing player's block position as the configured
   stage origin (overworld only). Historical: rounds now paste at the lobby play area's
-  minimum corner, so this value only feeds the `stageOrigin` config field and no longer
-  decides where a map lands.
+  minimum corner plus the map's `pasteOffset`, so this value only feeds the `stageOrigin`
+  config field and no longer decides where a map lands.
 - `/wathe_utils paste <id>` — pastes and applies variables outside a round; disabled maps
   paste too. Refused while the lobby play area is unknown.
 - `/wathe_utils lobby-area <from> <to>`, `/wathe_utils lobby-spawn`,

@@ -14,7 +14,8 @@ public interface MapManager {
 
     /**
      * Clears non-player entities over the previous map's footprint and pastes the new
-     * structure at the stage origin. Returns false when the paste could not start.
+     * structure at the map's paste origin (lobby play area corner plus its saved offset).
+     * Returns false when the paste could not start.
      */
     boolean paste(MapDefinition map);
 

@@ -8,9 +8,10 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Per-map values that Wathe stores on the world component. Every coordinate here is
- * relative to the minimum corner of the saved structure, so a map can be captured
- * anywhere and pasted at the server's stage origin.
+ * Per-map values that Wathe stores on the world component. The arrival, spectator and play
+ * area coordinates are relative to the minimum corner of the saved structure, so a map can
+ * be captured anywhere and pasted at the server's stage origin; {@code pasteOffset}
+ * additionally records where that corner sat relative to the lobby play area at save time.
  *
  * @param arrival         where participants land after the paste, relative to the origin
  * @param spectator       where spectators are placed, relative to the origin
@@ -25,6 +26,9 @@ import java.util.List;
  * @param maxPlayers      advisory maximum, never enforced
  * @param arrivals        explicit arrival points; empty means use {@code arrival}
  * @param steelDoorsLocked whether the map's steel doors are locked for the whole round
+ * @param pasteOffset     the structure's minimum corner minus the floored lobby play area
+ *                        minimum at save time; zero for files saved before the offset
+ *                        existed and for maps that should paste at the yard corner
  */
 public record MapVariables(
         MapPoint arrival,
@@ -38,7 +42,8 @@ public record MapVariables(
         int minPlayers,
         int maxPlayers,
         List<MapPoint> arrivals,
-        boolean steelDoorsLocked
+        boolean steelDoorsLocked,
+        Vec3i pasteOffset
 ) {
     /** Day preset: the map is saved and applied at this world time. */
     public static final int DAY_TICKS = 6000;
@@ -57,6 +62,7 @@ public record MapVariables(
     public MapVariables {
         modes = List.copyOf(modes);
         arrivals = List.copyOf(arrivals);
+        pasteOffset = pasteOffset == null ? Vec3i.ZERO : pasteOffset;
     }
 
     /**

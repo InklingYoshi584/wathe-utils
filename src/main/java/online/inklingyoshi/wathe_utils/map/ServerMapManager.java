@@ -44,9 +44,9 @@ import java.util.Locale;
 import java.util.Set;
 
 /**
- * The single overworld stage. Every round of every map is pasted at the origin from the
- * server config, so map coordinates stay relative and no two maps have to agree on where
- * they live in the world.
+ * The single overworld stage. Every round of every map is pasted into the lobby play area
+ * at that area's minimum corner plus the map's saved paste offset, so map coordinates stay
+ * relative and no two maps have to agree on where they live in the world.
  */
 public final class ServerMapManager implements MapManager {
     /** A paste that takes longer than this is worth a warning: it froze the server tick. */
@@ -145,15 +145,19 @@ public final class ServerMapManager implements MapManager {
     }
 
     /**
-     * Where maps are pasted: the lobby play area's minimum corner, so a round happens in the
-     * yard the lobby already defines instead of a separate stage. Falls back to the configured
-     * stage origin before the lobby geometry is known.
+     * Where a map is pasted: the lobby play area's minimum corner plus the map's saved
+     * paste offset, so a map captured away from that corner keeps its relative position in
+     * the yard instead of always landing at the corner. Null before the lobby geometry is
+     * known. The yard snapshot and restore deliberately stay at the corner, not here.
      */
-    public BlockPos pasteOrigin() {
+    public BlockPos pasteOrigin(MapVariables variables) {
         Box yard = lobbyPlayArea();
         if (yard == null) return null;
-        return new BlockPos((int) Math.floor(yard.minX), (int) Math.floor(yard.minY),
-                (int) Math.floor(yard.minZ));
+        Vec3i offset = variables == null ? Vec3i.ZERO : variables.pasteOffset();
+        return new BlockPos(
+                (int) Math.floor(yard.minX) + offset.getX(),
+                (int) Math.floor(yard.minY) + offset.getY(),
+                (int) Math.floor(yard.minZ) + offset.getZ());
     }
 
     /** The lobby play area: the saved snapshot if there is one, else the live component. */
@@ -213,7 +217,7 @@ public final class ServerMapManager implements MapManager {
         }
 
         long startedAt = System.nanoTime();
-        BlockPos origin = pasteOrigin();
+        BlockPos origin = pasteOrigin(map.variables());
         if (origin == null) {
             return fail(map.id().toString(),
                     "the lobby play area is unknown; set it with /wathe_utils lobby-stock or lobby-area first");
@@ -489,7 +493,7 @@ public final class ServerMapManager implements MapManager {
         }
         ServerWorld world = minecraftServer.getOverworld();
         MapVariables variables = map.variables();
-        BlockPos origin = pasteOrigin();
+        BlockPos origin = pasteOrigin(map.variables());
         if (origin == null) {
             WatheUtils.LOGGER.warn("Cannot apply {}: the lobby play area is unknown", map.id());
             return;

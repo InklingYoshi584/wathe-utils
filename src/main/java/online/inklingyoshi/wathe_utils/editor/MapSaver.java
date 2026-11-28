@@ -28,6 +28,7 @@ import online.inklingyoshi.wathe_utils.map.MapCodec;
 import online.inklingyoshi.wathe_utils.map.MapDefinition;
 import online.inklingyoshi.wathe_utils.map.MapPoint;
 import online.inklingyoshi.wathe_utils.map.MapVariables;
+import online.inklingyoshi.wathe_utils.map.ServerMapManager;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -166,6 +167,19 @@ public final class MapSaver {
                 absolutePlayArea.maxY - min.getY(),
                 absolutePlayArea.maxZ - min.getZ());
 
+        // Where the selection started relative to the lobby play area. The paste adds this
+        // to the yard corner, so a map captured away from the lobby keeps its position.
+        // lobbyPlayArea() prefers the pre-paste snapshot, so saving during a staged round
+        // records the real lobby rather than the arena currently pasted into it.
+        Vec3i pasteOffset = Vec3i.ZERO;
+        Box lobbyPlayArea = ServerMapManager.get().lobbyPlayArea();
+        if (lobbyPlayArea != null) {
+            pasteOffset = new Vec3i(
+                    min.getX() - (int) Math.floor(lobbyPlayArea.minX),
+                    min.getY() - (int) Math.floor(lobbyPlayArea.minY),
+                    min.getZ() - (int) Math.floor(lobbyPlayArea.minZ));
+        }
+
         // The first recorded arrival is the primary one; the rest become extra spawn points.
         List<BlockPos> anchors = editor.arrivals();
         BlockPos arrivalSource = anchors.isEmpty() ? null : anchors.getFirst();
@@ -207,7 +221,8 @@ public final class MapSaver {
                 editor.minPlayers(),
                 editor.maxPlayers(),
                 arrivals,
-                editor.steelDoorsLocked());
+                editor.steelDoorsLocked(),
+                pasteOffset);
 
         if (!areChunksLoaded(player.getServerWorld(), min, max)) {
             return fail(player, List.of(

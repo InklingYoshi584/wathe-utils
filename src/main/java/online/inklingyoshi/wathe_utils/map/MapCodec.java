@@ -37,7 +37,9 @@ import java.util.function.Supplier;
  * <p>The compound stores the format version, a {@code meta} compound (name, author, the
  * icon border, text and fallback colors, the icon and background image bytes, the blurhash
  * preview, static/legacy flags), a {@code variables} compound whose coordinates are
- * relative to the structure's minimum corner, the vanilla {@code StructureTemplate} tag
+ * relative to the structure's minimum corner ({@code pasteOffset} stores that corner
+ * relative to the lobby play area; files without the key read as zero and paste at the
+ * yard corner), the vanilla {@code StructureTemplate} tag
  * under {@code structure}, an {@code items} compound with one list per role, and the
  * top-level {@code rooms} string list. Format 1's flat item list is dropped on read.
  * Formats below 3 stored the icon border color under {@code color}; that key is still read
@@ -92,6 +94,7 @@ public final class MapCodec {
     private static final String MIN_PLAYERS_KEY = "minPlayers";
     private static final String MAX_PLAYERS_KEY = "maxPlayers";
     private static final String STEEL_DOORS_KEY = "steelDoorsLocked";
+    private static final String PASTE_OFFSET_KEY = "pasteOffset";
 
     private static final String MIN_X_KEY = "minX";
     private static final String MIN_Y_KEY = "minY";
@@ -309,6 +312,9 @@ public final class MapCodec {
         out.putInt(MIN_PLAYERS_KEY, variables.minPlayers());
         out.putInt(MAX_PLAYERS_KEY, variables.maxPlayers());
         out.putBoolean(STEEL_DOORS_KEY, variables.steelDoorsLocked());
+        Vec3i pasteOffset = Objects.requireNonNull(variables.pasteOffset(), "map.variables.pasteOffset");
+        out.putIntArray(PASTE_OFFSET_KEY, new int[]{
+                pasteOffset.getX(), pasteOffset.getY(), pasteOffset.getZ()});
         return out;
     }
 
@@ -364,6 +370,11 @@ public final class MapCodec {
                 arrivals.add(readPointCompound(list.getCompound(i), ARRIVALS_KEY, id));
             }
         }
+        // Older files have no offset and must keep pasting at the yard corner.
+        int[] offset = tag.getIntArray(PASTE_OFFSET_KEY);
+        Vec3i pasteOffset = offset.length == 3
+                ? new Vec3i(offset[0], offset[1], offset[2])
+                : Vec3i.ZERO;
         return new MapVariables(
                 arrival,
                 spectator,
@@ -376,7 +387,8 @@ public final class MapCodec {
                 tag.getInt(MIN_PLAYERS_KEY),
                 tag.getInt(MAX_PLAYERS_KEY),
                 arrivals,
-                tag.contains(STEEL_DOORS_KEY) && tag.getBoolean(STEEL_DOORS_KEY));
+                tag.contains(STEEL_DOORS_KEY) && tag.getBoolean(STEEL_DOORS_KEY),
+                pasteOffset);
     }
 
     private static MapPoint readPoint(NbtCompound tag, String key, Identifier id) {

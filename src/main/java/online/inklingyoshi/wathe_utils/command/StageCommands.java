@@ -193,7 +193,7 @@ public final class StageCommands {
             return 0;
         }
         manager.applyVariables(map);
-        BlockPos origin = manager.pasteOrigin();
+        BlockPos origin = manager.pasteOrigin(map.variables());
         source.sendFeedback(() -> Text.literal(
                 "Pasted " + map.name() + " (" + id + ") at "
                         + (origin == null ? "?" : format(origin)) + "."), true);
