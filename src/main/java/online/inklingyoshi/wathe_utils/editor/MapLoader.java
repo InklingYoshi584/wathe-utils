@@ -1,9 +1,15 @@
 package online.inklingyoshi.wathe_utils.editor;
 
 import net.minecraft.item.ItemStack;
+import net.minecraft.nbt.NbtCompound;
+import net.minecraft.nbt.NbtElement;
+import net.minecraft.nbt.NbtList;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.structure.StructureTemplate;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Box;
+import net.minecraft.util.math.Vec3i;
+import online.inklingyoshi.wathe_utils.WatheUtils;
 import online.inklingyoshi.wathe_utils.block.entity.MapEditorBlockEntity;
 import online.inklingyoshi.wathe_utils.map.MapDefinition;
 import online.inklingyoshi.wathe_utils.map.MapPoint;
@@ -69,6 +75,22 @@ public final class MapLoader {
         if (maxZ < minZ) maxZ = minZ;
         BlockPos worldMin = origin.add(minX, minY, minZ);
         BlockPos worldMax = origin.add(maxX, maxY, maxZ);
+        // The saver always writes the selection as the map's play area, so a selection taken
+        // from a play area that is not the whole structure would crop the structure on the
+        // next save. Editor-written files always span the structure; for anything else take
+        // the structure box and say so.
+        Vec3i structureSize = structureSize(map.structure());
+        if (structureSize != null) {
+            BlockPos structureMin = origin;
+            BlockPos structureMax = origin.add(structureSize.getX() - 1, structureSize.getY() - 1,
+                    structureSize.getZ() - 1);
+            if (!structureMin.equals(worldMin) || !structureMax.equals(worldMax)) {
+                WatheUtils.LOGGER.warn("Map {} has a play area that does not match its structure; "
+                        + "the editor selection uses the structure box", map.id());
+                worldMin = structureMin;
+                worldMax = structureMax;
+            }
+        }
 
         List<BlockPos> arrivals = new ArrayList<>();
         BlockPos primary = worldPoint(origin, variables.arrival());
@@ -112,6 +134,14 @@ public final class MapLoader {
 
     private static BlockPos worldPoint(BlockPos origin, MapPoint point) {
         return point == null ? null : origin.add(point.offset());
+    }
+
+    /** The structure's size from its NBT, or null when the tag carries none. */
+    private static Vec3i structureSize(NbtCompound structure) {
+        if (structure == null) return null;
+        NbtList size = structure.getList(StructureTemplate.SIZE_KEY, NbtElement.INT_TYPE);
+        if (size.size() != 3) return null;
+        return new Vec3i(size.getInt(0), size.getInt(1), size.getInt(2));
     }
 
     private static void fillRole(MapEditorBlockEntity editor, int start, List<ItemStack> items) {
