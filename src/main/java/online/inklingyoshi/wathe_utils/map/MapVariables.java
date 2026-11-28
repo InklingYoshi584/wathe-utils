@@ -11,8 +11,8 @@ import java.util.List;
  * Per-map values that Wathe stores on the world component. The arrival, spectator and play
  * area coordinates are relative to the minimum corner of the saved structure, so a map can
  * be captured anywhere and pasted at the world's paste anchor; {@code pasteOffset} is a
- * manual nudge added to the anchor-derived origin, and the editor writes zero because the
- * anchor already aligns the structure.
+ * manual nudge added to the anchor-derived origin, which a loaded file keeps so Load then
+ * Save round-trips.
  *
  * @param arrival         where participants land after the paste, relative to the origin
  * @param spectator       where spectators are placed, relative to the origin
@@ -26,8 +26,8 @@ import java.util.List;
  * @param arrivals        explicit arrival points; empty means use {@code arrival}
  * @param steelDoorsLocked whether the map's steel doors are locked for the whole round
  * @param pasteOffset     manual nudge added to the anchor-derived paste origin; zero for
- *                        files the editor saves, and for maps that the anchor places
- *                        exactly
+ *                        maps that the anchor places exactly, and preserved from the file
+ *                        when an imported map is loaded into the editor
  */
 public record MapVariables(
         MapPoint arrival,

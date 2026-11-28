@@ -232,10 +232,29 @@ public final class ServerMapManager implements MapManager {
                 (int) Math.floor(anchor.getZ() - centre) + offset.getZ());
     }
 
-    private static Vec3i structureSize(NbtCompound structure) {
+    static Vec3i structureSize(NbtCompound structure) {
         NbtList size = structure.getList(StructureTemplate.SIZE_KEY, NbtElement.INT_TYPE);
         if (size.size() != 3) return null;
         return new Vec3i(size.getInt(0), size.getInt(1), size.getInt(2));
+    }
+
+    /**
+     * The exclusive block box an editor paste writes for {@code map}: the anchor-derived
+     * origin shifted one block on +X, sized by the structure. Null when the map has no
+     * structure or no computable origin. The editor uses it for the preview and for the
+     * defensive check that its own block is outside the region the paste clears.
+     */
+    public Box pasteFootprint(MapDefinition map) {
+        if (map == null || !map.hasStructure()) return null;
+        BlockPos origin = pasteOrigin(map);
+        Vec3i size = structureSize(map.structure());
+        if (origin == null || size == null
+                || size.getX() <= 0 || size.getY() <= 0 || size.getZ() <= 0) {
+            return null;
+        }
+        BlockPos min = origin.add(1, 0, 0);
+        BlockPos max = min.add(size.getX() - 1, size.getY() - 1, size.getZ() - 1);
+        return boxOf(min, max);
     }
 
     /**
@@ -331,9 +350,9 @@ public final class ServerMapManager implements MapManager {
         NbtCompound tag = map.structure();
         ServerWorld world = minecraftServer.getOverworld();
 
-        StructureTemplate template = new StructureTemplate();
+        StructureTemplate template;
         try {
-            template.readNbt(world.getRegistryManager().get(RegistryKeys.BLOCK).getReadOnlyWrapper(), tag);
+            template = readTemplate(world, tag);
         } catch (RuntimeException e) {
             return fail(map.id().toString(), "could not read the structure NBT (" + e + ")");
         }
@@ -413,6 +432,92 @@ public final class ServerMapManager implements MapManager {
     /** Bounds of the last pasted structure, or null when nothing is staged. */
     public Box stagedBounds() {
         return lastMin == null || lastMax == null ? null : boxOf(lastMin, lastMax);
+    }
+
+    /**
+     * Pastes a map's structure for the editor without staging it: loads and clears only
+     * the structure's own footprint, places its blocks and the same filtered entities as a
+     * round paste, and leaves the play area, the map variables and the round's staging
+     * state untouched. The origin is the anchor-derived one shifted one block on +X, so a
+     * block at the structure's minimum corner stays outside the cleared region.
+     *
+     * @return the world origin the structure was placed at, or null on failure (the reason
+     *         is logged; {@link #lastFailure()} is reserved for the round paste)
+     */
+    public BlockPos pasteForEditor(MapDefinition map) {
+        if (map == null) {
+            return editorPasteFailure("(none)", "no map was given");
+        }
+        if (!map.hasStructure()) {
+            return editorPasteFailure(map.id().toString(), "the map has no structure NBT");
+        }
+        MinecraftServer minecraftServer = server;
+        if (minecraftServer == null) {
+            return editorPasteFailure(map.id().toString(), "the server is not running");
+        }
+        ServerWorld world = minecraftServer.getOverworld();
+        NbtCompound tag = map.structure();
+
+        StructureTemplate template;
+        try {
+            template = readTemplate(world, tag);
+        } catch (RuntimeException e) {
+            return editorPasteFailure(map.id().toString(),
+                    "could not read the structure NBT (" + e + ")");
+        }
+        Vec3i size = template.getSize();
+        if (size.getX() <= 0 || size.getY() <= 0 || size.getZ() <= 0) {
+            return editorPasteFailure(map.id().toString(), "the structure size is " + size);
+        }
+        boolean hasBlocks = !tag.getList(StructureTemplate.BLOCKS_KEY, NbtElement.COMPOUND_TYPE).isEmpty();
+        boolean hasEntities = !tag.getList(StructureTemplate.ENTITIES_KEY, NbtElement.COMPOUND_TYPE).isEmpty();
+        if (!hasBlocks && !hasEntities) {
+            return editorPasteFailure(map.id().toString(),
+                    "the structure has no blocks and no entities");
+        }
+
+        BlockPos base = pasteOrigin(map);
+        if (base == null) {
+            return editorPasteFailure(map.id().toString(), "the lobby play area is unknown");
+        }
+        BlockPos origin = base.add(1, 0, 0);
+        BlockPos max = origin.add(size.getX() - 1, size.getY() - 1, size.getZ() - 1);
+        Box footprint = boxOf(origin, max);
+
+        Set<ChunkPos> chunks = new LinkedHashSet<>();
+        collectChunks(footprint, chunks);
+        List<ChunkPos> forced = forceLoad(world, chunks);
+        try {
+            if (!awaitLoaded(world, chunks)) {
+                return editorPasteFailure(map.id().toString(),
+                        "the paste chunks did not finish loading");
+            }
+            int cleared = clearBlocks(world, origin, max);
+            StructurePlacementData placement = new StructurePlacementData().setIgnoreEntities(true);
+            boolean placed = template.place(world, origin, origin, placement,
+                    Random.create(map.id().hashCode()), Block.NOTIFY_LISTENERS);
+            if (hasBlocks && !placed) {
+                return editorPasteFailure(map.id().toString(),
+                        "vanilla structure placement refused the template");
+            }
+            int spawned = spawnEntities(world, tag, origin);
+            WatheUtils.LOGGER.info(
+                    "Editor paste of map {} at {}: {} blocks cleared, {} entities spawned",
+                    map.id(), format(origin), cleared, spawned);
+            return origin;
+        } catch (RuntimeException e) {
+            return editorPasteFailure(map.id().toString(),
+                    "unexpected error while pasting (" + e + ")");
+        } finally {
+            ServerChunkManager chunkManager = world.getChunkManager();
+            for (ChunkPos pos : forced) chunkManager.setChunkForced(pos, false);
+        }
+    }
+
+    /** Logs an editor paste failure without disturbing the round paste's stored failure. */
+    private BlockPos editorPasteFailure(String mapId, String reason) {
+        WatheUtils.LOGGER.error("Could not editor-paste map {}: {}", mapId, reason);
+        return null;
     }
 
     /**
@@ -886,7 +991,7 @@ public final class ServerMapManager implements MapManager {
      * the blocks it contains, so without this a smaller or differently shaped map leaves the
      * previous one's floor, walls and props standing inside the overlap.
      */
-    private static int clearBlocks(ServerWorld world, BlockPos min, BlockPos max) {
+    static int clearBlocks(ServerWorld world, BlockPos min, BlockPos max) {
         BlockState air = Blocks.AIR.getDefaultState();
         BlockPos.Mutable pos = new BlockPos.Mutable();
         int cleared = 0;
@@ -906,7 +1011,19 @@ public final class ServerMapManager implements MapManager {
         return cleared;
     }
 
-    /** Discards everything except players inside the box; the map owns those entities. */
+    /**
+     * Reads a structure template with the world's block registry. Throws when the NBT is
+     * unreadable; each caller turns that into its own failure message.
+     */
+    static StructureTemplate readTemplate(ServerWorld world, NbtCompound tag) {
+        StructureTemplate template = new StructureTemplate();
+        template.readNbt(world.getRegistryManager().get(RegistryKeys.BLOCK).getReadOnlyWrapper(), tag);
+        return template;
+    }
+
+    /**
+     * Discards everything except players inside the box; the map owns those entities.
+     */
     private static int discardEntities(ServerWorld world, Box box) {
         List<Entity> entities = world.getEntitiesByClass(Entity.class, box, entity -> !(entity instanceof PlayerEntity));
         for (Entity entity : entities) entity.discard();
@@ -920,7 +1037,7 @@ public final class ServerMapManager implements MapManager {
      * private and placement would spawn the mobs the filter is meant to drop. Hanging
      * entities additionally get their absolute TileX/TileY/TileZ rebased onto the origin.
      */
-    private static int spawnEntities(ServerWorld world, NbtCompound tag, BlockPos origin) {
+    static int spawnEntities(ServerWorld world, NbtCompound tag, BlockPos origin) {
         NbtList entries = tag.getList(StructureTemplate.ENTITIES_KEY, NbtElement.COMPOUND_TYPE);
         int spawned = 0;
         for (int i = 0; i < entries.size(); i++) {

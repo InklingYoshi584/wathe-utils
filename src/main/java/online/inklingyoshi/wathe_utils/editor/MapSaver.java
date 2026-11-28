@@ -166,11 +166,10 @@ public final class MapSaver {
                 absolutePlayArea.maxY - min.getY(),
                 absolutePlayArea.maxZ - min.getZ());
 
-        // The paste anchor places every structure by its minimum X/Y and its wheel centre,
-        // so the saved corner needs no relationship to the lobby: recording one would shift
-        // the next paste by the distance it was captured at. The field stays in the format
-        // as a manual nudge for structures the anchor rule cannot align.
-        Vec3i pasteOffset = Vec3i.ZERO;
+        // The draft carries the offset of the file it was loaded from, so Load then Save
+        // reproduces it. A fresh draft starts at zero: the anchor rule already aligns the
+        // structure, so a corner-relative offset would only shift the next paste.
+        Vec3i pasteOffset = editor.pasteOffset();
 
         // The first recorded arrival is the primary one; the rest become extra spawn points.
         List<BlockPos> anchors = editor.arrivals();
@@ -207,7 +206,7 @@ public final class MapSaver {
                 relativePlayArea,
                 editor.mapEffect(),
                 editor.timeOfDay(),
-                MapVariables.KEEP_WEATHER,
+                editor.weather(),
                 editor.minPlayers(),
                 editor.maxPlayers(),
                 arrivals,

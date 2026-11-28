@@ -16,6 +16,7 @@ import net.minecraft.registry.RegistryWrapper;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.collection.DefaultedList;
 import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.Vec3i;
 import online.inklingyoshi.wathe_utils.EditorContent;
 import online.inklingyoshi.wathe_utils.map.MapDefinition;
 import online.inklingyoshi.wathe_utils.map.MapVariables;
@@ -73,6 +74,10 @@ public class MapEditorBlockEntity extends BlockEntity implements Inventory {
     private static final String KEY_ROOMS = "rooms";
     private static final String KEY_MAP_EFFECT = "mapEffect";
     private static final String KEY_STEEL_DOORS = "steelDoorsLocked";
+    private static final String KEY_WEATHER = "weather";
+    private static final String KEY_PASTE_OFFSET = "pasteOffset";
+    /** Paste origin used when the draft was loaded; Paste translates from it. */
+    private static final String KEY_LOAD_ORIGIN = "loadOrigin";
 
     private static final byte[] EMPTY_BYTES = new byte[0];
 
@@ -100,6 +105,12 @@ public class MapEditorBlockEntity extends BlockEntity implements Inventory {
     private Identifier mapEffect = WatheMapEffects.GENERIC_ID;
     /** Whether the map's steel doors stay locked for the whole round. */
     private boolean steelDoorsLocked;
+    /** Weather applied when the map is staged; {@link MapVariables#KEEP_WEATHER} leaves it. */
+    private String weather = MapVariables.KEEP_WEATHER;
+    /** Manual nudge added to the anchor-derived paste origin; zero for most maps. */
+    private Vec3i pasteOffset = Vec3i.ZERO;
+    /** Paste origin the draft's world coordinates were built from; null until Load. */
+    private BlockPos loadOrigin;
 
     public MapEditorBlockEntity(BlockPos pos, BlockState state) {
         super(EditorContent.MAP_EDITOR_BLOCK_ENTITY, pos, state);
@@ -279,6 +290,39 @@ public class MapEditorBlockEntity extends BlockEntity implements Inventory {
         markDirty();
     }
 
+    /** Weather preset applied when the map is staged; {@link MapVariables#KEEP_WEATHER} keeps it. */
+    public String weather() {
+        return weather;
+    }
+
+    public void setWeather(String weather) {
+        this.weather = Objects.requireNonNullElse(weather, MapVariables.KEEP_WEATHER);
+        markDirty();
+    }
+
+    /** Manual nudge added to the anchor-derived paste origin; zero for most maps. */
+    public Vec3i pasteOffset() {
+        return pasteOffset;
+    }
+
+    public void setPasteOffset(Vec3i pasteOffset) {
+        this.pasteOffset = pasteOffset == null ? Vec3i.ZERO : pasteOffset;
+        markDirty();
+    }
+
+    /**
+     * The structure origin the selection and arrivals were converted from at Load, or null
+     * before a load. Paste translates the draft by the new origin minus this origin.
+     */
+    public BlockPos loadOrigin() {
+        return loadOrigin;
+    }
+
+    public void setLoadOrigin(BlockPos loadOrigin) {
+        this.loadOrigin = loadOrigin == null ? null : loadOrigin.toImmutable();
+        markDirty();
+    }
+
     // --- Role item lists ----------------------------------------------------------
 
     /** Items given to every participant; includes empty slots as empty stacks. */
@@ -424,6 +468,10 @@ public class MapEditorBlockEntity extends BlockEntity implements Inventory {
         nbt.putInt(KEY_MAX_PLAYERS, maxPlayers);
         if (mapEffect != null) nbt.putString(KEY_MAP_EFFECT, mapEffect.toString());
         nbt.putBoolean(KEY_STEEL_DOORS, steelDoorsLocked);
+        nbt.putString(KEY_WEATHER, weather);
+        nbt.putIntArray(KEY_PASTE_OFFSET, new int[]{
+                pasteOffset.getX(), pasteOffset.getY(), pasteOffset.getZ()});
+        if (loadOrigin != null) nbt.putIntArray(KEY_LOAD_ORIGIN, toIntArray(loadOrigin));
 
         NbtCompound items = new NbtCompound();
         items.put(KEY_ALL_ITEMS, writeRole(ALL_SLOTS_START, registries));
@@ -478,6 +526,12 @@ public class MapEditorBlockEntity extends BlockEntity implements Inventory {
         Identifier effect = parseIdentifier(nbt.getString(KEY_MAP_EFFECT));
         mapEffect = effect == null ? WatheMapEffects.GENERIC_ID : effect;
         steelDoorsLocked = nbt.getBoolean(KEY_STEEL_DOORS);
+        weather = nbt.contains(KEY_WEATHER, NbtElement.STRING_TYPE)
+                ? nbt.getString(KEY_WEATHER) : MapVariables.KEEP_WEATHER;
+        int[] offset = nbt.getIntArray(KEY_PASTE_OFFSET);
+        pasteOffset = offset.length == 3
+                ? new Vec3i(offset[0], offset[1], offset[2]) : Vec3i.ZERO;
+        loadOrigin = readPos(nbt, KEY_LOAD_ORIGIN);
 
         for (int i = 0; i < roleItems.size(); i++) {
             roleItems.set(i, ItemStack.EMPTY);

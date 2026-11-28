@@ -43,31 +43,28 @@ stateDiagram-v2
 - Phases are server-authoritative and synced to clients; only the round manager writes the
   phase.
 - `IDLE` waits for effective readiness; once the effective ready count reaches the
-  effective vote threshold (`max(2, voteMinPlayers)` raised to the smallest mode minimum
-  among the candidate maps) with map services installed, at least two enabled maps and the
-  lobby enabled, the lobby enters `COOLDOWN` for `idleCooldownSeconds` (at least 1s). The
+  effective vote threshold (`max(2, voteMinPlayers)` raised to the smallest `minPlayers`
+  in the mode pool) with map services installed, at least two enabled maps and the lobby
+  enabled, the lobby enters `COOLDOWN` for `idleCooldownSeconds` (at least 1s). The
   cooldown is the last window in which players may leave the queue; joining stays possible
   during the vote.
 - `VOTING` runs for `voteSeconds`. The ballot closes into `PASTING` when the timer ends,
   `skip` is used or an op `forcestart` closes it; the ready count dropping below the vote
-  minimum, a candidate map disappearing, map services being lost or a roster below the
-  chosen mode's own minimum return to `IDLE`.
+  minimum, a candidate map disappearing, map services being lost or a roster the mode pool
+  cannot host return to `IDLE`.
 - `PASTING` is synchronous and paste-only: the whole lobby play area is cleared to air, the
   previous map's entities are discarded, then the structure is pasted and the map variables
   are applied. Clearing first means a new map never inherits the previous map's blocks or
-  the lobby scenery's (the yard snapshot is the only copy of that scenery, so the wipe only
-  runs once that file exists). Any failure returns to `IDLE`;
-  success enters
-  `WARMUP` for `warmupSeconds` (20s default). Wathe has not been started yet, so nobody
-  holds a role. The map is pasted at the world's paste anchor plus its saved `pasteOffset`
-  nudge; the editor writes a zero offset, so the anchor alone decides where the round
-  happens. Closing the ballot
-  freezes the roster; `WARMUP`
+  scenery; the wipe always runs. Any failure returns to `IDLE`; success enters `WARMUP`
+  for `warmupSeconds` (20s default).
+  Wathe has not been started yet, so nobody holds a role. The map is pasted at the world's
+  paste anchor plus its saved `pasteOffset` nudge; the editor round-trips that value, so a
+  loaded map keeps its authored position. Closing the ballot freezes the roster; `WARMUP`
   then teleports that roster onto the map's arrival points (two blocks apart when several
   share one anchor, clamped into the map bounds), applies the map's scene — motion, time
-  preset, steel-door lock — and hands the ready area to the play area. Arrival points outside the
-  map's play area are clamped into it, so an imported map with bad arrival data cannot spawn
-  players in empty space.
+  preset, steel-door lock — and hands the ready area to the play area. Arrival points
+  outside the map's play area are clamped into it, so an imported map with bad arrival data
+  cannot spawn players in empty space.
 - `WARMUP` counts down without roles; the timer, `skip` or the horn moves to `STARTING`.
   `STARTING` teleports nobody: the roster already stands on the map and Wathe reads exactly
   those players because the ready area answers with the play area. `STARTING` is the only
@@ -79,11 +76,12 @@ stateDiagram-v2
   every online player with a Wathe role is teleported to the overworld lobby spawn (block
   center, yaw 0, pitch 0); role-less players and spectators are left where they are. The
   queue is cleared and the next round waits for the `IDLE -> COOLDOWN` gate again.
-- `forcestart` during `VOTING` closes the ballot and lets the normal close/paste path run;
-  from `IDLE` it samples a candidate map and starts the paste path directly, skipping the
-  cooldown and the vote, queueing every online player when nobody is ready and warning in
-  chat below the minimum. It refuses while the system is disabled, no map is available or
-  nobody is online.
+- `forcestart [<mode>]` during `VOTING` closes the ballot and lets the normal close/paste
+  path run; from `IDLE` it samples a candidate map and starts the paste path directly,
+  skipping the cooldown and the vote, queueing every online player when nobody is ready and
+  warning in chat below the minimum. An explicit mode overrides the mode pool for that
+  round, and the pre-check uses that mode's own minimum. It refuses while the system is
+  disabled, no map is available or nobody is online.
 - `skip` only ends the current countdown: COOLDOWN opens the vote immediately, VOTING
   closes the ballot immediately, WARMUP starts the round immediately; every other phase is
   unchanged.
@@ -132,7 +130,7 @@ stateDiagram-v2
 - Only effectively-ready players may vote. A player who stops being ready loses their
   ballot on the next tick, and a queued player who leaves in `IDLE`/`COOLDOWN` drops it.
 - If the ready count drops below the vote minimum during VOTING, the vote is cancelled and
-  the phase returns to IDLE. At close, a roster below the chosen mode's own minimum also
+  the phase returns to IDLE. At close, a roster below the sampled mode's own minimum also
   cancels before the paste.
 - Over `maxPlayers` is not enforced; the vote screen and chat warn instead.
 - Disconnecting removes the player from the queue and drops their vote; if that falls below
@@ -141,8 +139,8 @@ stateDiagram-v2
 ## 4. Voting
 
 - Start: automatic after `COOLDOWN` once effective ready reaches the effective vote
-  threshold — `max(2, voteMinPlayers)` raised to the smallest mode `minPlayerCount` among
-  the candidate maps — and at least two enabled maps are available.
+  threshold — `max(2, voteMinPlayers)` raised to the smallest `minPlayers` in the mode
+  pool — and at least two enabled maps are available.
 - Duration: 30s default, configurable.
 - Ballot: one vote per ready player, changeable until close; clicking another card (or
   sending another `/vote <map>`) replaces the ballot.
@@ -151,11 +149,11 @@ stateDiagram-v2
 - No abstention: unvoted roster members are assigned a uniformly random candidate at close,
   and a ROULETTE draw with no votes at all is uniform over the pool.
 - The pool contains all enabled maps, optionally excluding the last N played (default 1),
-  falling back to the full enabled list when that leaves nothing. The ballot then drops
-  every map whose mode `minPlayerCount` exceeds the ready count, because Wathe would refuse
-  to start it at close; if no map remains the lobby returns to `IDLE` without opening a
-  vote, logged as "no map can start with N ready players". The winning map's mode minimum
-  is still re-checked at close as a safety net.
+  falling back to the full enabled list when that leaves nothing. Maps are no longer
+  filtered by mode: the ballot opens only while at least one mode-pool entry can host the
+  ready count, otherwise the lobby returns to `IDLE` without opening a vote, logged as
+  "no mode can start with N ready players". At close one eligible mode is sampled for the
+  round and re-checked against the roster as a safety net.
 - Vote GUI (client): map cards with icon, name, author, live counts. The screen does not
   pause. Esc cannot close it until the player has cast a ballot; after that Esc closes it.
   An accepted ballot closes it — the server confirms with `VotedS2CPayload` — and it stays
@@ -172,14 +170,19 @@ stateDiagram-v2
 
 ## 5. Game mode selection
 
-- The map declares its default mode and the set of allowed modes.
-- Server config can override the mode globally.
-- "Mixed game modes" (config): a weighted pool of `{mode, weight, minPlayers}`, filtered by
-  the current ready count, sampled per round.
-- Default pool: murder(10, min 6), discovery(1, min 4), loose_ends(1, min 2),
-  secret_murder(0, min 6, disabled). The minimums come from Wathe's own
-  `GameMode.minPlayerCount` and are read at runtime rather than copied here: Wathe 1.4.1
-  reports 6 for murder, and a round below a mode's minimum is refused before pasting.
+- Map files carry no mode: `defaultMode` and the per-map `modes` list are gone, and old
+  keys are ignored on read.
+- The server config's `modePool` supplies the mode: a weighted list of
+  `{mode, weight, minPlayers}`. Only entries whose `minPlayers` the ready count meets are
+  eligible; the pool is sampled once per round and the sampled mode is held until the
+  round ends, including the start handover.
+- Default pool: murder(10, min 6) and loose_ends(1, min 2); discovery is not in the stock
+  pool. The `minPlayers` values mirror Wathe's `GameMode.minPlayerCount` (Wathe 1.4.1
+  reports 6 for murder); a round below the sampled mode's minimum is refused before
+  pasting. Config validation drops entries that name no loaded mode, have a non-positive
+  weight or a `minPlayers` below 1.
+- `/wathe_utils forcestart [<mode>]` overrides the pool for that round; the pre-check uses
+  the forced mode's own minimum.
 - Wathe's secret-murder upgrade (`secretMurderRoundChance`, default 0.1) stays active when
   murder is selected; the chance is exposed in this mod's server config and can be set to 0.
 
@@ -194,29 +197,30 @@ stateDiagram-v2
   `wathe_utils:paste_anchor` CCA component and set with `/wathe_utils paste-anchor`.
 - The lobby is fixed and never overwritten by map variables. Lobby geometry (play area,
   spawn, Wathe's own spectator spawn, offset) is snapshotted to
-  `config/wathe_utils-lobby-snapshot.json` when the first map is staged and restored on
-  every round end and on `/wathe_utils unstage`, so an autosave can never persist the
-  arena as the lobby. The yard's blocks are snapshotted once to
-  `<world>/wathe_utils_yard.nbt` before the first paste and restored by
-  `/wathe_utils restore-yard`; every paste first clears the play area, so a round shows
-  only the staged map and none of the scenery or the previous map.
+  `config/wathe_utils-lobby-snapshot.json` when the first map is staged and restored when
+  the map is unstaged—at round end, by `/wathe_utils unstage`, and at shutdown—so an
+  autosave can never persist the arena as the lobby. The snapshot holds variables only.
+  Every paste first clears the whole lobby play area, so a round shows only the staged map
+  and none of the scenery or the previous map. `/wathe_utils lobby-stock` is the only
+  manual way back to the stock Harpy Express geometry.
 - Storage: one NBT file per map at `data/<ns>/wathe_utils/maps/<id>.nbt`, format 3. It
   contains `format`, `meta` (name, author, iconBorderColor, textColor, fallbackColor, icon
   bytes, background bytes, blurhash, and the static/legacy flags only imported or stock
   files carry), `variables` (coordinates relative to the structure's minimum corner; the
   `pasteOffset` int[3] is a manual nudge added to the anchor-derived paste origin. The
-  editor writes `0,0,0` because the anchor already positions the structure, and files
-  without the key read it as zero. Since the yard rewrite it also carries `mapEffect` and
-  the additive `steelDoorsLocked`, which older files simply lack and read as open. Its required
-  `spectator` point is not authored: the saver writes the primary
+  editor writes the draft's value when saving and reads it back with Load, so a map keeps
+  its authored nudge; files without the key read it as zero. It also carries `mapEffect`
+  and the additive `steelDoorsLocked`, which older files simply lack and read as open. Its
+  required `spectator` point is not authored: the saver writes the primary
   arrival's position, yaw and pitch there so the file stays valid while in-game spectator
   placement uses Wathe's own spectator spawn), the vanilla structure tag, an `items`
   compound with the four role lists
   `all`/`civ`/`vigi`/`killer` (at most five stacks each), and a top-level `rooms` string
-  list. Files under 5MB are written raw; larger files are gzip streams (a `compression`
-  field records which). Format-1 files still load, but their flat `items` list is
-  deliberately dropped rather than migrated; format-2 files load with `color` read as
-  `iconBorderColor` and default text/fallback colors, an empty background and an empty
+  list. The file carries no mode: `defaultMode` and `modes` were removed, and old keys are
+  ignored on read. Files under 5MB are written raw; larger files are gzip streams (a
+  `compression` field records which). Format-1 files still load, but their flat `items`
+  list is deliberately dropped rather than migrated; format-2 files load with `color` read
+  as `iconBorderColor` and default text/fallback colors, an empty background and an empty
   blurhash.
 - Items are role-scoped: `all` is given to every participant, while `civ`, `vigi` and
   `killer` are added for that role. Each list is capped at five non-empty stacks.
@@ -241,8 +245,7 @@ stateDiagram-v2
   wheels) maps to the anchor's Z. The anchor is stored per world in the `wathe_utils:paste_anchor` CCA
   component and set with `/wathe_utils paste-anchor`; when unset it derives from the lobby
   play area as its minimum X, one block above its minimum Y, and its Z centre. A paste is
-  refused while that area is unknown, and the yard snapshot/restore stay anchored at the
-  corner itself.
+  refused while that area is unknown.
 - Save block writes into `<world>/datapacks/...` and prompts `/reload`; it never reloads
   automatically unless explicitly enabled.
 - Coordinates are stored relative to the selection's minimum corner; paste translates them
@@ -293,13 +296,12 @@ stateDiagram-v2
   entity, not per player; no spectator point is authored. Wireframe box, size and block
   count preview.
 - Save block GUI is one 340×224 screen with four tabs (Map, Rooms, Items, Look) and a Save
-  button that stays visible at the bottom on every tab:
+  row that stays visible at the bottom on every tab, holding `Save map`, `Load…` and
+  `Paste`:
   - Map: id (slug, collision suffix), name, author, the time preset (Day 6000 / Sunset
-    12800 / Night 18000 as a cycle button), the starting game mode
-    (Murder / Discovery / Loose Ends as a cycle button that keeps all three enabled), the
-    recommended player-range slider, and the motion (still / train) and doors
-    (open / locked) selectors, plus the arrival count readout and the play-area hint (the
-    play area is the wand selection).
+    12800 / Night 18000 as a cycle button), the recommended player-range slider, and the
+    motion (still / train) and doors (open / locked) selectors, plus the arrival count
+    readout and the play-area hint (the play area is the wand selection).
   - Rooms: the map's sorted door key list shown as two columns of six rows with wheel
     scrolling, each row with Remove, a text field plus Add (trim, reject empty and
     case-sensitive duplicates), Clear all, and Scan.
@@ -309,6 +311,23 @@ stateDiagram-v2
     immediately. A "Copy held item" button fills the first empty role slot.
   - Look: icon and background upload, the three card colours, blurhash status and the live
     vote/roulette previews.
+- `Load…` reads the map named by the id box from the loaded pool (run `/reload` after
+  adding a file) into the draft: metadata, variables (time preset, weather, `mapEffect`,
+  `steelDoorsLocked`, player limits, role item lists, rooms, `pasteOffset`), the selection
+  corners from the file's play area through the map's paste origin, and the arrival
+  points. Empty fields in the file clear the matching draft fields, so Load then Save
+  reproduces the original file, and the id box takes the loaded id. A dirty draft asks for
+  confirmation (discard and load, or cancel). Loading never touches the world and never
+  pastes a structure.
+- `Paste` requires a successful Load and refuses a file without a structure. The first
+  click closes the editor, arms the paste and outlines the footprint in green; reopening
+  the editor and pressing `Paste` again clears that footprint and pastes the loaded
+  structure at its paste origin plus one block on +X. The +1 X offset is fixed, never
+  cumulative. Blocks and non-hostile entities are placed, the draft's selection corners
+  and arrivals move with the structure, and every other draft field stays untouched. A
+  `Cancel` button disarms the preview, which has no timeout and is not tied to the round
+  phase. It does not apply map variables or touch the round's staging state, and is
+  refused when the editor block itself sits inside the footprint.
 - The Items tab is creative+op only like the rest of the editor, and its slots are hidden
   and non-interactive on the other tabs.
 - Rooms are recorded from the world, not designed by hand only: Scan walks the map's
@@ -323,9 +342,9 @@ stateDiagram-v2
   entity as a draft; it never writes a map file. Save is the only path that validates and
   writes the datapack file, and a successful save closes the screen.
 - Strict validation before saving: non-empty selection, every arrival point inside the
-  selection, at least one mode and a player limit. No spectator point is validated or
-  required. The play area is the selection, so there is no separate area to validate.
-  Failures list every problem and block the save.
+  selection, and a player limit. No spectator point is validated or required. The play
+  area is the selection, so there is no separate area to validate. Failures list every
+  problem and block the save.
 - "Paste now" test button, only outside a game.
 - Saving requires creative mode. New maps are written as disabled; an op enables them with
   `/wathe_utils map enable <id>`. Disabled maps can still be started explicitly by an op.
@@ -335,11 +354,11 @@ stateDiagram-v2
 
 ## 8. Paste and reset
 
-- The paste happens after the vote closes and before players are teleported: clear
-  non-player entities in the stage, paste the structure, apply variables, then teleport.
+- The paste happens after the vote closes and before players are teleported: clear the
+  whole lobby play area to air, discard non-player entities in the stage, paste the
+  structure, apply variables, then teleport.
 - The paste origin is the world's paste anchor plus the map's `pasteOffset`; arrivals,
-  spawn and play area are applied from that same origin. The yard snapshot and restore
-  continue to use the lobby corner, not the offset origin.
+  spawn and play area are applied from that same origin.
 - Every round re-pastes, including consecutive rounds on the same map.
 - Wathe's `resetTemplateArea`/`resetPasteOffset` reset path is neutralized.
 - Entities restored from the structure exclude players and living mobs.
@@ -403,14 +422,14 @@ stateDiagram-v2
 - `config/wathe_utils-server.json`: plain JSON, `/wathe_utils reload`, editable in-game by an
   op through a snapshot → edit → submit GUI (server validates and writes).
 - Every feature has a master toggle; map-level overrides exist for gameplay values
-  (modes, limits, environment, role item lists, MapEffect, bounds), not for client look.
-- Server-only: SVC, Lithium, inventory limits, vote timings, mode pool, lobby yard geometry.
+  (limits, environment, role item lists, MapEffect, bounds), not for client look.
+- Server-only: SVC, Lithium, inventory limits, vote timings, mode pool, lobby geometry.
 - Client-only: HUD position/scale, render distance, ambient unlock, spectator screen keys.
 
 ## 13. Commands
 
 - Admin (`op level 2`, configurable):
-  `/wathe_utils forcestart|stop|skip|map <id>|map enable <id>|map disable <id>|map toggle <id>|map list|reload|config|editor [open]|stage|mode <id>|bind [<x> <y> <z>]|unbind|pos1|pos2|anchor arrival|scankeys`
+  `/wathe_utils forcestart [<mode>]|stop|skip|map <id>|map enable <id>|map disable <id>|map toggle <id>|map list|reload|config|editor [open]|stage|bind [<x> <y> <z>]|unbind|pos1|pos2|anchor arrival|scankeys`
 - `/wathe_utils lobby-area <from> <to>` (op 2) stores the lobby's play area and
   `/wathe_utils lobby-spawn` (op 2, player) stores the lobby spawn; both write the lobby
   snapshot (`config/wathe_utils-lobby-snapshot.json`). `/wathe_utils lobby-stock` (op 2)
@@ -443,15 +462,16 @@ stateDiagram-v2
 - `/wathe:start` is rejected while this system is active; `/wathe:stop` and settings
   commands still work.
 - Admin overrides: `map <id>` locks the next round to that map and skips voting;
-  `forcestart` from VOTING closes the open ballot, and from IDLE samples a candidate map
-  and starts the paste path immediately even below the threshold (with every online player
-  when nobody is ready, plus a chat warning below the minimum); it refuses while the
-  system is disabled, no map is available or nobody is online. `stop` stops a running
-  Wathe game through Wathe, abandons a cooldown, vote or warmup, clears the queue and
-  returns to IDLE; `skip` ends only the current countdown — COOLDOWN opens the vote
-  immediately, VOTING closes the ballot immediately, WARMUP starts the round immediately —
-  and is a no-op in IDLE, PASTING, STARTING and RUNNING, answering with "There is no
-  cooldown, vote or warmup countdown to skip."
+  `forcestart [<mode>]` from VOTING closes the open ballot, and from IDLE samples a
+  candidate map and starts the paste path immediately even below the threshold (with every
+  online player when nobody is ready, plus a chat warning below the minimum). An explicit
+  mode overrides the mode pool for that round, and the below-minimum pre-check uses that
+  mode's own minimum; it refuses while the system is disabled, no map is available or
+  nobody is online. `stop` stops a running Wathe game through Wathe, abandons a cooldown,
+  vote or warmup, clears the queue and returns to IDLE; `skip` ends only the current
+  countdown — COOLDOWN opens the vote immediately, VOTING closes the ballot immediately,
+  WARMUP starts the round immediately — and is a no-op in IDLE, PASTING, STARTING and
+  RUNNING, answering with "There is no cooldown, vote or warmup countdown to skip."
 - Horn: IDLE → start the pre-vote cooldown, VOTING → close vote, WARMUP → skip countdown,
   otherwise no-op; the existing op check is preserved.
 
@@ -555,8 +575,6 @@ Commands, all using the shared `/wathe_utils` root registered through Fabric's
   Harpy Express geometry (play area `-140,118,-550.5..230,200,-520.5`, offset
   `963,121,-175`, spawn `-872.5,0,-323`, spectator `-68,133,-535.5`), all persisted in the
   lobby snapshot.
-- `/wathe_utils restore-yard` — pastes the yard snapshot (`<world>/wathe_utils_yard.nbt`,
-  taken before the first paste) back over the yard.
 - `/wathe_utils map save|enable|disable|list` — the map id argument is an
   `IdentifierArgumentType`; an unqualified id resolves in the configured map namespace.
 - `/wathe_utils bind [<x> <y> <z>]` / `unbind` — op 2, player only, wand in either hand;
@@ -592,11 +610,10 @@ the Carpet fake-player flow; editor-phase acceptance does not depend on a live r
 
 Editor screen: one 420×224 tabbed `HandledScreen` with four 80px tabs
 (Map/Rooms/Items/Look). The Map tab has text fields for id, name and author, a Time cycle
-button (Day 6000 / Sunset 12800 / Night 18000), a starting-mode cycle button (Murder /
-Discovery / Loose Ends), motion (still/train) and doors (open/locked) cycle buttons, the
-two-handle recommended-player-range slider, the arrival count readout and the play-area
-hint. The Rooms tab shows the sorted door-key list as two columns of six rows with wheel
-scrolling and a per-row Remove button, a text field with
+button (Day 6000 / Sunset 12800 / Night 18000), motion (still/train) and doors
+(open/locked) cycle buttons, the two-handle recommended-player-range slider, the arrival
+count readout and the play-area hint. The Rooms tab shows the sorted door-key list as two
+columns of six rows with wheel scrolling and a per-row Remove button, a text field with
 Add (trim; reject empty and case-sensitive duplicates), Clear all, and Scan; overflow is
 reported as a count line, not a truncated list. Scan uses the map's selection, loads those
 chunks (capped at 1024), collects Wathe `DoorBlockEntity` key names, merges unique names,
@@ -672,17 +689,17 @@ staged map; it exists so console-driven tests and admin checks do not need a cli
 writer of the phase; clients mirror it from the phase payload. The transitions are:
 
 - `IDLE` → `COOLDOWN` once effective ready reaches the effective vote threshold: `max(2,
-  voteMinPlayers)` raised to the smallest mode `minPlayerCount` among the candidate maps
-  (last-played exclusion applied, falling back to every enabled map), with at least two
-  maps enabled, map services installed and the lobby enabled. With two ready players and
-  only six-player modes the lobby therefore stays in `IDLE` instead of opening a vote that
-  must cancel. `COOLDOWN` lasts `max(1, idleCooldownSeconds)` and is the last window to
-  leave the queue; joining is still accepted during the vote.
+  voteMinPlayers)` raised to the smallest `minPlayers` in the mode pool, with at least two
+  maps enabled, map services installed and the lobby enabled (the map pool still applies
+  the last-played exclusion, falling back to every enabled map). With two ready players
+  and a pool whose smallest minimum is six the lobby therefore stays in `IDLE` instead of
+  opening a vote that must cancel. `COOLDOWN` lasts `max(1, idleCooldownSeconds)` and is
+  the last window to leave the queue; joining is still accepted during the vote.
 - `COOLDOWN` → `VOTING` when the timer ends or `skip` is used, after re-validating map
   services, the map count and the candidate pool; the same effective threshold is
   re-checked, and a ready count below it returns to `IDLE` without clearing participants.
-  Opening the ballot drops every candidate whose mode minimum exceeds the ready count; if
-  none remains the lobby returns to `IDLE` with "no map can start with N ready players".
+  Opening the ballot also requires a mode-pool entry that the ready count meets; otherwise
+  the lobby returns to `IDLE` with "no mode can start with N ready players".
 - `VOTING` → `IDLE` when the ready count drops below the minimum, a candidate map
   disappears or map services are lost; otherwise the timer (or `forcestart`) freezes the
   roster and enters `PASTING`.
@@ -711,9 +728,9 @@ Timings and limits are read from the server config at each decision, so
 `/wathe_utils reload` applies without a restart: `voteSeconds` (30 s, minimum 1),
 `warmupSeconds` (20 s), `idleCooldownSeconds` (10 s), `voteMinPlayers` (5, never below 2),
 `queueMaxPlayers` (12, advisory — over-capacity only warns), `voteTallyMode`
-(`MOST_VOTES` or `ROULETTE`), `excludeLastPlayedMaps` (1) and `enabledMaps`. A server
-restart or stop resets the manager to `IDLE` and clears the queue, ballots and last-played
-history.
+(`MOST_VOTES` or `ROULETTE`), `excludeLastPlayedMaps` (1), `enabledMaps` and `modePool`.
+A server restart or stop resets the manager to `IDLE` and clears the queue, ballots and
+last-played history.
 
 **Effective readiness.** A player is effectively ready when they explicitly joined the
 queue or stand inside Wathe's `readyArea` in the overworld. Leaving the area removes only
@@ -732,24 +749,26 @@ a ballot receives a uniformly random candidate, so there is no abstention. `MOST
 picks the plurality and breaks ties uniformly at random; `ROULETTE` draws a candidate with
 probability proportional to its vote count and draws uniformly when nobody voted. The pool
 is every enabled map minus the last `excludeLastPlayedMaps` played maps, falling back to
-the full enabled list when that leaves nothing, with maps whose mode `minPlayerCount`
-exceeds the ready count dropped from the ballot; when that empties the ballot the lobby
-returns to `IDLE` instead of opening it. The winning map's mode minimum is re-checked at
-close as a safety net. The draft's separate "random map" entry is
+the full enabled list when that leaves nothing; maps are no longer filtered by mode, and
+the ballot is gated by the smallest mode-pool minimum instead. At close one mode-pool
+entry that the roster meets is sampled and re-checked as the round's mode. The draft's
+separate "random map" entry is
 not shipped. Every accepted ballot is confirmed to the voter with `VotedS2CPayload`
 (`wathe_utils:voted`, one map id) for both the screen and `/vote`, including a change; the
 client closes the vote screen on it and treats itself as voted. The winner's card is
 mirrored to clients before the paste, which starts the result scroll immediately.
 
-**Force start, stop and skip.** `forcestart` during `VOTING` closes the ballot and lets
-the normal close/paste path run. From `IDLE` it samples a map from the same candidate pool,
-queues every online player when nobody is ready, warns in chat when the count is below the
-minimum and starts the paste path directly. It refuses while the system is disabled, no
-map is available or nobody is online. `stop` stops a running Wathe game through
-`GameFunctions.stopGame`, abandons a cooldown, vote or warmup, clears the queue and returns
-to `IDLE`. `skip` ends only the current countdown: `COOLDOWN` opens the vote immediately,
-`VOTING` closes the ballot immediately, `WARMUP` starts the round immediately, and it is a
-no-op in `IDLE`, `PASTING`, `STARTING` and `RUNNING`.
+**Force start, stop and skip.** `forcestart [<mode>]` during `VOTING` closes the ballot
+and lets the normal close/paste path run. From `IDLE` it samples a map from the same
+candidate pool, queues every online player when nobody is ready, warns in chat when the
+count is below the minimum and starts the paste path directly. An explicit mode replaces
+the pool sample for that round, and the pre-check uses that mode's own `minPlayerCount`.
+It refuses while the system is disabled, no map is available or nobody is online. `stop`
+stops a running Wathe game through `GameFunctions.stopGame`, abandons a cooldown, vote or
+warmup, clears the queue and returns to `IDLE`. `skip` ends only the current countdown:
+`COOLDOWN` opens the vote immediately, `VOTING` closes the ballot immediately, `WARMUP`
+starts the round immediately, and it is a no-op in `IDLE`, `PASTING`, `STARTING` and
+`RUNNING`.
 
 **Vote screen and result scroll.** `VoteScreen` is a dark, non-pausing overlay with one
 card per candidate showing name, author and live tally in a responsive grid. Clicking a
@@ -842,8 +861,8 @@ public component setters the map variables use) and restored from the saved valu
 `ON_FINISH_INITIALIZE` — the participant filter runs about three seconds after `startGame`
 returns, so restoring any earlier would drop the whole roster. A server shutdown inside the
 window restores it at `SERVER_STOPPING`, before the world saves. It then sets `STARTING`,
-calls `GameFunctions.startGame` with the map's default mode, map effect and Wathe round
-length (Wathe's murder and generic defaults when the map names none) while the
+calls `GameFunctions.startGame` with the round's sampled or forced mode, the map's effect
+and the configured round length (the mode's own default when unset) while the
 internal-start marker is set, and watches for initialization. A mixin on
 `GameFunctions.startGame` cancels every call the manager did not authorize, so a command,
 block or another mod cannot bypass the cooldown, vote, paste and warmup sequence. A start

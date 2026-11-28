@@ -1,20 +1,32 @@
 package online.inklingyoshi.wathe_utils.network;
 
 import dev.doctor4t.wathe.block_entity.DoorBlockEntity;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.text.Text;
+import net.minecraft.util.Formatting;
+import net.minecraft.util.Identifier;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Box;
-import net.minecraft.util.math.Vec3d;
 import net.minecraft.util.math.ChunkPos;
+import net.minecraft.util.math.Vec3d;
+import net.minecraft.util.math.Vec3i;
 import net.minecraft.world.chunk.WorldChunk;
 import online.inklingyoshi.wathe_utils.WatheUtils;
 import online.inklingyoshi.wathe_utils.block.entity.MapEditorBlockEntity;
+import online.inklingyoshi.wathe_utils.config.WatheUtilsServerConfig;
 import online.inklingyoshi.wathe_utils.editor.EditorSelection;
+import online.inklingyoshi.wathe_utils.editor.MapLoader;
 import online.inklingyoshi.wathe_utils.editor.MapSaver;
+import online.inklingyoshi.wathe_utils.editor.MapValidation;
+import online.inklingyoshi.wathe_utils.map.MapDefinition;
+import online.inklingyoshi.wathe_utils.map.MapServices;
+import online.inklingyoshi.wathe_utils.map.ServerMapManager;
 import online.inklingyoshi.wathe_utils.screen.MapEditorScreenHandler;
 import online.inklingyoshi.wathe_utils.screen.MapEditorScreenHandlerFactory;
 
@@ -23,8 +35,11 @@ import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.TreeSet;
+import java.util.UUID;
 
 /**
  * Common networking for the editor screen. Server handlers reject writes from players
@@ -42,6 +57,11 @@ public final class EditorNetwork {
     private static final int BACKGROUND_HEIGHT = 384;
     private static final byte[] PNG_SIGNATURE =
             {(byte) 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A};
+    /** Per-player armed paste: the editor block and the map id the preview was built for. */
+    private record ArmedPaste(BlockPos pos, Identifier mapId) {
+    }
+
+    private static final Map<UUID, ArmedPaste> ARMED_PASTES = new HashMap<>();
     private static boolean registered;
 
     private EditorNetwork() {
@@ -56,8 +76,11 @@ public final class EditorNetwork {
         PayloadTypeRegistry.playS2C().register(SelectionS2CPayload.ID, SelectionS2CPayload.CODEC);
         PayloadTypeRegistry.playS2C().register(AnchorsS2CPayload.ID, AnchorsS2CPayload.CODEC);
         PayloadTypeRegistry.playS2C().register(RoomsS2CPayload.ID, RoomsS2CPayload.CODEC);
+        PayloadTypeRegistry.playS2C().register(PastePreviewS2CPayload.ID, PastePreviewS2CPayload.CODEC);
         PayloadTypeRegistry.playC2S().register(SaveEditorC2SPayload.ID, SaveEditorC2SPayload.CODEC);
         PayloadTypeRegistry.playC2S().register(SaveDraftC2SPayload.ID, SaveDraftC2SPayload.CODEC);
+        PayloadTypeRegistry.playC2S().register(LoadMapC2SPayload.ID, LoadMapC2SPayload.CODEC);
+        PayloadTypeRegistry.playC2S().register(PasteMapC2SPayload.ID, PasteMapC2SPayload.CODEC);
         PayloadTypeRegistry.playC2S().register(ScanRoomsC2SPayload.ID, ScanRoomsC2SPayload.CODEC);
         PayloadTypeRegistry.playC2S().register(RequestEditorStateC2SPayload.ID, RequestEditorStateC2SPayload.CODEC);
         PayloadTypeRegistry.playC2S().register(UploadMapImageC2SPayload.ID, UploadMapImageC2SPayload.CODEC);
@@ -68,6 +91,12 @@ public final class EditorNetwork {
         ServerPlayNetworking.registerGlobalReceiver(SaveDraftC2SPayload.ID,
                 (payload, context) -> context.server().execute(
                         () -> handleDraft(context.player(), payload)));
+        ServerPlayNetworking.registerGlobalReceiver(LoadMapC2SPayload.ID,
+                (payload, context) -> context.server().execute(
+                        () -> handleLoad(context.player(), payload)));
+        ServerPlayNetworking.registerGlobalReceiver(PasteMapC2SPayload.ID,
+                (payload, context) -> context.server().execute(
+                        () -> handlePaste(context.player(), payload)));
         ServerPlayNetworking.registerGlobalReceiver(ScanRoomsC2SPayload.ID,
                 (payload, context) -> context.server().execute(
                         () -> handleScanRooms(context.player(), payload)));
@@ -77,6 +106,10 @@ public final class EditorNetwork {
         ServerPlayNetworking.registerGlobalReceiver(UploadMapImageC2SPayload.ID,
                 (payload, context) -> context.server().execute(
                         () -> handleUpload(context.player(), payload)));
+
+        ServerPlayConnectionEvents.DISCONNECT.register(
+                (handler, server) -> ARMED_PASTES.remove(handler.player.getUuid()));
+        ServerLifecycleEvents.SERVER_STOPPED.register(server -> ARMED_PASTES.clear());
     }
 
     /** True when the client can receive editor payloads and the player is an editor op. */
@@ -169,6 +202,247 @@ public final class EditorNetwork {
                 player.getName().getString(), payload.pos(), editor != null, payload.state().rooms());
         if (editor == null) return;
         payload.state().applyTo(editor);
+    }
+
+    /**
+     * Replaces the whole draft with a map from the loaded pool. The id follows the command
+     * convention: a bare path resolves in the configured map namespace, an explicit
+     * namespace is used as is. Nothing is changed unless the map resolves and the
+     * conversion succeeds.
+     */
+    private static void handleLoad(ServerPlayerEntity player, LoadMapC2SPayload payload) {
+        MapEditorBlockEntity editor = editableEditor(player, payload.pos());
+        if (editor == null) {
+            WatheUtils.LOGGER.info("Map load from {} at {} rejected: editor not editable",
+                    player.getName().getString(), payload.pos());
+            return;
+        }
+        if (payload.mapId().isEmpty()) {
+            sendLoadError(player, "Enter a map id to load.");
+            return;
+        }
+        Identifier mapId = resolveMapId(payload.mapId());
+        if (mapId == null) {
+            sendLoadError(player, "Invalid map id: " + payload.mapId());
+            return;
+        }
+        if (!MapServices.isInstalled()) {
+            sendLoadError(player, "The map pool is not loaded yet.");
+            return;
+        }
+        MapDefinition map = MapServices.pool().get(mapId).orElse(null);
+        if (map == null) {
+            sendLoadError(player, "Map " + mapId + " is not loaded; run /reload after adding its file.");
+            return;
+        }
+        MinecraftServer server = player.getServer();
+        if (server == null) {
+            sendLoadError(player, "The server is not available.");
+            return;
+        }
+        List<String> problems = MapLoader.load(server, editor, map);
+        if (!problems.isEmpty()) {
+            player.sendMessage(Text.literal("Cannot load map:").formatted(Formatting.RED), false);
+            for (String problem : problems) {
+                player.sendMessage(Text.literal("- " + problem).formatted(Formatting.RED), false);
+            }
+            WatheUtils.LOGGER.info("Map load from {} at {} for {} failed: {}",
+                    player.getName().getString(), payload.pos(), mapId, problems);
+            return;
+        }
+        sendState(player, editor);
+        WatheUtils.LOGGER.info("Loaded map {} into the editor at {} for {}",
+                mapId, payload.pos(), player.getName().getString());
+    }
+
+    /** A bare path is looked up in the configured namespace; an explicit namespace wins. */
+    private static Identifier resolveMapId(String raw) {
+        String value = MapValidation.normalizeMapId(raw);
+        if (value.isEmpty()) return null;
+        if (value.indexOf(':') < 0) {
+            String namespace = WatheUtilsServerConfig.get().mapNamespace;
+            if (namespace == null || namespace.isBlank()) namespace = WatheUtils.MOD_ID;
+            value = namespace + ":" + value;
+        }
+        return Identifier.tryParse(value);
+    }
+
+    private static void sendLoadError(ServerPlayerEntity player, String message) {
+        player.sendMessage(Text.literal(message).formatted(Formatting.RED), false);
+    }
+
+    /**
+     * Two-step paste. ARM validates the draft's bound map and the footprint, stores the
+     * arm and sends the preview; CONFIRM writes the structure and translates the draft;
+     * CANCEL only drops the arm.
+     */
+    private static void handlePaste(ServerPlayerEntity player, PasteMapC2SPayload payload) {
+        MapEditorBlockEntity editor = editableEditor(player, payload.pos());
+        if (editor == null) {
+            WatheUtils.LOGGER.info("Map paste from {} at {} rejected: editor not editable",
+                    player.getName().getString(), payload.pos());
+            return;
+        }
+        switch (payload.action()) {
+            case ARM -> armPaste(player, editor);
+            case CONFIRM -> confirmPaste(player, editor);
+            case CANCEL -> {
+                ARMED_PASTES.remove(player.getUuid());
+                WatheUtils.LOGGER.info("Editor paste cancelled by {} at {}",
+                        player.getName().getString(), payload.pos());
+            }
+        }
+    }
+
+    private static void armPaste(ServerPlayerEntity player, MapEditorBlockEntity editor) {
+        MapDefinition map = boundMap(player, editor);
+        if (map == null) return;
+        if (editor.loadOrigin() == null) {
+            sendPasteError(player, "Load the map before pasting it.");
+            return;
+        }
+        Box footprint = ServerMapManager.get().pasteFootprint(map);
+        if (footprint == null) {
+            sendPasteError(player, "The paste footprint is unknown; check the lobby play area.");
+            return;
+        }
+        if (footprint.contains(Vec3d.ofCenter(editor.getPos()))) {
+            sendPasteError(player, "The editor block is inside the paste footprint; move it first.");
+            return;
+        }
+        ARMED_PASTES.put(player.getUuid(), new ArmedPaste(editor.getPos(), map.id()));
+        if (ServerPlayNetworking.canSend(player, PastePreviewS2CPayload.ID)) {
+            ServerPlayNetworking.send(player, new PastePreviewS2CPayload(
+                    editor.getPos(), blockMin(footprint), blockMax(footprint)));
+        }
+        player.sendMessage(Text.literal(
+                        "Paste armed; reopen the editor and press Paste again to confirm.")
+                .formatted(Formatting.GREEN), false);
+        WatheUtils.LOGGER.info("Editor paste armed by {} at {} for {}",
+                player.getName().getString(), editor.getPos(), map.id());
+    }
+
+    private static void confirmPaste(ServerPlayerEntity player, MapEditorBlockEntity editor) {
+        ArmedPaste armed = ARMED_PASTES.get(player.getUuid());
+        if (armed == null || !armed.pos().equals(editor.getPos())) {
+            sendPasteError(player, "No paste is armed for this editor.");
+            return;
+        }
+        MapDefinition map = boundMap(player, editor);
+        if (map == null) {
+            ARMED_PASTES.remove(player.getUuid());
+            return;
+        }
+        if (!map.id().equals(armed.mapId())) {
+            ARMED_PASTES.remove(player.getUuid());
+            sendPasteError(player, "The map changed since the paste was armed; press Paste again.");
+            return;
+        }
+        BlockPos oldOrigin = editor.loadOrigin();
+        if (oldOrigin == null) {
+            ARMED_PASTES.remove(player.getUuid());
+            sendPasteError(player, "Load the map before pasting it.");
+            return;
+        }
+        Box footprint = ServerMapManager.get().pasteFootprint(map);
+        if (footprint == null) {
+            ARMED_PASTES.remove(player.getUuid());
+            sendPasteError(player, "The paste footprint is unknown; check the lobby play area.");
+            return;
+        }
+        if (footprint.contains(Vec3d.ofCenter(editor.getPos()))) {
+            ARMED_PASTES.remove(player.getUuid());
+            sendPasteError(player, "The editor block is inside the paste footprint; move it first.");
+            return;
+        }
+
+        ARMED_PASTES.remove(player.getUuid());
+        BlockPos newOrigin = ServerMapManager.get().pasteForEditor(map);
+        if (newOrigin == null) {
+            sendPasteError(player, "Could not paste the map; see the server log.");
+            return;
+        }
+
+        // Load built the draft as oldOrigin + the file's offsets, so moving by the origin
+        // delta puts the selection and arrivals around the structure's new location and a
+        // later Save captures the pasted map. The stored origin follows the draft, which
+        // makes a second paste translate by the next delta instead of repeating this one.
+        Vec3i delta = new Vec3i(
+                newOrigin.getX() - oldOrigin.getX(),
+                newOrigin.getY() - oldOrigin.getY(),
+                newOrigin.getZ() - oldOrigin.getZ());
+        BlockPos a = editor.selectionA();
+        BlockPos b = editor.selectionB();
+        editor.setSelection(a == null ? null : a.add(delta), b == null ? null : b.add(delta));
+        List<BlockPos> moved = new ArrayList<>(editor.arrivals().size());
+        for (BlockPos pos : editor.arrivals()) {
+            moved.add(pos.add(delta));
+        }
+        editor.setArrivals(moved);
+        editor.setLoadOrigin(newOrigin);
+
+        sendState(player, editor);
+        player.sendMessage(Text.literal("Pasted " + map.id() + " at "
+                        + newOrigin.getX() + " " + newOrigin.getY() + " " + newOrigin.getZ() + ".")
+                .formatted(Formatting.GREEN), false);
+        WatheUtils.LOGGER.info("Editor pasted {} at {} for {}",
+                map.id(), newOrigin, player.getName().getString());
+    }
+
+    /**
+     * The pool map the draft is bound to, or null after a chat error. A draft loaded from
+     * another namespace keeps only its path, so a failed direct lookup falls back to a
+     * unique path match.
+     */
+    private static MapDefinition boundMap(ServerPlayerEntity player, MapEditorBlockEntity editor) {
+        String raw = MapValidation.normalizeMapId(editor.mapId());
+        if (raw.isEmpty()) {
+            sendPasteError(player, "Set a map id and load the map before pasting.");
+            return null;
+        }
+        if (!MapServices.isInstalled()) {
+            sendPasteError(player, "The map pool is not loaded yet.");
+            return null;
+        }
+        Identifier resolved = resolveMapId(raw);
+        MapDefinition map = resolved == null ? null : MapServices.pool().get(resolved).orElse(null);
+        if (map == null && raw.indexOf(':') < 0) {
+            map = mapByPath(raw);
+        }
+        if (map == null) {
+            sendPasteError(player, "Map " + raw + " is not loaded; run /reload after adding its file.");
+            return null;
+        }
+        if (!map.hasStructure()) {
+            sendPasteError(player, "Map " + map.id() + " has no structure to paste.");
+            return null;
+        }
+        return map;
+    }
+
+    /** A unique pool map whose path equals {@code path}, or null when absent or ambiguous. */
+    private static MapDefinition mapByPath(String path) {
+        MapDefinition found = null;
+        for (MapDefinition candidate : MapServices.pool().all()) {
+            if (!candidate.id().getPath().equals(path)) continue;
+            if (found != null) return null;
+            found = candidate;
+        }
+        return found;
+    }
+
+    /** First block corner of an exclusive footprint box. */
+    private static BlockPos blockMin(Box box) {
+        return BlockPos.ofFloored(box.minX, box.minY, box.minZ);
+    }
+
+    /** Last block corner of an exclusive footprint box. */
+    private static BlockPos blockMax(Box box) {
+        return BlockPos.ofFloored(box.maxX - 1.0, box.maxY - 1.0, box.maxZ - 1.0);
+    }
+
+    private static void sendPasteError(ServerPlayerEntity player, String message) {
+        player.sendMessage(Text.literal(message).formatted(Formatting.RED), false);
     }
 
     /**

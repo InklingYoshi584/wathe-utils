@@ -105,9 +105,12 @@ editor. Old files keep the keys; the reader ignores them, so no migration is nee
 
 ## 7. Acceptance
 
-- `Load` then `Save` is byte-identical to the original file except the format version:
-  verify with an NBT diff of a copy saved under a temporary id (items, rooms, images,
-  colours, time, weather, effect, doors, players, `pasteOffset`).
+- `Load` then `Save` reproduces the original file except for the documented
+  exceptions: the format version is normalized, `spectator` always mirrors the primary
+  arrival (the editor never authors it), and arrival yaw/pitch come from the player saving
+  the map (the draft stores positions only). Everything else — items, rooms, images,
+  colours, name, author, time, weather, effect, doors, players, playArea, `pasteOffset` —
+  must match; verify with an NBT diff of a copy saved under a temporary id.
 - `Paste` lands at the anchor-derived origin +1 on X, clears only the footprint, keeps the
   editor block and its draft alive, and moves the selection and arrivals with the
   structure.
