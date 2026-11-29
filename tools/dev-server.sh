@@ -33,20 +33,29 @@ server_pid() {
 stop_server() {
     local pid
     pid="$(server_pid)"
-    if [[ -z "$pid" ]]; then
+    # The launcher and the JVM it starts are separate processes; killing only the launcher
+    # leaves the world open and the next start reports "already running".
+    local pids="$pid $(pgrep -f 'fabric.dli.env=server' | tr '\n' ' ')"
+    if [[ -z "${pids// /}" ]]; then
         echo "not running"
         rm -f "$PIDFILE"
         return 0
     fi
-    kill "$pid" 2>/dev/null || true
+    for pid in $pids; do
+        kill "$pid" 2>/dev/null || true
+    done
     for _ in $(seq 1 40); do
-        kill -0 "$pid" 2>/dev/null || break
+        local alive=""
+        for pid in $pids; do
+            kill -0 "$pid" 2>/dev/null && alive="$alive $pid"
+        done
+        [[ -z "$alive" ]] && break
         sleep 0.5
     done
-    if kill -0 "$pid" 2>/dev/null; then
-        kill -9 "$pid" 2>/dev/null || true
-    fi
-    for _ in $(seq 1 20); do
+    for pid in $pids; do
+        kill -0 "$pid" 2>/dev/null && kill -9 "$pid" 2>/dev/null || true
+    done
+    for _ in $(seq 1 40); do
         [[ -e "$LOCK" ]] || break
         sleep 0.25
     done
