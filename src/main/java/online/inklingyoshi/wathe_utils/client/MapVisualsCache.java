@@ -293,7 +293,8 @@ public final class MapVisualsCache {
     private static Identifier registerTexture(String kind, byte[] png) {
         NativeImage image = null;
         try {
-            image = NativeImage.read(png);
+            image = MapImages.decode(png);
+            if (image == null) return null;
             NativeImageBackedTexture texture = new NativeImageBackedTexture(image);
             image = null;
             Identifier id = Identifier.of(WatheUtils.MOD_ID,
