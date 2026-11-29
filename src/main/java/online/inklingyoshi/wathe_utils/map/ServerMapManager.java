@@ -63,15 +63,6 @@ public final class ServerMapManager implements MapManager {
     private static final int LOAD_ATTEMPTS = 4;
 
     /**
-     * Train speed a moving effect would use. Deliberately zero: with the Harpy Express motion
-     * running, the scene fills the arrival cell a tick after the paste and suffocates whoever
-     * stands there (1 hp/s, verified with a fake player on 2026-11-28). Restore a non-zero
-     * value only once a moving effect carries its passengers instead of sweeping geometry
-     * past them; see {@code docs/design.md} §8. Any non-zero value also locks the doors.
-     */
-    private static final int MOVING_TRAIN_SPEED = 0;
-
-    /**
      * True while the staged map uses a moving train effect. Wathe locks train doors whenever
      * the train speed is non-zero, and this flag lets players open them anyway, so a moving
      * map stays playable.
@@ -528,30 +519,6 @@ public final class ServerMapManager implements MapManager {
         }
     }
 
-    /**
-     * Re-applies the scene's train speed. Wathe's own map effect sets a speed of its own while
-     * it initializes a round (the Harpy Express effect sets 130), which overrides the value
-     * {@link #applyScene} wrote and puts the train back in motion: the scene then plays the
-     * outside ambience and sweeps geometry through the passengers. Called after the round
-     * initializes and once per second while it runs.
-     */
-    public void enforceTrainSpeed() {
-        MinecraftServer current = server;
-        ServerWorld world = current == null ? null : current.getOverworld();
-        if (world == null) return;
-        try {
-            dev.doctor4t.wathe.cca.TrainWorldComponent train =
-                    dev.doctor4t.wathe.cca.TrainWorldComponent.KEY.get(world);
-            int speed = movingScene ? MOVING_TRAIN_SPEED : 0;
-            if (train.getSpeed() != speed) {
-                WatheUtils.LOGGER.info("Train speed {} -> {} (scene)", train.getSpeed(), speed);
-                train.setSpeed(speed);
-            }
-        } catch (RuntimeException e) {
-            WatheUtils.LOGGER.warn("Could not enforce the train speed", e);
-        }
-    }
-
     /** Logs an editor paste failure without disturbing the round paste's stored failure. */
     private BlockPos editorPasteFailure(String mapId, String reason) {
         WatheUtils.LOGGER.error("Could not editor-paste map {}: {}", mapId, reason);
@@ -567,13 +534,8 @@ public final class ServerMapManager implements MapManager {
         ServerWorld world = current == null ? null : current.getOverworld();
         if (world == null || variables == null) return;
         boolean moving = isMovingEffect(variables.mapEffect());
-        try {
-            dev.doctor4t.wathe.cca.TrainWorldComponent train =
-                    dev.doctor4t.wathe.cca.TrainWorldComponent.KEY.get(world);
-            train.setSpeed(moving ? MOVING_TRAIN_SPEED : 0);
-        } catch (RuntimeException e) {
-            WatheUtils.LOGGER.warn("Could not apply the train scene", e);
-        }
+        // The speed belongs to Wathe: its map effect sets it, and its config decides how fast
+        // the train runs. Only the door rule below depends on whether the map moves.
         applyTimeOfDay(variables);
         // A moving train already locks its doors through Wathe's speed rule; jamming them too
         // would make the round unplayable, so the map's locked flag only applies to still maps.

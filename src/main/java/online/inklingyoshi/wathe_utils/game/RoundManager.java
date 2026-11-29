@@ -559,8 +559,6 @@ public final class RoundManager {
 
     private void tickRunning() {
         if (++runningTicks % TICKS_PER_SECOND != 0) return;
-        // Wathe's effect may re-assert its own speed; keep the scene's value authoritative.
-        ServerMapManager.get().enforceTrainSpeed();
         broadcastPhase();
     }
 
@@ -993,9 +991,6 @@ public final class RoundManager {
         if (watheInitialized(minecraftServer)) {
             pendingInitializeTicks = 0;
             pendingInitializeMode = null;
-            // Wathe's own map effect set a speed of its own while initializing; put the
-            // scene's speed back before the round is left to run.
-            ServerMapManager.get().enforceTrainSpeed();
             // The ready area stays swapped until ON_FINISH_INITIALIZE; startGame itself
             // reports STARTING, while the participant filter runs ~3 s later.
             setPhase(GamePhase.RUNNING, 0, "Wathe round initialized");

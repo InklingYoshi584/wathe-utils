@@ -404,14 +404,11 @@ stateDiagram-v2
   region is loaded.
 - Warmup is safe: no damage, no drops, no PvP; a player below the play area is teleported
   back to the arrival point. Wathe's out-of-bounds elimination only runs after the start.
-- A moving map effect is staged with the train stopped: with the Harpy Express motion running,
-  the arrival cell turns solid a tick after the paste and suffocates whoever stands there
-  (verified 2026-11-28 with a fake player, `inWall` damage at 1 hp/s). The scene stays static
-  until a moving effect can carry its passengers instead of sweeping geometry past them.
-  Wathe's own effect re-asserts its speed while it initializes the round (the Harpy Express
-  effect sets 130), so the scene speed is written again when the round initializes and once
-  per second while it runs; that also keeps Wathe's train ambience — which only plays while
-  the train moves — from claiming the players stand outside the carriage.
+- Train speed belongs to Wathe: the map effect sets it when a round starts and Wathe's own
+  configuration decides how fast the train runs. The round manager only stops the train when a
+  round ends, so the lobby never inherits a moving scene. Earlier builds forced the speed to
+  zero because the Harpy Express motion filled the arrival cell and suffocated whoever stood
+  there; that override is gone.
 - Lobby Residents are excluded from the base initializer's forced-spectator loop and from
   the finalize reset loop, so a running game never touches them.
 - `/reload` is allowed at any time; a map disappearing mid-vote cancels the vote.
