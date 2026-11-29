@@ -288,9 +288,12 @@ stateDiagram-v2
   doors jammed at the staging; wood and glass doors (`SmallDoorBlock`, which shares the same
   door block entity) are never jammed. The mod answers Wathe's `AllowPlayerOpenLockedDoor`
   event so players can open the train's doors only once the round is really running, and
-  `variables.steelDoorsLocked` jams the steel doors of a still map. The editor exposes both
-  as
-  cycle buttons on the Map tab, next to the time preset: motion (still / train) and doors
+  `variables.steelDoorsLocked` jams the steel doors of a still map. Whether a steel door
+  opens is decided by Wathe's `TrainDoorBlock`: a moving train asks the door event (the mod
+  refuses while the scene wants its doors shut), a still train only offers the door to a
+  lockpick, and creative mode always opens. `jam` itself is never consulted there — it only
+  shuts the door and blocks the small wood and glass doors. The editor exposes both
+  as cycle buttons on the Map tab, next to the time preset: motion (still / train) and doors
   (open / locked).
 - `static: true` maps are already built in the world: no structure, no paste, only
   variables. Only imported and stock files carry the flag; the editor never offers a
