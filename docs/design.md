@@ -788,10 +788,14 @@ writer of the phase; clients mirror it from the phase payload. The transitions a
   warning if the watchdog expires; abandoning `WARMUP` or `STARTING` returns the frozen
   roster to the lobby spawn.
 - `RUNNING` → `IDLE` on Wathe's game-stop event or a forced stop, always with cleared
-  participants. Before `IDLE`, every online player with a non-null Wathe role is teleported
-  to the overworld lobby spawn at block center facing west (yaw 90), matching `/lobby`;
-  role-less players and spectators are untouched. `RUNNING` also mirrors the phase once per
-  second so the alive count reaches clients.
+  participants. Before `IDLE`, every player on the round's roster, standing inside the play
+  area or still holding a Wathe role is teleported to the overworld lobby spawn at block
+  center facing west (yaw 90), matching `/lobby`; that set is needed because Wathe clears the
+  roles as it stops. Those players are marked as lobby residents so Wathe's own
+  `finalizeGame` reset loop, which runs right after and would otherwise send everybody to the
+  map spawn, skips them; the marks are dropped when that loop has run. Lobby bystanders and
+  unrelated spectators are untouched. `RUNNING` also mirrors the phase once per second so the
+  alive count reaches clients.
 
 Timings and limits are read from the server config at each decision, so
 `/wathe_utils reload` applies without a restart: `voteSeconds` (30 s, minimum 1),

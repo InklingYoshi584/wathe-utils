@@ -1291,10 +1291,10 @@ public final class RoundManager {
         // Wathe's round loop measures every player who is alive and not spectating: a
         // bystander standing in the lobby would be killed as "fell out of the train" and put
         // back into spectator mode. Marking them as lobby residents keeps them out of it for
-        // the whole round; clearScene drops the marks when the round is over.
+        // the whole round; the marks are dropped when Wathe's finalize reset loop has run.
         markBystandersAsResidents(minecraftServer);
-        // The round's scene: the map's motion, its time preset and the door rule. It applies
-        // from the warmup, so the arena already looks like the map while players are staged.
+        // The round's scene: motion and the door rule. The effect itself only runs at the
+        // start, so the warmup stages the roster without fog, snow or a moving train.
         ServerMapManager.get().applyScene(map.variables());
         // The roster waits on the map during the warmup; the ready area still points at the
         // lobby, so Wathe cannot mistake the placement for a ready roster. The placement runs

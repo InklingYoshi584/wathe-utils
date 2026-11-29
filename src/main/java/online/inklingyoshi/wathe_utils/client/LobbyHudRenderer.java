@@ -1,9 +1,6 @@
 package online.inklingyoshi.wathe_utils.client;
 
 import dev.doctor4t.ratatouille.util.TextUtils;
-import dev.doctor4t.wathe.api.Role;
-import dev.doctor4t.wathe.cca.GameWorldComponent;
-import dev.doctor4t.wathe.game.GameFunctions;
 import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.font.TextRenderer;
@@ -98,9 +95,10 @@ public final class LobbyHudRenderer {
                 matrices.pop();
                 return;
             }
-            // A living participant gets no ready item and needs no lobby line; only the
-            // role-less, the eliminated and spectators see how many players are left.
-            if (isLivingParticipant(client)) {
+            // Only somebody who is on the train needs no lobby line: a living participant is
+            // in the round, while the role-less, the eliminated and lobby residents still
+            // watch it and want the count.
+            if (RoundMembership.onTheTrain()) {
                 matrices.pop();
                 return;
             }
@@ -157,19 +155,6 @@ public final class LobbyHudRenderer {
     private static void drawRightAligned(DrawContext context, TextRenderer renderer, Text text,
                                          int right, int y, int color) {
         context.drawTextWithShadow(renderer, text, right - renderer.getWidth(text), y, color);
-    }
-
-    /**
-     * The client half of {@code LobbyContent.isLivingParticipant}: the same role,
-     * elimination and spectator-mode checks, read from the synced world component and the
-     * local player so both sides agree on who is taking part in the round.
-     */
-    private static boolean isLivingParticipant(MinecraftClient client) {
-        if (client.player == null || client.world == null) return false;
-        GameWorldComponent game = GameWorldComponent.KEY.get(client.world);
-        Role role = game == null ? null : game.getRole(client.player);
-        return role != null && !GameFunctions.isPlayerEliminated(client.player)
-                && !client.player.isSpectator();
     }
 
     private static Text detailLine(String phase) {
