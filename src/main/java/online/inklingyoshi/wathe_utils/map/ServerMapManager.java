@@ -544,9 +544,8 @@ public final class ServerMapManager implements MapManager {
     }
 
     /**
-     * Puts the map's time preset into the world and Wathe's train sky. Warmup calls
-     * {@link #forceDaylight()} instead and this runs when the round actually starts, so a
-     * night map still gives players a lit arena to load into.
+     * Puts the map's time preset into the world and Wathe's train sky. The warmup uses it too,
+     * so the arena is staged under the map's own lighting.
      */
     public void applyTimeOfDay(MapVariables variables) {
         MinecraftServer current = server;
@@ -561,21 +560,6 @@ public final class ServerMapManager implements MapManager {
             WatheUtils.LOGGER.warn("Could not set the train sky", e);
         }
         world.setTimeOfDay(ticks);
-    }
-
-    /** Daylight for the warmup window, whatever the map asks for. */
-    public void forceDaylight() {
-        MinecraftServer current = server;
-        ServerWorld world = current == null ? null : current.getOverworld();
-        if (world == null) return;
-        try {
-            dev.doctor4t.wathe.cca.TrainWorldComponent train =
-                    dev.doctor4t.wathe.cca.TrainWorldComponent.KEY.get(world);
-            train.setTimeOfDay(dev.doctor4t.wathe.cca.TrainWorldComponent.TimeOfDay.DAY);
-        } catch (RuntimeException e) {
-            WatheUtils.LOGGER.warn("Could not set the train sky to day", e);
-        }
-        world.setTimeOfDay(MapVariables.DAY_TICKS);
     }
 
     /** Maps one of the staged time presets to Wathe's train time of day. */
