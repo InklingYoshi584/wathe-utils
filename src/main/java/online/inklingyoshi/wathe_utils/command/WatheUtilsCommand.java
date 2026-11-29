@@ -400,7 +400,12 @@ public final class WatheUtilsCommand {
         net.minecraft.world.GameMode mode = player.interactionManager.getGameMode();
         if (mode == net.minecraft.world.GameMode.SPECTATOR
                 || mode == net.minecraft.world.GameMode.CREATIVE) {
+            // Leaving spectator or creative keeps the flight ability on the client, and the
+            // server kicks a flying player when allow-flight is off.
+            player.getAbilities().flying = false;
+            player.getAbilities().allowFlying = false;
             player.changeGameMode(net.minecraft.world.GameMode.ADVENTURE);
+            player.sendAbilitiesUpdate();
         }
         BlockPos spawn = WatheUtilsServerConfig.get().lobbySpawnPos();
         // Wathe's round loop treats every alive non-spectator as a player on the train, so a

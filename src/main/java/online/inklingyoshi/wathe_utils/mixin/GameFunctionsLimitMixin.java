@@ -38,6 +38,14 @@ public abstract class GameFunctionsLimitMixin {
     private static void watheUtils$leaveLobbyPlayersAlone(ServerPlayerEntity player, Box box,
             CallbackInfo ci) {
         if (player == null) return;
+        // A resident asked for the lobby: Wathe pulls them back into the play area while the
+        // train moves, which undoes the teleport. A player who died without Wathe marking them
+        // eliminated counts as a living participant again after the mode switch, so the
+        // resident flag has to decide on its own.
+        if (ServerMapManager.get().isLobbyResident(player.getUuid())) {
+            ci.cancel();
+            return;
+        }
         if (!LobbyContent.isLivingParticipant(player)) {
             ci.cancel();
         }
