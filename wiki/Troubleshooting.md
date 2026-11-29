@@ -62,10 +62,12 @@ lobby resident. If those values differ, report them with the version.
 - The crop screen shows a sharp preview; the saved image is the crop, not the whole picture.
 - If the editor reports the file is too large, resize the source or crop it first.
 
-## Wathe 1.5 refuses to load the mod
+## An older Wathe refuses to load the mod
 
-Intended. The manifest allows only `>=1.4.1-1.21.1 <1.5` because several behaviours are patched
-at the bytecode level. Wait for a compatible release rather than editing the manifest.
+Intended. The manifest pins `wathe =1.4.1-1.21.1`, so Wathe 1.4.0 or any 1.3.x jar is rejected
+with an incompatibility line naming `wathe_utils`. Only 1.4.1 is built and tested against this mod,
+and the bytecode patches assume its internals. Update Wathe to 1.4.1-1.21.1; do not edit the
+manifest to force an older jar.
 
 ## Reporting a problem
 

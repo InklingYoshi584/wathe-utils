@@ -99,8 +99,9 @@ anchor and scale. See the [configuration page](wiki/Configuration.md).
 
 ## Compatibility
 
-- Written against Wathe 1.4.1-1.21.1; later Wathe minors are refused by the manifest because
-  several behaviours are patched at the bytecode level.
+- Built and tested against Wathe 1.4.1-1.21.1, and the manifest requires exactly that jar: an
+  older Wathe (1.4.0 or 1.3.x) is refused at load, because several behaviours are patched at the
+  bytecode level and the internals it hooks are only verified here.
 - Known incompatible addons: `kittywathe`, `happy-yes-wathe`.
 - Simple Voice Chat is optional; Wathe handles the voice groups.
 

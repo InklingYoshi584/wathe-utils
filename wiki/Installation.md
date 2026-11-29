@@ -14,8 +14,11 @@ Wathe pulls its own dependencies (Ratatouille, Cardinal Components API, Datasync
 MidnightLib). Do not add MidnightLib separately: it is embedded in Wathe, and a second copy
 breaks loading.
 
-The manifest refuses Wathe 1.5 and later. Several behaviours are patched at the bytecode
-level, so a Wathe minor release can break this mod without a compile error.
+The manifest requires exactly this Wathe version, no range. Older Wathe — 1.4.0 and every 1.3.x —
+is refused at load: this mod is only built and tested against 1.4.1, and several behaviours are
+patched at the bytecode level, so the internals it hooks are not guaranteed to match an older jar.
+Fabric reports `wathe_utils` as incompatible and refuses to start; update Wathe instead of widening
+the manifest.
 
 ## Server
 
