@@ -22,6 +22,21 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 public abstract class GameFunctionsLimitMixin {
 
     /**
+     * Wathe decides elimination from death, creative or spectator, so a resident who was
+     * switched back to adventure counts as a living civilian *and* a living killer, which
+     * stops the murder win conditions from ever resolving. They are out of the round, so the
+     * role counting treats them as eliminated while the alive-and-survival test — which drives
+     * the lobby walk speed and inventory — stays true.
+     */
+    @Inject(method = "isPlayerEliminated", at = @At("HEAD"), cancellable = true)
+    private static void watheUtils$residentCountsAsEliminated(PlayerEntity player,
+            CallbackInfoReturnable<Boolean> cir) {
+        if (player != null && ServerMapManager.get().isLobbyResident(player.getUuid())) {
+            cir.setReturnValue(true);
+        }
+    }
+
+    /**
      * Wathe's round loop pulls every alive player back into the play area while the train
      * moves, and kills anybody below it as "fell out of the train". A lobby resident stands in
      * the lobby, so both effects are skipped for them; everything else about them stays the
