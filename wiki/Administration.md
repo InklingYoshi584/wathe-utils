@@ -17,8 +17,8 @@ IDLE → COOLDOWN → VOTING → PASTING → WARMUP → STARTING → RUNNING →
   initializes.
 - `RUNNING` is Wathe's round; the mod keeps the HUD, doors and lobby residents in order.
 
-`/wathe_utils skip` shortens any countdown; `/wathe_utils stop` abandons the round and clears
-the queue.
+`/wathe_utils skip` ends the running cooldown, ballot or warmup early; the paste wait and a
+running round are not skippable. `/wathe_utils stop` abandons the round and clears the queue.
 
 ## Staging and resets
 

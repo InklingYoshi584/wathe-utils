@@ -4,35 +4,66 @@ What players see from the moment they join the lobby until the round ends.
 
 ## The ready item
 
-Every player in the lobby carries a **ready item** in the ninth hotbar slot. Its icon and
-label show the current state:
+Every player in the lobby carries a **ready item** in the ninth hotbar slot (it is re-created there
+whenever it is missing). Its label shows the state, and the label names the state you are in — the
+green `Ready` means *you are not in the queue yet*:
 
-| Label | Meaning |
-| --- | --- |
-| Ready | Queued for the next round; right-click withdraws |
-| Not ready | Not queued; right-click queues |
-| Ready (every round) | Queued for this round *and* every following round |
-| Voting | A ballot is open; right-click opens the vote screen |
-| Starting | The round is starting; the item does nothing |
-| Spectate | You are watching a running round; right-click jumps to the spectator point |
+| Label | When | Right-click does |
+| --- | --- | --- |
+| `Ready` (green) | not queued, `IDLE`/`COOLDOWN` (and `VOTING` while not queued) | joins the queue |
+| `Unready` (red) | queued, `IDLE`/`COOLDOWN` | leaves the queue |
+| `Vote` (white) | queued, `VOTING` | opens the vote screen |
+| `Round starting` (grey) | not queued, `PASTING`/`WARMUP`/`STARTING` | nothing; the action bar says the round is starting |
+| `You can't unready now` (grey) | queued, `PASTING`/`WARMUP`/`STARTING` | nothing; the queue is frozen until the round ends |
+| `Spectate` (cyan) | `RUNNING`, and you are not playing | teleports you to the spectator point |
+| `Ready (Auto Ready On)` (gold) | every-round mode on, not queued | joins the queue |
+| `Unready (Auto Ready On)` (gold) | every-round mode on, queued | leaves the queue |
+
+- **Left-click** toggles the every-round mode; **right-click** applies the state above.
+- The every-round labels only appear in `IDLE`/`COOLDOWN`; during a ballot the label is plain
+  `Vote` so the click can open the screen.
+- The item disappears while you are actually in the round: a roster member loses it from `WARMUP`
+  on, a living participant never has it, and it comes back after the round. Someone who is not on
+  the roster keeps `Round starting` / `You can't unready now` through the start, which is how a
+  bystander can still see the countdown.
 
 Commands do the same thing without the client mod: `/wathe_utils ready` queues once,
 `/wathe_utils ready mode` toggles the every-round mode, `/vote <map>` votes.
 
-The item is withheld while you are actually playing (from the paste until the round ends), so
-it cannot be used to opt out mid-round.
+### Being ready without clicking
+
+Standing inside the lobby's **ready area** counts as ready: the server adds you to the queue while
+it is `IDLE` or in `COOLDOWN` (unless you explicitly left it), so a player who walks into the
+staging area is in the next round without touching the item. Three different things are easy to
+confuse:
+
+| Term | Meaning |
+| --- | --- |
+| in the ready area | physically inside the box Wathe uses as the lobby |
+| ready | eligible for the next round: queued, or standing in the ready area |
+| queued | explicitly in the queue, which is what survives a walk out of the box |
+
+Queue lifecycle: the queue is cleared when a round ends, leaving is only possible in `IDLE` and
+`COOLDOWN` (a ballot freezes it), a single `/wathe_utils ready` covers one round, and the
+every-round mode persists across rounds until you turn it off.
 
 ## The vote
 
 Once enough players are ready the lobby enters `COOLDOWN` and then `VOTING`. If only one map
 is enabled, the ballot is skipped and the vote time is added to the countdown instead.
 
+- Anyone who is **ready** may vote: queued, or standing in the ready area. Leaving the queue
+  during the ballot is refused; if your readiness comes only from standing in the area, walking
+  out of it closes your ballot screen.
 - The vote screen lists the candidate maps with their icon, background and current tally.
 - Click a card to vote; the card shows your choice. Change it from the inventory's
   "Change vote" button while the ballot is still open.
 - Vanilla clients use `/vote <map>`.
-- Ties are broken by the configured tally mode; a map played recently is excluded when
-  `excludeLastPlayedMaps` is set.
+- **Not voting is not abstaining.** When the tally closes, every ready player who never cast a
+  ballot gets a uniformly random candidate, so a silent lobby still produces a winner.
+- Ties are broken uniformly at random under `MOST_VOTES`; `ROULETTE` draws a candidate in
+  proportion to the ballots. A map played recently is left out when `excludeLastPlayedMaps` is
+  set.
 
 ## The result card
 

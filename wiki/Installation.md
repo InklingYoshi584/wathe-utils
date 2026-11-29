@@ -10,6 +10,29 @@
 | Wathe | 1.4.1-1.21.1 |
 | Java | 21 |
 
+## Getting the jar
+
+The current version is `0.1.0+1.21.1`, built from
+<https://github.com/InklingYoshi584/wathe-utils>. Take the jar from a release or build it yourself:
+
+```sh
+JAVA_HOME=<jdk-21> ./gradlew build    # → build/libs/wathe_utils-0.1.0+1.21.1.jar
+```
+
+Build questions and bugs go to <https://github.com/InklingYoshi584/wathe-utils/issues>; include the
+mod version, the Wathe version and `logs/latest.log`.
+
+## Known incompatibilities
+
+| Mod | Why |
+| --- | --- |
+| `kittywathe` | declared incompatible in the manifest; it re-registers Wathe features this mod also patches |
+| `happy-yes-wathe` | declared incompatible in the manifest for the same reason |
+
+Both are declared in the manifest's `breaks`, so the game refuses the combination instead of
+failing later. This is separate from the read-only import of *kittyWathe map datapacks*, which is
+supported.
+
 Wathe pulls its own dependencies (Ratatouille, Cardinal Components API, Datasync and
 MidnightLib). Do not add MidnightLib separately: it is embedded in Wathe, and a second copy
 breaks loading.
@@ -43,9 +66,9 @@ A vanilla client can do everything through commands: `/vote <map>`, `/lobby`,
 
 ## Updating
 
-Replace the jar and restart. The server config is read at each decision, so
-`/wathe_utils reload` applies config and map changes without a restart; a jar change always
-needs a restart.
+Replace the jar and restart. The config file is read at startup and by `/wathe_utils reload`; while
+the server runs, the phase machine uses the values held in memory, so a reload picks up edits
+without a restart. A jar change always needs a restart.
 
 ## Uninstalling
 

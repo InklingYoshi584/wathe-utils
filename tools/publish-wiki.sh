@@ -1,19 +1,25 @@
 #!/usr/bin/env bash
-# Publish the repository's wiki/ pages to the GitHub Wiki.
+# Publish the repository's wiki/ pages to the GitHub Wiki, or check that they match it.
 #
 # GitHub only creates the wiki git repository once somebody creates the first page in the web
 # UI (Repository → Wiki → "Create the first page"). Until then this script refuses with that
 # instruction; afterwards it clones the wiki, copies the pages, rewrites the intra-wiki links
 # (GitHub wiki URLs omit the .md suffix) and pushes.
 #
-#   tools/publish-wiki.sh [message]
+#   tools/publish-wiki.sh [message]     publish
+#   tools/publish-wiki.sh --check       fail when the published wiki differs from wiki/
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 REMOTE="$(git -C "$ROOT" remote get-url origin)"
 OWNER_REPO="$(sed -E 's#.*github\.com[:/](.*)\.git#\1#' <<<"$REMOTE")"
-WIKI_REMOTE="git@github.com:${OWNER_REPO}.wiki.git"
+WIKI_REMOTE="${WIKI_REMOTE:-git@github.com:${OWNER_REPO}.wiki.git}"
 WORKDIR="${WIKI_WORKDIR:-/tmp/wathe-utils-wiki}"
+CHECK=0
+if [[ "${1:-}" == "--check" ]]; then
+    CHECK=1
+    shift
+fi
 MESSAGE="${1:-Sync the wiki}"
 
 echo "wiki remote: $WIKI_REMOTE"
@@ -46,6 +52,12 @@ git add -A
 if git diff --cached --quiet; then
     echo "the wiki is already up to date"
     exit 0
+fi
+if [[ "$CHECK" -eq 1 ]]; then
+    echo "the published wiki differs from wiki/:" >&2
+    git diff --cached --stat >&2
+    echo "run tools/publish-wiki.sh \"<message>\" to publish" >&2
+    exit 1
 fi
 git -c user.name="$(git -C "$ROOT" config user.name)" \
     -c user.email="$(git -C "$ROOT" config user.email)" \

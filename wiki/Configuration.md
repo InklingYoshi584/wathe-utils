@@ -8,6 +8,8 @@ never drives a server decision, and the server never reads the client file.
 | `config/wathe_utils-server.json` | server | this mod | the mod, on load and on every command that changes a pool |
 | `config/wathe_utils.json` | client | MidnightLib | the in-game config screen |
 
+[Server config](#server-config) · [Keys](#keys) · [What each key changes](#what-each-key-changes) · [modePool](#modepool) · [Client config](#client-config) · [Lobby geometry](#lobby-geometry) · [Reloads](#which-reload-does-what) · [Gotchas](#gotchas)
+
 Both paths are relative to the instance or server folder, next to `mods/` and `world/`.
 
 ## Server config
@@ -228,13 +230,13 @@ not part of the output.
 `/wathe_utils reload` does not touch the lobby geometry; only the config values and the map pool
 are reloaded. `/reload` alone does not re-read the server config.
 
-### Config values are re-checked every tick
+### When config values are read
 
-The round machine reads the config through one accessor and clamps again at use
-(`voteSeconds` at least 1, `warmupSeconds` at least 0, and so on), so `/wathe_utils reload`
-changes the running phase machine on the next tick without restarting the server. A value
-edited while a phase is already counting down applies to the next phase of that type, not the
-current countdown.
+The file is read once at startup and again by `/wathe_utils reload`; between those, every decision
+reads a single in-memory config object, and each use clamps once more (`voteSeconds` at least 1,
+`warmupSeconds` at least 0, and so on). So editing the JSON changes nothing until a reload, and a
+reload applies the new values to the phase machine on the next tick. A value changed while a phase
+is already counting down affects the next phase of that type, not the countdown that is running.
 
 ## Gotchas
 

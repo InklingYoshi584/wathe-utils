@@ -3,6 +3,16 @@
 The editor turns a selection in the world into a map file. No external program, no restart,
 no hand-written NBT: you select, record where players stand, fill in the card, and save.
 
+- [Getting the tools](#getting-the-tools)
+- [The editor wand](#the-editor-wand) — bind, the two modes, arrival toggles, dangling bindings
+- [Selecting and anchoring from commands](#selecting-and-anchoring-from-commands)
+- [The editor screen](#the-editor-screen) — one table per tab
+- [Saving a map](#saving-a-map) — checks, file contents, where it goes, where it pastes
+- [Loading a saved map back into the draft](#loading-a-saved-map-back-into-the-draft)
+- [Uploading art](#uploading-art)
+- [Commands](#commands)
+- [Limits](#limits) and [common mistakes](#common-mistakes)
+
 ## Getting the tools
 
 ```mcfunction
@@ -65,8 +75,9 @@ These write through the same binding: they act on the block the wand is bound to
 wand means the commands change nothing (`Corner A set:` with an empty selection is that case).
 `anchor arrival` is the chat form of the arrival left-click and needs creative mode.
 
-- The selection box **is** the play area; its minimum corner is the paste origin. A 40×20×40
-  selection becomes a 40×20×40 structure with the play area starting at its minimum corner.
+- The selection box **is** the play area. Its minimum corner is the coordinate origin the file
+  stores everything relative to; where the build lands in the world is a different origin — see
+  [Where the paste lands](#where-the-paste-lands).
 - Anchors store only the position. The facing written to the file is the facing of whoever
   presses Save, and applies to every arrival point of that map.
 - Record as many arrivals as you like; the first is the primary arrival, the rest become extra
@@ -201,6 +212,24 @@ The spectator point in the file mirrors the primary arrival. The editor no longe
 separate spectator spawn because Wathe's own spectator spawn is used in game; the field has to
 exist for the format to stay valid.
 
+### Where the paste lands
+
+The file's coordinates are relative to the selection's minimum corner, but the paste does not put
+that corner at the world's origin. The world origin is computed from the **paste anchor**:
+
+- The anchor is `/wathe_utils paste-anchor <pos>` if it was recorded with the component;
+  otherwise it is one block above the lobby play area's floor at the play area's Z centre.
+- A structure's minimum X and Y land at the anchor's X and Y. Its Z is aligned by the map's wheel
+  centre (or half its depth when it has no `wathe:wheel` blocks), so a train sits on the same track
+  regardless of how deep the selection was.
+- The map's stored `pasteOffset` is added on top of that, which is how a map keeps an authored
+  nudge between saves.
+- A **static** map (no structure) skips the anchor entirely and uses the lobby play area's minimum
+  corner plus the offset.
+
+Adding an anchor is the only world-geometry decision you make for a map; the play area it belongs
+to comes from the lobby world.
+
 ### Where the file goes
 
 ```
@@ -208,6 +237,9 @@ exist for the format to stay valid.
     pack.mcmeta
     data/<mapNamespace>/wathe_utils/maps/<id>.nbt
 ```
+
+The two `wathe_utils` levels are not a typo: the first is the namespace (`mapNamespace`), the second
+is the fixed folder the mod scans.
 
 - `pack.mcmeta` is written once, with the running game's data pack format.
 - `<mapNamespace>` is `mapNamespace` from the server config (`wathe_utils` by default), so a map

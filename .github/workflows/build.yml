@@ -40,3 +40,20 @@ jobs:
           name: wathe-utils-${{ github.sha }}
           path: build/libs/*.jar
           if-no-files-found: error
+
+  wiki:
+    name: Wiki in sync
+    runs-on: ubuntu-latest
+    # Publishing needs a token that can write the separate wiki repository, which the default
+    # GITHUB_TOKEN cannot; the source of truth is wiki/ and this job fails when the published
+    # pages drifted from it.
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Check the published wiki
+        env:
+          WIKI_REMOTE: https://github.com/${{ github.repository }}.wiki.git
+        run: tools/publish-wiki.sh --check

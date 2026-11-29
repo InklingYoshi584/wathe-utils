@@ -45,7 +45,9 @@ world itself (the Harpy Express yard, spawn and ready area).
 | `/wathe_utils scankeys` | List door key names in the selection |
 | `/wathe_utils anchor arrival` | Add an arrival anchor at the looked-at block |
 | `/wathe_utils map save <id> <name>` | Save the selection as a map |
-| `/wathe_utils map enable|disable|toggle <id>` | Change a map's enabled state |
+| `/wathe_utils map enable <id>` | Change a map's enabled state |
+| `/wathe_utils map disable <id>` | Take a map out of the ballot |
+| `/wathe_utils map toggle <id>` | Flip a map's enabled state |
 | `/wathe_utils map list` | List every map with a clickable on/off token |
 | `/wathe_utils bind [pos]` / `unbind` | Link or clear the wand's editor block |
 
