@@ -75,7 +75,8 @@ wand means the commands change nothing (`Corner A set:` with an empty selection 
 - An anchor must be **inside** the selection. Saving refuses one that is not, because every
   anchor becomes a spawn point and an outside anchor spawns players off the map.
 - `/wathe_utils scankeys` lists the Wathe door keys in the selection; the list is saved as the
-  map's room metadata and drives the door-key rooms on the train.
+  map's room metadata. Nothing in the game applies it to the train yet, so treat it as a record of
+  which keys the map uses.
 
 ## The editor screen
 
@@ -111,8 +112,9 @@ set. Those come from the wand, which owns the actual points.
 | **Clear all** | Empties the list. |
 | **Remove** (per row) | Drops one key. Twelve rows fit at a time, two columns of six; more than that scrolls with the mouse wheel and a line under the list says how many there are. |
 
-Rooms are wathe_utils metadata: they are saved with the map and are what `/wathe_utils scankeys`
-prints. They do not change the round by themselves.
+Rooms are wathe_utils metadata: the keys are saved with the map and are what `/wathe_utils
+scankeys` prints. Nothing reads them at round time, so they record which door keys a map uses
+rather than changing the round.
 
 ### Items tab
 

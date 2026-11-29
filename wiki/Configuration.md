@@ -60,9 +60,10 @@ Notes that are not obvious from the names:
 
 Round machine keys, in phase order:
 
-- **`enabled`** — the master switch. Off means the round machine returns early on every tick: no
-  queue, no ballot, no paste, no timer; Wathe runs as if the mod were not installed, and its own
-  autostart applies. The admin commands still work, so you can turn it back on with a reload.
+- **`enabled`** — the master switch for the round machine. Off makes its tick paths return early:
+  the phase machine stays where it is, so there is no ballot, no paste and no countdown, and
+  Wathe's own autostart applies. The ready item is still registered and re-enforced in the hotbar
+  every tick, so it stays in players' hands and does nothing.
 - **`voteMinPlayers`** — the ready count the ballot needs. Never below 2, and raised to the
   smallest `minPlayers` in `modePool`, because a ballot whose mode Wathe would refuse to start
   cancels at close.
@@ -76,11 +77,13 @@ Round machine keys, in phase order:
   immediately.
 - **`roundMinutes`** — a positive value replaces the mode's own `defaultStartTime`; `-1` (or any
   value below 1) uses the mode's.
-- **`queueMaxPlayers`** — the denominator in the HUD's `Players Ready: n / max` and the source of
-  the "ready players exceed the queue maximum" broadcast. It never blocks a start.
-- **`voteTallyMode`** — `MOST_VOTES` counts ballots and takes the plurality, breaking a tie
-  uniformly at random; `ROULETTE` ignores counts and draws a candidate at random. Anything else
-  reads as `MOST_VOTES`.
+- **`queueMaxPlayers`** — only produces the chat line
+  `Ready players (N) exceed the queue maximum (M).` when the ready count passes it; it never blocks
+  a start. The HUD's `Players Ready: n / m` denominator is the number of players online, not this
+  value.
+- **`voteTallyMode`** — `MOST_VOTES` takes the plurality from the ballots, breaking a tie uniformly
+  at random; `ROULETTE` draws a candidate with probability proportional to its ballots, and draws
+  uniformly when nobody voted. Anything else reads as `MOST_VOTES`.
 - **`excludeLastPlayedMaps`** — the ballot leaves out the last N played maps; `0` keeps the whole
   pool. The history is a sliding window, and if exclusion would leave no candidate the full pool
   is used instead of showing an empty vote.
@@ -141,10 +144,9 @@ Entries are validated on load and **dropped with a log line** when the mode does
 loaded mode, is logged and falls back to `wathe:murder`, so a broken pool degrades instead of
 stopping rounds; check the log when rounds suddenly favour murder.
 
-When the ready count is below every entry's `minPlayers`, the entry with the **highest**
-`minPlayers` is returned regardless of the count — with the stock pool that is `wathe:murder`,
-even for a two-player lobby. Set a low-requirement entry if small rounds must not draw the
-demanding mode.
+When the ready count is below every entry's `minPlayers`, the sampler returns the entry with the
+**highest** `minPlayers` so the shortage message can name a requirement that matters — with the
+stock pool that is `wathe:murder` (six players), even in a two-player lobby.
 
 The stock pool favours murder and keeps loose ends for small lobbies:
 
