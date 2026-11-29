@@ -675,6 +675,14 @@ public final class ServerMapManager implements MapManager {
         return playerId != null && lobbyResidents.contains(playerId);
     }
 
+    /** Forgets every lobby release, e.g. when the lobby goes idle or a round starts. */
+    public void clearLobbyResidents() {
+        if (!lobbyResidents.isEmpty()) {
+            WatheUtils.LOGGER.info("Lobby residents cleared: {}", lobbyResidents.size());
+            lobbyResidents.clear();
+        }
+    }
+
     /** Forgets the lobby release, e.g. when the player queues for the next round. */
     public void clearLobbyResident(java.util.UUID playerId) {
         if (playerId != null && lobbyResidents.remove(playerId)) {
@@ -767,7 +775,8 @@ public final class ServerMapManager implements MapManager {
     public void clearScene() {
         movingScene = false;
         steelDoorsShouldLock = false;
-        lobbyResidents.clear();
+        // The lobby-resident marks are NOT cleared here: clearScene runs before Wathe's
+        // finalizeGame reset loop, which is exactly what the marks have to suppress.
         lockSteelDoors(false);
         MinecraftServer current = server;
         ServerWorld world = current == null ? null : current.getOverworld();

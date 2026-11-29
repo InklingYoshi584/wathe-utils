@@ -1274,6 +1274,9 @@ public final class RoundManager {
         // this roster at the map's arrival points and a failed start returns exactly them
         // to the lobby.
         stagedRoster = readyPlayerIds(minecraftServer);
+        // Belt and braces: should a mark survive a forced stop, it must not follow a player
+        // into the next round.
+        ServerMapManager.get().clearLobbyResidents();
         MapManager manager = MapServices.manager();
         currentMapId = map.id();
         setPhase(GamePhase.PASTING, 0, "pasting " + map.id());

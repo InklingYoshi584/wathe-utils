@@ -5,6 +5,7 @@ import net.minecraft.server.network.ServerPlayerEntity;
 import online.inklingyoshi.wathe_utils.map.ServerMapManager;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.Redirect;
 
 /**
@@ -24,5 +25,12 @@ public abstract class GameFunctionsFinalizeMixin {
             return;
         }
         dev.doctor4t.wathe.game.GameFunctions.resetPlayer(player);
+    }
+
+    /** The marks exist only to survive this one reset loop; drop them once it has run. */
+    @Inject(method = "finalizeGame", at = @At("RETURN"))
+    private static void watheUtils$dropMarksAfterFinalize(net.minecraft.server.world.ServerWorld world,
+            org.spongepowered.asm.mixin.injection.callback.CallbackInfo ci) {
+        ServerMapManager.get().clearLobbyResidents();
     }
 }
