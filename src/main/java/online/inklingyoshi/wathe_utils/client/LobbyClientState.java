@@ -48,6 +48,9 @@ public final class LobbyClientState {
     public static void acceptVote(VoteS2CPayload payload) {
         vote = payload;
         if (payload.open()) {
+            // A fresh ballot means the previous round is over: its winner card must not be
+            // drawn again while the new vote runs, since both share the VOTING phase.
+            result = null;
             prefetchVisuals(payload.entries());
         } else {
             prefetchedVisuals = "";
