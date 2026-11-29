@@ -645,6 +645,10 @@ public final class RoundManager {
                 if (staged > 0) {
                     WatheUtils.LOGGER.info("Staged {} participant(s) on the map for warmup", staged);
                 }
+                // The map's own effect (motion, doors, sky, atmosphere) is Wathe's, and Wathe
+                // only runs it when the round starts; running it here makes the warmup arena
+                // look and behave like the round it stages.
+                applyWarmupEffect(minecraftServer, map);
             }
         }
         if (ticksLeft > 0) ticksLeft--;
@@ -679,6 +683,26 @@ public final class RoundManager {
             if (!absolute.contains(player.getPos())) outside.add(id);
         }
         return outside;
+    }
+
+    /**
+     * Runs the map's effect while the warmup is staging: the moving train, its closed doors and
+     * the map's sky all come from there, and Wathe itself only runs the effect at the start.
+     */
+    private void applyWarmupEffect(MinecraftServer minecraftServer, MapDefinition map) {
+        ServerWorld overworld = minecraftServer.getOverworld();
+        if (overworld == null) return;
+        List<ServerPlayerEntity> hosted = new ArrayList<>();
+        for (UUID id : stagedRoster) {
+            ServerPlayerEntity player = minecraftServer.getPlayerManager().getPlayer(id);
+            if (player != null) hosted.add(player);
+        }
+        if (hosted.isEmpty()) return;
+        try {
+            resolveEffect(map).initializeMapEffects(overworld, hosted);
+        } catch (RuntimeException e) {
+            WatheUtils.LOGGER.warn("Could not apply the map effect for the warmup", e);
+        }
     }
 
     /**

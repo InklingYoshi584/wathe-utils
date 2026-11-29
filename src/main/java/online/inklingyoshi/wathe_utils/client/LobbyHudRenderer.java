@@ -41,7 +41,7 @@ public final class LobbyHudRenderer {
      * slot (its TimeRenderer draws the digits there), so the counter sits just below it
      * instead of on top of the digits.
      */
-    private static final int ALIVE_LINE_Y = 30;
+    private static final int ALIVE_LINE_Y = 22;
 
     /** Wathe's own literal, used when its translation key is untranslated. */
     private static final String CREDITS_FALLBACK =
