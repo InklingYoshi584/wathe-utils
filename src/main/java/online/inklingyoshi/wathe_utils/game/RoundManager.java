@@ -1230,6 +1230,22 @@ public final class RoundManager {
         broadcastPhase();
     }
 
+    /**
+     * Marks every online player who is not in this round's roster as a lobby resident, so
+     * Wathe's round loop neither pulls them onto the train nor kills them below it.
+     */
+    private void markBystandersAsResidents(MinecraftServer minecraftServer) {
+        int marked = 0;
+        for (ServerPlayerEntity player : minecraftServer.getPlayerManager().getPlayerList()) {
+            if (stagedRoster.contains(player.getUuid())) continue;
+            ServerMapManager.get().markLobbyResident(player.getUuid());
+            marked++;
+        }
+        if (marked > 0) {
+            WatheUtils.LOGGER.info("Kept {} bystander(s) out of the round", marked);
+        }
+    }
+
     private boolean beginRound(MinecraftServer minecraftServer, MapDefinition map) {
         if (!MapServices.isInstalled()) {
             WatheUtils.LOGGER.error("Cannot start {}: map services are not installed", map.id());
@@ -1273,6 +1289,11 @@ public final class RoundManager {
         // own start sequence (teleports and refused startGame calls), so the swap and the
         // placement happen together at STARTING instead.
         setPhase(GamePhase.WARMUP, warmupSeconds() * TICKS_PER_SECOND, "map pasted");
+        // Wathe's round loop measures every player who is alive and not spectating: a
+        // bystander standing in the lobby would be killed as "fell out of the train" and put
+        // back into spectator mode. Marking them as lobby residents keeps them out of it for
+        // the whole round; clearScene drops the marks when the round is over.
+        markBystandersAsResidents(minecraftServer);
         // The round's scene: the map's motion, its time preset and the door rule. It applies
         // from the warmup, so the arena already looks like the map while players are staged.
         ServerMapManager.get().applyScene(map.variables());

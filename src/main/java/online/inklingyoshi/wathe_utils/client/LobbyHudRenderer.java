@@ -150,10 +150,6 @@ public final class LobbyHudRenderer {
                 MapVisualsCache.iconTexture(result.mapId()), null);
         MapCardRenderer.drawRouletteCard(context, renderer, x, y, cardWidth, cardHeight,
                 result.name(), true, style);
-        int seconds = LobbyClientState.secondsLeft();
-        drawRightAligned(context, renderer,
-                Text.translatable("hud.wathe_utils.result.teleporting", seconds),
-                x + cardWidth, y + cardHeight + 4, WHITE);
     }
 
     /** Draws a line whose right edge sits at {@code right}. */
@@ -183,7 +179,11 @@ public final class LobbyHudRenderer {
                             LobbyClientState.ready(), LobbyClientState.minPlayers())
                     : null;
             case "COOLDOWN" -> Text.translatable("hud.wathe_utils.phase.voting_starts", seconds);
-            case "VOTING" -> Text.translatable("hud.wathe_utils.phase.voting_ends", seconds);
+            case "VOTING" -> LobbyClientState.result() != null
+                    // The tally is closed and the winner is shown: the countdown now belongs to
+                    // the teleport, not to the ballot.
+                    ? Text.translatable("hud.wathe_utils.result.teleporting", seconds)
+                    : Text.translatable("hud.wathe_utils.phase.voting_ends", seconds);
             case "PASTING" -> Text.translatable("hud.wathe_utils.phase.pasting");
             case "WARMUP" -> Text.translatable("hud.wathe_utils.phase.round_starts", seconds);
             case "STARTING" -> Text.translatable("hud.wathe_utils.phase.starting");
