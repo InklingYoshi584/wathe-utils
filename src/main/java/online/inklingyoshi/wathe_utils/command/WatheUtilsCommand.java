@@ -399,13 +399,13 @@ public final class WatheUtilsCommand {
         ServerWorld world = source.getServer().getOverworld();
         GameWorldComponent game = GameWorldComponent.KEY.get(world);
         MapVariablesWorldComponent areas = MapVariablesWorldComponent.KEY.get(world);
-        int ready = world.getPlayers(player -> areas.getReadyArea().contains(player.getPos())).size();
+        int inReadyArea = world.getPlayers(player -> areas.getReadyArea().contains(player.getPos())).size();
         Identifier map = ServerMapManager.get().currentMapId();
         source.sendFeedback(() -> Text.literal(
                 "status=" + game.getGameStatus()
                         + " mode=" + game.getGameMode()
                         + " roles=" + game.getRoles().size()
-                        + " ready=" + ready
+                        + " inReadyArea=" + inReadyArea
                         + " map=" + (map == null ? "none" : map)), false);
         RoundManager rounds = RoundManager.get();
         Identifier roundMap = rounds.currentMapId();
