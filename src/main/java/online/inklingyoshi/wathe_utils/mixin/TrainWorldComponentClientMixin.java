@@ -28,4 +28,23 @@ public abstract class TrainWorldComponentClientMixin {
             cir.setReturnValue(false);
         }
     }
+
+    /**
+     * The wheel models turn with the train's speed and clock, both of which are world state:
+     * without this the parked train in the lobby spins its wheels during somebody else's
+     * round. A player who is not on the train sees them standing still.
+     */
+    @Inject(method = "getSpeed", at = @At("HEAD"), cancellable = true)
+    private void watheUtils$stillWheelsOutsideRound(CallbackInfoReturnable<Integer> cir) {
+        if (!RoundMembership.onTheTrain()) {
+            cir.setReturnValue(0);
+        }
+    }
+
+    @Inject(method = "getTime", at = @At("HEAD"), cancellable = true)
+    private void watheUtils$noWheelClockOutsideRound(CallbackInfoReturnable<Float> cir) {
+        if (!RoundMembership.onTheTrain()) {
+            cir.setReturnValue(0.0F);
+        }
+    }
 }
