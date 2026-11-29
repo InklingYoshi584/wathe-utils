@@ -5,7 +5,8 @@
 	"mixins": [
 		"GameFunctionsStartMixin",
 		"GameFunctionsResetMixin",
-		"GameWorldComponentMixin"
+		"GameWorldComponentMixin",
+		"TrainDoorBlockMixin"
 	],
 	"client": [
 		"LobbyPlayersRendererMixin",

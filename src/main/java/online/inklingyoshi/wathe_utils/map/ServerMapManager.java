@@ -634,6 +634,11 @@ public final class ServerMapManager implements MapManager {
         }
     }
 
+    /** Whether the staged scene wants its steel doors shut. */
+    public boolean steelDoorsLocked() {
+        return steelDoorsShouldLock;
+    }
+
     /** Whether the staged map uses a moving train effect. */
     public boolean isMovingScene() {
         return movingScene;

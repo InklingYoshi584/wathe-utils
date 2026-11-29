@@ -289,10 +289,11 @@ stateDiagram-v2
   door block entity) are never jammed. The mod answers Wathe's `AllowPlayerOpenLockedDoor`
   event so players can open the train's doors only once the round is really running, and
   `variables.steelDoorsLocked` jams the steel doors of a still map. Whether a steel door
-  opens is decided by Wathe's `TrainDoorBlock`: a moving train asks the door event (the mod
-  refuses while the scene wants its doors shut), a still train only offers the door to a
-  lockpick, and creative mode always opens. `jam` itself is never consulted there — it only
-  shuts the door and blocks the small wood and glass doors. The editor exposes both
+  opens is decided by Wathe's `TrainDoorBlock`, which does not consult the jam at all: a
+  still train opens the door outright, and only a moving train asks the door event. The mod
+  therefore answers that event (refusing while the scene wants its doors shut) and adds a
+  mixin on `TrainDoorBlock.onUse` for the still case, since the event is never reached
+  there; creative mode still opens the door. The editor exposes both
   as cycle buttons on the Map tab, next to the time preset: motion (still / train) and doors
   (open / locked).
 - `static: true` maps are already built in the world: no structure, no paste, only
