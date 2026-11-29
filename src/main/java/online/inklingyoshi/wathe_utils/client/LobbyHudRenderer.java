@@ -147,7 +147,8 @@ public final class LobbyHudRenderer {
         int y = 6;
         MapCardRenderer.Style style = new MapCardRenderer.Style(
                 RESULT_ACCENT, 0xFFFFFF, RESULT_FALLBACK, "",
-                MapVisualsCache.iconTexture(result.mapId()), null);
+                MapVisualsCache.iconTexture(result.mapId()),
+                MapVisualsCache.backgroundTexture(result.mapId()));
         MapCardRenderer.drawRouletteCard(context, renderer, x, y, cardWidth, cardHeight,
                 result.name(), true, style);
     }

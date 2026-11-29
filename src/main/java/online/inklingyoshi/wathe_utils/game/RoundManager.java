@@ -222,10 +222,10 @@ public final class RoundManager {
         return internalStart || phase() == GamePhase.IDLE;
     }
 
-    /** Seconds left in the current COOLDOWN, VOTING or WARMUP countdown, otherwise zero. */
+    /** Seconds left in the current COOLDOWN, VOTING, PASTING or WARMUP countdown, else zero. */
     public int secondsLeft() {
         if (phase != GamePhase.COOLDOWN && phase != GamePhase.VOTING
-                && phase != GamePhase.WARMUP) {
+                && phase != GamePhase.PASTING && phase != GamePhase.WARMUP) {
             return 0;
         }
         return Math.max(0, (ticksLeft + TICKS_PER_SECOND - 1) / TICKS_PER_SECOND);
