@@ -315,6 +315,15 @@ public final class RoundManager {
         return playerId != null && readyToggle.contains(playerId);
     }
 
+    /**
+     * Whether the start window is still open, i.e. the ready area is still swapped for the
+     * arena. Wathe's initialization finishes a few seconds after the phase turns RUNNING, so
+     * this is the reliable signal that the start is still in progress.
+     */
+    public boolean isStartWindowOpen() {
+        return readyAreaSwapped;
+    }
+
     /** The seat the warmup placed this participant on, or null when they are not part of it. */
     public BlockPos stagedSeat(UUID playerId) {
         return playerId == null ? null : stagedSeats.get(playerId);
@@ -1189,11 +1198,9 @@ public final class RoundManager {
         // own start sequence (teleports and refused startGame calls), so the swap and the
         // placement happen together at STARTING instead.
         setPhase(GamePhase.WARMUP, warmupSeconds() * TICKS_PER_SECOND, "map pasted");
-        // The round's scene: the map's motion (train or still), daytime, and the door lock.
+        // The round's scene: the map's motion, its time preset and the door rule. It applies
+        // from the warmup, so the arena already looks like the map while players are staged.
         ServerMapManager.get().applyScene(map.variables());
-        // Warmup is always day so players load into a lit arena; the map's own time preset
-        // is applied when the round starts.
-        ServerMapManager.get().forceDaylight();
         // The roster waits on the map during the warmup; the ready area still points at the
         // lobby, so Wathe cannot mistake the placement for a ready roster. The placement runs
         // a second after the scene so anything the scene adds to the train is already there.

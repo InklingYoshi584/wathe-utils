@@ -37,7 +37,11 @@ public abstract class GameFunctionsResetMixin {
                     + "Lnet/minecraft/network/packet/CustomPayload;)V"))
     private static void watheUtils$skipStartAnnouncement(ServerPlayerEntity player,
             net.minecraft.network.packet.CustomPayload payload) {
-        if (RoundManager.get().phase() == online.inklingyoshi.wathe_utils.game.GamePhase.STARTING) {
+        RoundManager rounds = RoundManager.get();
+        // Wathe finishes its start a few seconds after the phase is RUNNING (participant
+        // filter, per-player reset); the start window stays open until then.
+        if (rounds.isStartWindowOpen()
+                || rounds.phase() == online.inklingyoshi.wathe_utils.game.GamePhase.STARTING) {
             return;
         }
         net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking.send(player, payload);
