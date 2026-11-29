@@ -62,6 +62,13 @@ public class ReadyItem extends Item {
         RoundManager rounds = RoundManager.get();
         GamePhase phase = rounds.phase();
         if (phase == GamePhase.RUNNING) {
+            // Somebody who asked for the lobby is out of this round; the item must not send
+            // them back to the spectator point.
+            if (online.inklingyoshi.wathe_utils.map.ServerMapManager.get()
+                    .isLobbyResident(player.getUuid())) {
+                actionBar(player, "You left this round.", true);
+                return;
+            }
             // A living participant carries no ready item; this guard keeps a stale stack
             // (for example one handed over by another mod) from turning them into a
             // spectator mid-round.

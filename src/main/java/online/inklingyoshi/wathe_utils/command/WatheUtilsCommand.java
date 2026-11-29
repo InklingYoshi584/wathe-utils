@@ -415,6 +415,15 @@ public final class WatheUtilsCommand {
         // The mark changes what this player is sent, so the client learns at once instead of
         // waiting for the next per-second snapshot.
         RoundManager.get().refreshPhase(player);
+        // A player who leaves the round keeps what the round handed them (keys, notes,
+        // weapons); the lobby state is an empty inventory plus the ready item.
+        player.getInventory().clear();
+        player.getInventory().markDirty();
+        player.currentScreenHandler.sendContentUpdates();
+        player.clearStatusEffects();
+        player.setHealth(player.getMaxHealth());
+        player.getHungerManager().setFoodLevel(20);
+        online.inklingyoshi.wathe_utils.LobbyContent.enforce(player);
         player.teleport(source.getServer().getOverworld(),
                 spawn.getX() + 0.5, spawn.getY(), spawn.getZ() + 0.5, 0.0F, 0.0F);
         actionBar(player, "Returned to the lobby.", false);
