@@ -635,9 +635,10 @@ Commands, all using the shared `/wathe_utils` root registered through Fabric's
 `CommandRegistrationCallback` so they survive a vanilla `/reload`:
 
 - `/wathe_utils stage` — records the executing player's block position as the configured
-  stage origin (overworld only). Historical: rounds now paste at the world's paste anchor
-  plus the map's `pasteOffset`, so this value only feeds the `stageOrigin` config field and
-  no longer decides where a map lands.
+  stage origin (overworld only). The paste anchor is chosen in this order: an explicit
+  `/wathe_utils paste-anchor` component, then this configured stage origin, then a default one
+  block above the lobby play area's floor at its Z centre. The map's `pasteOffset` is added on
+  top of whichever wins.
 - `/wathe_utils paste <id>` — pastes and applies variables outside a round; disabled maps
   paste too. Refused while the lobby play area is unknown.
 - `/wathe_utils lobby-area <from> <to>`, `/wathe_utils lobby-spawn`,
