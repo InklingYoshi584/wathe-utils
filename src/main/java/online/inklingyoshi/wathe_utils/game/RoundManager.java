@@ -102,6 +102,11 @@ public final class RoundManager {
      * the next round, until they turn it off again.
      */
     private final Set<UUID> readyToggle = new HashSet<>();
+    /**
+     * Players who explicitly un-readied. Their presence inside Wathe's ready area stops
+     * counting as ready, so a plain un-ready is not undone by standing in the lobby.
+     */
+    private final Set<UUID> readyOptOut = new HashSet<>();
     private final Map<UUID, Identifier> votes = new LinkedHashMap<>();
     private final Deque<Identifier> lastPlayed = new ArrayDeque<>();
 
@@ -278,6 +283,7 @@ public final class RoundManager {
 
         boolean changed = queue.add(playerId);
         changed |= explicitReady.add(playerId);
+        readyOptOut.remove(playerId);
         if (changed) broadcastPhase();
         return true;
     }
@@ -294,6 +300,8 @@ public final class RoundManager {
         if (phase != GamePhase.IDLE && phase != GamePhase.COOLDOWN) return false;
         boolean changed = queue.remove(playerId);
         changed |= explicitReady.remove(playerId);
+        // The player asked not to play: standing in the ready area must not queue them again.
+        readyOptOut.add(playerId);
         if (changed) broadcastPhase();
         return changed;
     }
@@ -321,7 +329,11 @@ public final class RoundManager {
             return readyToggle.contains(playerId);
         }
         if (readyToggle.remove(playerId)) {
-            if (phase != GamePhase.VOTING) leave(playerId);
+            if (phase != GamePhase.VOTING) {
+                leave(playerId);
+            } else {
+                readyOptOut.add(playerId);
+            }
             broadcastPhase();
             return false;
         }
@@ -346,18 +358,26 @@ public final class RoundManager {
     }
 
     /**
-     * Queues every player whose ready toggle is on, and nobody else: the toggle is off by
-     * default, so the lobby is not ready until someone turns it on with the ready item.
+     * Keeps the queue in step with the two ways a player says they want to play: the
+     * every-round mode and standing inside Wathe's ready area. Standing in the area is the
+     * physical ready button, so it queues the player; the mode additionally marks them ready
+     * explicitly so it survives leaving the area. A player who un-readied stays out of both.
      */
     private void applyAutoReady(MinecraftServer minecraftServer) {
         if (phase != GamePhase.IDLE && phase != GamePhase.COOLDOWN) return;
         if (!WatheUtilsServerConfig.get().enabled) return;
+        Box area = readyArea(minecraftServer);
+        ServerWorld overworld = minecraftServer.getOverworld();
         boolean changed = false;
         for (ServerPlayerEntity player : minecraftServer.getPlayerManager().getPlayerList()) {
             UUID id = player.getUuid();
-            if (!readyToggle.contains(id)) continue;
+            if (readyOptOut.contains(id)) continue;
+            boolean mode = readyToggle.contains(id);
+            boolean inArea = area != null && player.getServerWorld() == overworld
+                    && area.contains(player.getPos());
+            if (!mode && !inArea) continue;
             changed |= queue.add(id);
-            changed |= explicitReady.add(id);
+            if (mode) changed |= explicitReady.add(id);
         }
         if (changed) broadcastPhase();
     }
@@ -1520,6 +1540,7 @@ public final class RoundManager {
         for (ServerPlayerEntity player : minecraftServer.getPlayerManager().getPlayerList()) {
             UUID playerId = player.getUuid();
             if (excluded != null && excluded.equals(playerId)) continue;
+            if (readyOptOut.contains(playerId)) continue;
             if (explicitReady.contains(playerId)
                     || (area != null && player.getServerWorld() == overworld && area.contains(player.getPos()))) {
                 count++;
@@ -1533,6 +1554,7 @@ public final class RoundManager {
         ServerWorld overworld = minecraftServer.getOverworld();
         List<UUID> ready = new ArrayList<>();
         for (ServerPlayerEntity player : minecraftServer.getPlayerManager().getPlayerList()) {
+            if (readyOptOut.contains(player.getUuid())) continue;
             if (explicitReady.contains(player.getUuid())
                     || (area != null && player.getServerWorld() == overworld && area.contains(player.getPos()))) {
                 ready.add(player.getUuid());
@@ -1542,6 +1564,7 @@ public final class RoundManager {
     }
 
     private boolean isEffectivelyReady(ServerPlayerEntity player) {
+        if (readyOptOut.contains(player.getUuid())) return false;
         if (explicitReady.contains(player.getUuid())) return true;
         MinecraftServer current = server;
         if (current == null) return false;
