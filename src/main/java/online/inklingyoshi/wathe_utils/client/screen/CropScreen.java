@@ -117,7 +117,7 @@ public final class CropScreen extends Screen {
             context.enableScissor(view.x(), view.y(),
                     view.x() + view.width(), view.y() + view.height());
             context.drawTexture(sourceTexture, drawX, drawY, 0.0f, 0.0f,
-                    drawW, drawH, drawW, drawH);
+                    drawW, drawH, source.getWidth(), source.getHeight());
             context.disableScissor();
         } else {
             context.fill(view.x(), view.y(), view.x() + view.width(),
