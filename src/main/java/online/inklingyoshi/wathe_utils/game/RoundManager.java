@@ -268,6 +268,22 @@ public final class RoundManager {
         return playerId != null && queue.contains(playerId);
     }
 
+    /**
+     * Whether this player belongs to the round that is currently being staged or played: on
+     * the roster from the paste until the round ends, and not a lobby resident. Wathe assigns
+     * roles only near the end of the start window, so roster membership is the only test that
+     * holds for the whole window; the ready item is withheld on the strength of it.
+     */
+    public boolean isInActiveRound(UUID playerId) {
+        if (playerId == null) return false;
+        if (phase != GamePhase.WARMUP && phase != GamePhase.STARTING
+                && phase != GamePhase.RUNNING) {
+            return false;
+        }
+        return stagedRoster.contains(playerId)
+                && !ServerMapManager.get().isLobbyResident(playerId);
+    }
+
     /** Whether the player currently holds an accepted ballot in the open vote. */
     public boolean hasVoted(UUID playerId) {
         return playerId != null && votes.containsKey(playerId);

@@ -102,7 +102,7 @@ public final class LobbyContent {
     public static void enforce(ServerPlayerEntity player) {
         PlayerInventory inventory = player.getInventory();
 
-        if (isLivingParticipant(player)) {
+        if (isLivingParticipant(player) || RoundManager.get().isInActiveRound(player.getUuid())) {
             // Taking part in the round means the ready item must not exist in the
             // inventory: its only running action (become a spectator) must not be offered,
             // and the hotbar slot belongs to the game. Drop nothing into a free slot, so
