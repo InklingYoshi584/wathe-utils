@@ -1526,7 +1526,8 @@ public final class RoundManager {
                 readyCount(current, null), queuedCount(), maxPlayers(),
                 effectiveVoteThreshold(),
                 aliveCount(), session != null && isEffectivelyReady(player),
-                mapId == null ? "" : mapId.toString());
+                mapId == null ? "" : mapId.toString(),
+                stagedRoster.contains(player.getUuid()));
         if (phase == GamePhase.VOTING && session != null) {
             LobbyNetwork.sendVotes(player, true, secondsLeft(), entriesFrom(session.counts()));
         }
@@ -1554,7 +1555,8 @@ public final class RoundManager {
         boolean ballotOpen = voting != null;
         for (ServerPlayerEntity player : current.getPlayerManager().getPlayerList()) {
             LobbyNetwork.sendPhase(player, phaseName, seconds, ready, queued, max, min, alive,
-                    ballotOpen && isEffectivelyReady(player), map);
+                    ballotOpen && isEffectivelyReady(player), map,
+                    stagedRoster.contains(player.getUuid()));
         }
     }
 

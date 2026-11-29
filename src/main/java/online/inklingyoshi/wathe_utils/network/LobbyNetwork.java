@@ -58,10 +58,10 @@ public final class LobbyNetwork {
     /** Mirrors the current phase and its counters to one player. */
     public static void sendPhase(ServerPlayerEntity player, String phase, int secondsLeft,
                                  int ready, int queued, int maxPlayers, int minPlayers,
-                                 int alive, boolean canVote, String mapId) {
+                                 int alive, boolean canVote, String mapId, boolean inRound) {
         if (!ServerPlayNetworking.canSend(player, PhaseS2CPayload.ID)) return;
         ServerPlayNetworking.send(player, new PhaseS2CPayload(phase, secondsLeft, ready,
-                queued, maxPlayers, minPlayers, alive, canVote, mapId));
+                queued, maxPlayers, minPlayers, alive, canVote, mapId, inRound));
     }
 
     /** Mirrors the open vote session's tallies to one player. */

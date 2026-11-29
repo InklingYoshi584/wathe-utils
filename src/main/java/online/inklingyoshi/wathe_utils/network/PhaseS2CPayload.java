@@ -17,7 +17,7 @@ import online.inklingyoshi.wathe_utils.WatheUtils;
  */
 public record PhaseS2CPayload(String phase, int secondsLeft, int ready, int queued,
                               int maxPlayers, int minPlayers, int alive, boolean canVote,
-                              String mapId) implements CustomPayload {
+                              String mapId, boolean inRound) implements CustomPayload {
 
     public static final Id<PhaseS2CPayload> ID =
             new Id<>(Identifier.of(WatheUtils.MOD_ID, "phase"));
@@ -33,6 +33,7 @@ public record PhaseS2CPayload(String phase, int secondsLeft, int ready, int queu
                 buf.writeVarInt(payload.alive());
                 buf.writeBoolean(payload.canVote());
                 buf.writeString(payload.mapId());
+                buf.writeBoolean(payload.inRound());
             },
             buf -> new PhaseS2CPayload(
                     buf.readString(),
@@ -43,7 +44,8 @@ public record PhaseS2CPayload(String phase, int secondsLeft, int ready, int queu
                     buf.readVarInt(),
                     buf.readVarInt(),
                     buf.readBoolean(),
-                    buf.readString()));
+                    buf.readString(),
+                    buf.readBoolean()));
 
     @Override
     public Id<? extends CustomPayload> getId() {
