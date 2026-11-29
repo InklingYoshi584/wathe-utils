@@ -22,26 +22,21 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 public abstract class GameFunctionsLimitMixin {
 
     /**
-     * Wathe's round loop measures every player who is alive and not spectating: it pulls them
-     * into the play area and, if they have no role, forces them back into spectator mode. A
-     * player who asked for the lobby is not playing, so the round ignores them until it ends.
+     * Wathe's round loop pulls every alive player back into the play area while the train
+     * moves, and kills anybody below it as "fell out of the train". A lobby resident stands in
+     * the lobby, so both effects are skipped for them; everything else about them stays the
+     * pre-game lobby state (slow walk, restricted inventory, alive and survival).
      */
-    @Inject(method = "isPlayerAliveAndSurvival", at = @At("HEAD"), cancellable = true)
-    private static void watheUtils$lobbyResidentIsNotPlaying(PlayerEntity player,
-            CallbackInfoReturnable<Boolean> cir) {
-        if (player != null && ServerMapManager.get().isLobbyResident(player.getUuid())) {
-            cir.setReturnValue(false);
-        }
-    }
 
-    @Inject(method = "isPlayerEliminated", at = @At("HEAD"), cancellable = true)
-    private static void watheUtils$lobbyResidentIsEliminated(PlayerEntity player,
-            CallbackInfoReturnable<Boolean> cir) {
-        if (player != null && ServerMapManager.get().isLobbyResident(player.getUuid())) {
-            // Wathe's test is dead-or-creative-or-spectator, so switching a dead player back
-            // to adventure made them alive again in every role check. A lobby resident is out
-            // of the round whatever their game mode.
-            cir.setReturnValue(true);
+    /**
+     * Wathe's round loop kills anybody below the play area as "fell out of the train". A lobby
+     * resident stands in the lobby, far below it, and must not die for that.
+     */
+    @Inject(method = "killPlayer", at = @At("HEAD"), cancellable = true)
+    private static void watheUtils$spareLobbyResidents(PlayerEntity victim, boolean spawnBody,
+            PlayerEntity killer, net.minecraft.util.Identifier deathReason, CallbackInfo ci) {
+        if (victim != null && ServerMapManager.get().isLobbyResident(victim.getUuid())) {
+            ci.cancel();
         }
     }
 

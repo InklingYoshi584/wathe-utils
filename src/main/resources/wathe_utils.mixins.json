@@ -17,7 +17,6 @@
 		"RoundTextEndMixin",
 		"TrainWorldComponentClientMixin",
 		"WatheClientMixin",
-		"GameFunctionsClientMixin",
 		"ScreenAccessor"
 	],
 	"injectors": {
