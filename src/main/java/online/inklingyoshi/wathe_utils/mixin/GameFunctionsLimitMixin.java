@@ -34,6 +34,17 @@ public abstract class GameFunctionsLimitMixin {
         }
     }
 
+    @Inject(method = "isPlayerEliminated", at = @At("HEAD"), cancellable = true)
+    private static void watheUtils$lobbyResidentIsEliminated(PlayerEntity player,
+            CallbackInfoReturnable<Boolean> cir) {
+        if (player != null && ServerMapManager.get().isLobbyResident(player.getUuid())) {
+            // Wathe's test is dead-or-creative-or-spectator, so switching a dead player back
+            // to adventure made them alive again in every role check. A lobby resident is out
+            // of the round whatever their game mode.
+            cir.setReturnValue(true);
+        }
+    }
+
     @Inject(method = "limitPlayerToBox", at = @At("HEAD"), cancellable = true)
     private static void watheUtils$leaveLobbyPlayersAlone(ServerPlayerEntity player, Box box,
             CallbackInfo ci) {

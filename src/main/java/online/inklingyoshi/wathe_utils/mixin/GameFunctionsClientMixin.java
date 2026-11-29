@@ -27,4 +27,14 @@ public abstract class GameFunctionsClientMixin {
             cir.setReturnValue(false);
         }
     }
+
+    @Inject(method = "isPlayerEliminated", at = @At("HEAD"), cancellable = true)
+    private static void watheUtils$outOfRoundMeansEliminated(PlayerEntity player,
+            CallbackInfoReturnable<Boolean> cir) {
+        if (player == null) return;
+        PhaseS2CPayload phase = LobbyClientState.phaseSnapshot();
+        if (phase != null && !phase.inRound()) {
+            cir.setReturnValue(true);
+        }
+    }
 }
