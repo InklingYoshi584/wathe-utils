@@ -80,6 +80,13 @@ public final class LobbyContent {
      */
     public static boolean isLivingParticipant(ServerPlayerEntity player) {
         if (RoundManager.get().phase() != GamePhase.RUNNING) return false;
+        // A player who asked for the lobby is out of this round even if they still hold a
+        // role and were switched back to adventure: the round loop, the item rules and the
+        // client effect all read this.
+        if (online.inklingyoshi.wathe_utils.map.ServerMapManager.get()
+                .isLobbyResident(player.getUuid())) {
+            return false;
+        }
         GameWorldComponent game = GameWorldComponent.KEY.get(player.getWorld());
         Role role = game == null ? null : game.getRole(player);
         return role != null && !GameFunctions.isPlayerEliminated(player) && !player.isSpectator();
