@@ -1,0 +1,3 @@
+- [x] SPECTATE: cca component below timer #p1
+- [x] FIX: Players get TPed again on round start #p1 #urgent
+- [x] FIX: outside train noise while inside the carriage (Wathe re-set speed 130 at start) #urgent
