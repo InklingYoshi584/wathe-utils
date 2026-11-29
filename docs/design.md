@@ -79,12 +79,14 @@ stateDiagram-v2
   while the round manager owns the staged roster (`WARMUP` only); `STARTING` keeps it,
   because Wathe's own initializer resets the participants with the same call.
 - `WARMUP` counts down without roles; the timer, `skip` or the horn moves to `STARTING`.
-  `STARTING` teleports nobody: the roster already stands on the map and Wathe reads exactly
-  those players because the ready area answers with the play area. `STARTING` is the only
-  path that calls `GameFunctions.startGame` (through the internal-start marker the start
-  choke accepts) and watches Wathe for up to 5s; the ready-area swap ends when Wathe
-  finishes initialization. It becomes `RUNNING` as soon as the round initializes and
-  returns to `IDLE` with a chat warning if the watchdog expires.
+  `STARTING` teleports nobody who is already where the paste put them: only a staged player
+  found outside the play area (fell out, wandered off) is placed again, so the roster keeps
+  its warmup position through the start and nobody is moved twice. Wathe reads exactly those
+  players because the ready area answers with the play area. `STARTING` is the only path that
+  calls `GameFunctions.startGame` (through the internal-start marker the start choke accepts)
+  and watches Wathe for up to 5s; the ready-area swap ends when Wathe finishes
+  initialization. It becomes `RUNNING` as soon as the round initializes and returns to `IDLE`
+  with a chat warning if the watchdog expires.
 - `RUNNING` ends on Wathe's game-stop event or a forced stop. Before returning to `IDLE`,
   every online player with a Wathe role is teleported to the overworld lobby spawn (block
   center, yaw 0, pitch 0); role-less players and spectators are left where they are. The

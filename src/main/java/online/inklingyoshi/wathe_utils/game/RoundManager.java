@@ -41,6 +41,7 @@ import online.inklingyoshi.wathe_utils.network.VoteS2CPayload;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Deque;
 import java.util.HashSet;
 import java.util.Iterator;
@@ -517,7 +518,7 @@ public final class RoundManager {
                     ? MapServices.pool().get(currentMapId).orElse(null)
                     : null;
             if (map != null) {
-                int staged = stageRosterOnArrivals(minecraftServer, map);
+                int staged = stageRosterOnArrivals(minecraftServer, map, stagedRoster);
                 if (staged > 0) {
                     WatheUtils.LOGGER.info("Staged {} participant(s) on the map for warmup", staged);
                 }
@@ -534,6 +535,30 @@ public final class RoundManager {
     }
 
     /**
+     * The staged players who are no longer inside the map's play area. The start only puts
+     * those back, so a roster already standing where the paste placed it is not teleported a
+     * second time when the round begins.
+     */
+    private List<UUID> playersOutsidePlayArea(MinecraftServer minecraftServer, MapDefinition map) {
+        List<UUID> outside = new ArrayList<>();
+        ServerWorld overworld = minecraftServer.getOverworld();
+        if (overworld == null) return outside;
+        BlockPos origin = ServerMapManager.get().pasteOrigin(map);
+        Box play = map.variables().playArea();
+        for (UUID id : stagedRoster) {
+            ServerPlayerEntity player = minecraftServer.getPlayerManager().getPlayer(id);
+            if (player == null) continue;
+            if (origin == null || play == null) {
+                outside.add(id);
+                continue;
+            }
+            Box absolute = play.offset(origin.getX(), origin.getY(), origin.getZ());
+            if (!absolute.contains(player.getPos())) outside.add(id);
+        }
+        return outside;
+    }
+
+    /**
      * Teleports the frozen roster onto the staged map's arrival points.
      *
      * <p>Runs when {@code WARMUP} starts. {@link #swapReadyAreaForStart} keeps the ready-area
@@ -543,9 +568,10 @@ public final class RoundManager {
      *
      * @return the number of players moved to an arrival point
      */
-    private int stageRosterOnArrivals(MinecraftServer minecraftServer, MapDefinition map) {
+    private int stageRosterOnArrivals(MinecraftServer minecraftServer, MapDefinition map,
+            Collection<UUID> players) {
         ServerWorld overworld = minecraftServer.getOverworld();
-        if (overworld == null || stagedRoster.isEmpty()) return 0;
+        if (overworld == null || players.isEmpty()) return 0;
         BlockPos origin = ServerMapManager.get().pasteOrigin(map);
         if (origin == null) return 0;
         List<MapPoint> points = map.variables().spawnPoints();
@@ -559,7 +585,7 @@ public final class RoundManager {
         BlockPos spawnSpot = null;
         float spawnYaw = 0.0F;
         float spawnPitch = 0.0F;
-        for (UUID playerId : stagedRoster) {
+        for (UUID playerId : players) {
             ServerPlayerEntity player = minecraftServer.getPlayerManager().getPlayer(playerId);
             if (player == null) continue;
             MapPoint point = order.get(index % order.size());
@@ -813,9 +839,13 @@ public final class RoundManager {
         // answers that read from here on, and the roster is placed on the map's arrivals
         // right before Wathe is asked to start.
         swapReadyAreaForStart(minecraftServer);
-        int staged = stageRosterOnArrivals(minecraftServer, map);
-        if (staged > 0) {
-            WatheUtils.LOGGER.info("Staged {} participant(s) on the map for the start", staged);
+        // The roster was placed when the paste happened; only a player who is no longer
+        // inside the play area (fell out, wandered off) is put back, so the start does not
+        // teleport everybody a second time.
+        List<UUID> outside = playersOutsidePlayArea(minecraftServer, map);
+        if (!outside.isEmpty()) {
+            int staged = stageRosterOnArrivals(minecraftServer, map, outside);
+            WatheUtils.LOGGER.info("Placed {} participant(s) back inside the play area", staged);
         }
 
         internalStart = true;
