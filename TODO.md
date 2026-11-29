@@ -1,9 +1,10 @@
 ## Todo
 
-
 ## Doing
 
 ## Done
+
+- [x] idle cooldown seconds doesn't werk — measured on the dev server: `COOLDOWN secondsLeft` ran 9→0 with `idleCooldownSeconds: 10`, and 37→25 after setting 40 and `/wathe_utils reload`. The value works; the old wiki said the config was re-read every tick, so editing it without a reload looked like the key doing nothing. Docs now say the file is read at startup and on reload.
 
 - [x] Can't upload images for icon and background despite correct path
 

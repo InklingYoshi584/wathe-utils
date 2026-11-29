@@ -99,6 +99,8 @@ armed.
 The draft lives in the block, so closing the screen loses nothing and another player opening
 the same block sees the same draft.
 
+![The editor's Map tab, with the four tabs above the fields](images/editor-map-tab.png)
+
 ### Map tab
 
 | Field | Values | What it does |

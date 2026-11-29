@@ -8,6 +8,8 @@ Every player in the lobby carries a **ready item** in the ninth hotbar slot (it 
 whenever it is missing). Its label shows the state, and the label names the state you are in — the
 green `Ready` means *you are not in the queue yet*:
 
+![The lobby HUD above the ready item, idle phase](images/lobby-hud.png)
+
 | Label | When | Right-click does |
 | --- | --- | --- |
 | `Ready` (green) | not queued, `IDLE`/`COOLDOWN` (and `VOTING` while not queued) | joins the queue |
@@ -51,6 +53,8 @@ the every-round mode persists until you turn it off.
 
 ## The vote
 
+![The map vote screen with two candidate cards](images/ballot.png)
+
 Once enough players are ready the lobby enters `COOLDOWN` and then `VOTING`. If only one map
 is enabled, the ballot is skipped and the vote time is added to the countdown instead.
 
@@ -70,6 +74,8 @@ is enabled, the ballot is skipped and the vote time is added to the countdown in
   set.
 
 ## The result card
+
+![The winner card in the top-right corner counting down to the teleport](images/winner-card.png)
 
 When the tally closes, the winner appears as a **card in the top-right corner** with its name
 and art, and the centre line counts down "Teleporting in Ns". Nothing steals control: no
