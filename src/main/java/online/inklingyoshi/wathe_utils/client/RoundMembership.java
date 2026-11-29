@@ -12,10 +12,17 @@ import net.minecraft.util.math.Box;
  * honouring any of it.
  *
  * <p>A player counts as aboard when they hold a role and are still playing, or when they stand
- * inside the staged play area: during the warmup the roster is already on the train but Wathe
+ * near the staged play area: during the warmup the roster is already on the train but Wathe
  * has not assigned roles yet, and the train has to look like it is moving for them.
  */
 public final class RoundMembership {
+
+    /**
+     * How far beyond the play area still counts as aboard. The play area is the narrow carriage
+     * interior, so a player standing on the train, on its roof or on the platform beside it
+     * would otherwise lose the train's fog, snow and scenery mid-round, which looks broken.
+     */
+    private static final double EFFECT_MARGIN = 100.0;
 
     private RoundMembership() {
     }
@@ -29,7 +36,9 @@ public final class RoundMembership {
         } catch (RuntimeException ignored) {
             // No synced variables yet: fall back to the role test alone.
         }
-        if (playArea != null && playArea.contains(client.player.getPos())) return true;
+        if (playArea != null && playArea.expand(EFFECT_MARGIN).contains(client.player.getPos())) {
+            return true;
+        }
         GameWorldComponent game = GameWorldComponent.KEY.get(client.world);
         if (game == null || game.getRole(client.player) == null) return false;
         return !GameFunctions.isPlayerEliminated(client.player) && !client.player.isSpectator();
