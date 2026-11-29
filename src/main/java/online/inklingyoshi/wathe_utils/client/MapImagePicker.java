@@ -105,6 +105,13 @@ public final class MapImagePicker {
         thread.start();
     }
 
+    /**
+     * Cap for the file the user picks, long before it is cropped or scaled down. The 512 KiB
+     * payload cap applies to the finished image; a full screenshot is megabytes, so checking
+     * the source against it rejected every ordinary picture.
+     */
+    private static final int MAX_SOURCE_BYTES = 16 * 1024 * 1024;
+
     private static byte[] readPngBytes(Path path) throws IOException {
         if (path == null) {
             throw new IOException("no file selected");
@@ -113,13 +120,12 @@ public final class MapImagePicker {
             throw new IOException("not a file: " + path);
         }
         long size = Files.size(path);
-        int cap = MapVisualsS2CPayload.MAX_BACKGROUND_BYTES;
         if (size <= 0) {
             throw new IOException("the file is empty");
         }
-        if (size > cap) {
+        if (size > MAX_SOURCE_BYTES) {
             throw new IOException(path.getFileName() + " is " + size
-                    + " bytes, over the " + cap + " byte cap");
+                    + " bytes, over the " + MAX_SOURCE_BYTES + " byte source cap");
         }
         byte[] bytes = Files.readAllBytes(path);
         if (!isPng(bytes)) {
