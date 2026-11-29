@@ -17,8 +17,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 /**
  * Wathe's steel door opens straight away while the train is still: its own use handler jumps
  * to the open call when the train speed is zero, without ever asking the door event or the jam
- * flag. A staged map that locks its steel doors therefore has to refuse the use itself; a
- * moving train still goes through Wathe's own speed and event checks.
+ * flag. A staged map that locks its steel doors on a still scene therefore has to refuse the
+ * use itself. A moving train is left alone: Wathe's speed and event checks own that path, and
+ * the event already refuses while the scene wants the doors shut.
  */
 @Mixin(TrainDoorBlock.class)
 public abstract class TrainDoorBlockMixin {
@@ -28,6 +29,9 @@ public abstract class TrainDoorBlockMixin {
             PlayerEntity player, BlockHitResult hit, CallbackInfoReturnable<ActionResult> cir) {
         if (world.isClient() || player == null || player.isCreative()) return;
         if (!ServerMapManager.get().steelDoorsLocked()) return;
+        // A moving train runs Wathe's own path (speed, then the door event); only the still
+        // scene jumps straight to opening without asking anyone.
+        if (ServerMapManager.get().isMovingScene()) return;
         cir.setReturnValue(ActionResult.SUCCESS);
     }
 }
