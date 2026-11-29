@@ -326,11 +326,6 @@ public final class RoundManager {
         return readyAreaSwapped;
     }
 
-    /** Whether a round is running and its start finished, i.e. the round proper. */
-    public boolean isRoundRunning() {
-        return phase == GamePhase.RUNNING && !readyAreaSwapped;
-    }
-
     /** The seat the warmup placed this participant on, or null when they are not part of it. */
     public BlockPos stagedSeat(UUID playerId) {
         return playerId == null ? null : stagedSeats.get(playerId);

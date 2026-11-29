@@ -465,7 +465,8 @@ public final class WatheUtilsCommand {
                         + " reset=" + areas.getResetTemplateArea()), false);
         BlockPos pasteAnchor = ServerMapManager.get().pasteAnchor();
         source.sendFeedback(() -> Text.literal(
-                "pasteAnchor=" + (pasteAnchor == null ? "unknown" : position(pasteAnchor))), false);
+                "pasteAnchor=" + (pasteAnchor == null ? "unknown" : position(pasteAnchor))
+                        + " " + ServerMapManager.get().steelDoorSummary()), false);
         return 1;
     }
 

@@ -70,6 +70,9 @@ public final class ServerMapManager implements MapManager {
     private boolean movingScene;
     /** Whether the staged scene wants its steel doors shut, so the jam can be refreshed. */
     private boolean steelDoorsShouldLock;
+    /** Steel door positions of the current paste, cached because the bounds are huge. */
+    private List<BlockPos> steelDoorCache;
+    private String steelDoorCacheMap;
 
     /** The staged times of day in world ticks; daylight (6000) is the default in the snap. */
     private static final int SUNDOWN_TICKS = 12800;
@@ -86,8 +89,7 @@ public final class ServerMapManager implements MapManager {
         // It only applies once the round is really running: during the warmup the train is
         // already staged and its doors must stay shut.
         dev.doctor4t.wathe.api.event.AllowPlayerOpenLockedDoor.EVENT.register(
-                player -> INSTANCE.movingScene
-                        && online.inklingyoshi.wathe_utils.game.RoundManager.get().isRoundRunning());
+                player -> !INSTANCE.steelDoorsShouldLock);
         // The stage is server-only state, but the class lives in the common source set, so
         // it tracks the server through the lifecycle events instead of assuming an entrypoint.
         ServerLifecycleEvents.SERVER_STARTED.register(started -> {
@@ -545,6 +547,9 @@ public final class ServerMapManager implements MapManager {
         applyDaylight();
         movingScene = moving;
         steelDoorsShouldLock = variables.steelDoorsLocked() || moving;
+        // A new scene may sit at a different offset, so the door positions are re-scanned.
+        steelDoorCache = null;
+        steelDoorCacheMap = null;
         lockSteelDoors(steelDoorsShouldLock);
     }
 
@@ -640,18 +645,11 @@ public final class ServerMapManager implements MapManager {
         ServerWorld world = current == null ? null : current.getOverworld();
         Box bounds = stagedBounds();
         if (world == null || bounds == null) return;
+        List<BlockPos> doors = stagedSteelDoors(world, bounds);
         int changed = 0;
         int shut = 0;
-        BlockPos min = new BlockPos((int) Math.floor(bounds.minX), (int) Math.floor(bounds.minY),
-                (int) Math.floor(bounds.minZ));
-        BlockPos max = new BlockPos((int) Math.ceil(bounds.maxX), (int) Math.ceil(bounds.maxY),
-                (int) Math.ceil(bounds.maxZ));
-        for (BlockPos pos : BlockPos.iterate(min, max)) {
+        for (BlockPos pos : doors) {
             if (!(world.getBlockEntity(pos) instanceof dev.doctor4t.wathe.block_entity.DoorBlockEntity door)) {
-                continue;
-            }
-            // Wooden and glass doors are ordinary doors; only the steel type may be jammed.
-            if (!isSteelDoor(world.getBlockState(pos))) {
                 continue;
             }
             if (locked) {
@@ -669,6 +667,47 @@ public final class ServerMapManager implements MapManager {
         } else if (!locked) {
             WatheUtils.LOGGER.info("Released {} steel door(s) in the staged map", changed);
         }
+    }
+
+    /**
+     * The steel doors inside the staged bounds. The bounds cover about a million positions, so
+     * the list is cached for the lifetime of the paste: the per-second jam refresh walks it
+     * instead of rescanning the whole map.
+     */
+    private List<BlockPos> stagedSteelDoors(ServerWorld world, Box bounds) {
+        String staged = currentMapId == null ? null : currentMapId.toString();
+        if (steelDoorCache != null && staged != null && staged.equals(steelDoorCacheMap)) {
+            return steelDoorCache;
+        }
+        BlockPos min = new BlockPos((int) Math.floor(bounds.minX), (int) Math.floor(bounds.minY),
+                (int) Math.floor(bounds.minZ));
+        BlockPos max = new BlockPos((int) Math.ceil(bounds.maxX), (int) Math.ceil(bounds.maxY),
+                (int) Math.ceil(bounds.maxZ));
+        List<BlockPos> found = new ArrayList<>();
+        for (BlockPos pos : BlockPos.iterate(min, max)) {
+            if (isSteelDoor(world.getBlockState(pos))) {
+                found.add(pos.toImmutable());
+            }
+        }
+        steelDoorCache = found;
+        steelDoorCacheMap = staged;
+        return found;
+    }
+
+    /** How many of the staged steel doors are jammed and shut, for the status command. */
+    public String steelDoorSummary() {
+        MinecraftServer current = server;
+        ServerWorld world = current == null ? null : current.getOverworld();
+        if (world == null || steelDoorCache == null) return "steelDoors=unknown";
+        int jammed = 0;
+        int open = 0;
+        for (BlockPos pos : steelDoorCache) {
+            if (world.getBlockEntity(pos) instanceof dev.doctor4t.wathe.block_entity.DoorBlockEntity door) {
+                if (door.isJammed()) jammed++;
+                if (door.isOpen()) open++;
+            }
+        }
+        return "steelDoors=" + steelDoorCache.size() + " jammed=" + jammed + " open=" + open;
     }
 
     /** Wathe's steel train doors are the ones that may be jammed; small wood and glass doors are not. */
