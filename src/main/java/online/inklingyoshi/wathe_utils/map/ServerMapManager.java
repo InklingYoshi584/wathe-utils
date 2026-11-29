@@ -675,7 +675,7 @@ public final class ServerMapManager implements MapManager {
     /** Marks a player as living in the lobby rather than in the round. */
     public void markLobbyResident(java.util.UUID playerId) {
         if (playerId != null && lobbyResidents.add(playerId)) {
-            WatheUtils.LOGGER.info("Lobby resident marked: {}", playerId);
+            WatheUtils.LOGGER.debug("Lobby resident marked: {}", playerId);
         }
     }
 
@@ -687,7 +687,7 @@ public final class ServerMapManager implements MapManager {
     /** Forgets every lobby release, e.g. when the lobby goes idle or a round starts. */
     public void clearLobbyResidents() {
         if (!lobbyResidents.isEmpty()) {
-            WatheUtils.LOGGER.info("Lobby residents cleared: {}", lobbyResidents.size());
+            WatheUtils.LOGGER.debug("Lobby residents cleared: {}", lobbyResidents.size());
             lobbyResidents.clear();
         }
     }
@@ -695,7 +695,7 @@ public final class ServerMapManager implements MapManager {
     /** Forgets the lobby release, e.g. when the player queues for the next round. */
     public void clearLobbyResident(java.util.UUID playerId) {
         if (playerId != null && lobbyResidents.remove(playerId)) {
-            WatheUtils.LOGGER.info("Lobby resident cleared: {}", playerId);
+            WatheUtils.LOGGER.debug("Lobby resident cleared: {}", playerId);
         }
     }
 
@@ -728,9 +728,9 @@ public final class ServerMapManager implements MapManager {
             changed++;
         }
         if (locked && shut > 0) {
-            WatheUtils.LOGGER.info("Closed {} of {} steel door(s) in the staged map", shut, changed);
+            WatheUtils.LOGGER.debug("Closed {} of {} steel door(s) in the staged map", shut, changed);
         } else if (!locked) {
-            WatheUtils.LOGGER.info("Released {} steel door(s) in the staged map", changed);
+            WatheUtils.LOGGER.debug("Released {} steel door(s) in the staged map", changed);
         }
     }
 

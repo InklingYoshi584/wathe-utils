@@ -33,7 +33,14 @@
 		"minecraft": "~1.21.1",
 		"java": ">=21",
 		"fabric-api": "*",
-		"wathe": ">=1.4.1-1.21.1",
+		"wathe": ">=1.4.1-1.21.1 <1.5",
 		"midnightlib": ">=1.5.7-fabric"
+	},
+	"breaks": {
+		"kittywathe": "*",
+		"happy-yes-wathe": "*"
+	},
+	"suggests": {
+		"simple-voice-chat": "*"
 	}
 }

@@ -1238,7 +1238,7 @@ public final class RoundManager {
             marked++;
         }
         if (marked > 0) {
-            WatheUtils.LOGGER.info("Kept {} bystander(s) out of the round", marked);
+            WatheUtils.LOGGER.debug("Kept {} bystander(s) out of the round", marked);
         }
     }
 
