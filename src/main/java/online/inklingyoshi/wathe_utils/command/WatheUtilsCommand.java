@@ -381,13 +381,26 @@ public final class WatheUtilsCommand {
         return 1;
     }
 
-    /** Returns the player to the configured lobby spawn, facing south. */
+    /**
+     * Returns the player to the configured lobby spawn, facing south, in adventure mode. A
+     * living participant of a running round is refused: they are in the game, not in the lobby.
+     */
     private static int lobby(CommandContext<ServerCommandSource> context) {
         ServerCommandSource source = context.getSource();
         ServerPlayerEntity player = source.getPlayer();
         if (player == null) {
             source.sendError(Text.literal("Only a player can return to the lobby."));
             return 0;
+        }
+        if (RoundManager.get().phase() == GamePhase.RUNNING
+                && online.inklingyoshi.wathe_utils.LobbyContent.isLivingParticipant(player)) {
+            source.sendError(Text.literal("You are playing this round."));
+            return 0;
+        }
+        net.minecraft.world.GameMode mode = player.interactionManager.getGameMode();
+        if (mode == net.minecraft.world.GameMode.SPECTATOR
+                || mode == net.minecraft.world.GameMode.CREATIVE) {
+            player.changeGameMode(net.minecraft.world.GameMode.ADVENTURE);
         }
         BlockPos spawn = WatheUtilsServerConfig.get().lobbySpawnPos();
         player.teleport(source.getServer().getOverworld(),

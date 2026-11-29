@@ -12,8 +12,9 @@ targeted mixins are used.
 - Public release, but validated on the owner's server first.
 - Works with zero custom maps: the mod then does not touch Wathe's autostart and behaves
   like vanilla Wathe.
-- With fewer than two enabled maps the queue system refuses to activate (falls back to
-  Wathe autostart).
+- With no enabled map the queue system stays idle (falls back to Wathe autostart). A single
+  enabled map is playable: there is nothing to vote between, so the lobby skips the ballot and
+  starts that map through the normal paste and warmup path.
 - `breaks`: `kittywathe` and `happy-yes-wathe`.
 - Still reads `data/kittywathe/maps/*.json` + structure NBT (read-only) to import old maps.
 - No client mod required to play: every GUI feature has a command/chat fallback.
@@ -418,8 +419,10 @@ stateDiagram-v2
 - Spectators open the Wathe-style limited screen by pressing E (client mixin); while a round
   runs that screen carries a "Return to lobby" button next to the list of living players.
 - Vanilla clients use `/wathe_utils lobby` (`/lobby` as an optional alias).
-- Returning to the lobby puts the player in adventure mode at the lobby spawn, marks them
-  as a Lobby Resident, and restores normal client behavior.
+- Returning to the lobby puts the player in adventure mode at the lobby spawn and closes any
+  screen they had open. A living participant of a running round is refused: they are in the
+  game, not in the lobby. The separate Lobby Resident marker described below is still open —
+  nothing yet exempts a returned player from Wathe's roleless-spectator handling.
 - Wathe's "roleless player during a running game becomes a spectator" loop must skip Lobby
   Residents; otherwise they are converted back on the next tick.
 - Lobby Residents play the lobby normally: chat, jump, perspective, drop, inventory, F3.

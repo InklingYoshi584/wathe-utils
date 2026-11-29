@@ -545,7 +545,8 @@ public final class RoundManager {
         if (!MapServices.isInstalled()) return;
 
         List<MapDefinition> enabled = MapServices.pool().enabled();
-        if (enabled.size() < MIN_ENABLED_MAPS) return;
+        // One enabled map is enough to play: the ballot is skipped and that map starts.
+        if (enabled.isEmpty()) return;
         if (readyCount(minecraftServer, null) < effectiveVoteThreshold()) return;
         setPhase(GamePhase.COOLDOWN, cooldownTicks(), "ready threshold reached");
     }
@@ -1011,9 +1012,8 @@ public final class RoundManager {
             return;
         }
         List<MapDefinition> enabled = MapServices.pool().enabled();
-        if (enabled.size() < MIN_ENABLED_MAPS) {
-            enterIdle(minecraftServer, false,
-                    "fewer than " + MIN_ENABLED_MAPS + " maps are enabled");
+        if (enabled.isEmpty()) {
+            enterIdle(minecraftServer, false, "no map is enabled");
             return;
         }
         List<MapDefinition> candidates = candidateMaps(enabled);
@@ -1031,6 +1031,20 @@ public final class RoundManager {
                     ready, smallestModeMinimum);
             enterIdle(minecraftServer, false,
                     "no mode can start with " + ready + " ready players");
+            return;
+        }
+        if (enabled.size() < MIN_ENABLED_MAPS) {
+            // Nothing to vote between: start the only map through the ordinary round path.
+            MapDefinition only = candidates.get(0);
+            GameMode mode = sampleMode(ready);
+            if (ready < mode.minPlayerCount) {
+                enterIdle(minecraftServer, false, "mode minimum not met");
+                return;
+            }
+            roundMode = mode;
+            currentMapId = only.id();
+            broadcastResult(minecraftServer, only);
+            beginRound(minecraftServer, only);
             return;
         }
         List<Identifier> ids = new ArrayList<>(candidates.size());
