@@ -66,6 +66,19 @@ to load.
 - Register Wathe roles/game modes/map effects only through their public register methods;
   see `docs/wathe-api-notes.md`.
 
+## Documentation
+
+- Write plans, investigations and decisions down while they happen; the notes are the log and
+  the next session starts from them instead of re-deriving the same facts.
+- `docs/design.md` is the authority for behaviour and changes in the same commit as the code.
+- An investigation that takes more than a few steps leaves a note under `docs/` next to the
+  system it touched: symptom, the evidence lines that settled it, what was ruled out, the fix.
+  Fold the finding into `design.md` or a code comment and delete the note afterwards.
+- Commit bodies carry the reasoning — what failed, what the evidence was, why this fix. A body
+  that only restates the subject is incomplete.
+- Temporary instrumentation carries a findable prefix and is removed as soon as it has named
+  the cause.
+
 ## Pitfalls
 
 - `maven.modrinth:wathe` is the only source for 1.4.1; `dev.doctor4t:wathe` on the
