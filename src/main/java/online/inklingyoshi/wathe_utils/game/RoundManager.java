@@ -688,10 +688,8 @@ public final class RoundManager {
                 if (staged > 0) {
                     WatheUtils.LOGGER.info("Staged {} participant(s) on the map for warmup", staged);
                 }
-                // The map's own effect (motion, doors, sky, atmosphere) is Wathe's, and Wathe
-                // only runs it when the round starts; running it here makes the warmup arena
-                // look and behave like the round it stages.
-                applyWarmupEffect(minecraftServer, map);
+                // The map's effect (motion, doors, sky, fog, snow) belongs to the round itself
+                // and is applied when it starts; the warmup only stages the roster.
             }
         }
         if (ticksLeft > 0) ticksLeft--;
@@ -997,7 +995,7 @@ public final class RoundManager {
             ServerPlayerEntity player = minecraftServer.getPlayerManager().getPlayer(playerId);
             if (player == null || player.isSpectator()) continue;
             player.teleport(overworld, spawn.getX() + 0.5, spawn.getY(), spawn.getZ() + 0.5,
-                    0.0F, 0.0F);
+                    90.0F, 0.0F);
             returned++;
         }
         if (returned > 0) {
@@ -1026,8 +1024,7 @@ public final class RoundManager {
             enterIdle(minecraftServer, false, "no round mode was chosen");
             return false;
         }
-        MapEffect effect = effectForTimeOfDay(resolveEffect(map),
-                MapVariables.snapTimeOfDay(map.variables().timeOfDay()));
+        MapEffect effect = effectForTimeOfDay(resolveEffect(map), timeOfDayFor(mode, map));
         setPhase(GamePhase.STARTING, 0, "starting " + map.id());
         // The start window: Wathe counts its roster through the ready area, so the play area
         // answers that read from here on, and the roster is placed on the map's arrivals
@@ -1372,7 +1369,7 @@ public final class RoundManager {
             // resident mark is what makes it skip this player.
             ServerMapManager.get().markLobbyResident(player.getUuid());
             player.teleport(overworld, spawn.getX() + 0.5, spawn.getY(), spawn.getZ() + 0.5,
-                    -90.0F, 0.0F);
+                    90.0F, 0.0F);
             returned++;
         }
         if (returned > 0) {
@@ -1935,6 +1932,20 @@ public final class RoundManager {
             if (effect != null) return effect;
         }
         return WatheMapEffects.GENERIC;
+    }
+
+    /**
+     * The light a mode plays in by default: a loose ends round is always at sundown and a
+     * discovery round always at noon, while every other mode honours the map's own preset.
+     */
+    private static int timeOfDayFor(GameMode mode, MapDefinition map) {
+        if (mode instanceof dev.doctor4t.wathe.game.gamemode.LooseEndsGameMode) {
+            return MapVariables.SUNDOWN_TICKS;
+        }
+        if (mode instanceof dev.doctor4t.wathe.game.gamemode.DiscoveryGameMode) {
+            return MapVariables.DAY_TICKS;
+        }
+        return MapVariables.snapTimeOfDay(map.variables().timeOfDay());
     }
 
     /**

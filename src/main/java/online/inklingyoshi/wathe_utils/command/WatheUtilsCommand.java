@@ -456,9 +456,9 @@ public final class WatheUtilsCommand {
         player.setHealth(player.getMaxHealth());
         player.getHungerManager().setFoodLevel(20);
         online.inklingyoshi.wathe_utils.LobbyContent.enforce(player);
-        // Facing east is yaw -90 in Minecraft's angle convention (0 south, 90 west, 180 north).
+        // The player arrives facing away from the ready strip, i.e. west (yaw 90).
         player.teleport(source.getServer().getOverworld(),
-                spawn.getX() + 0.5, spawn.getY(), spawn.getZ() + 0.5, -90.0F, 0.0F);
+                spawn.getX() + 0.5, spawn.getY(), spawn.getZ() + 0.5, 90.0F, 0.0F);
         actionBar(player, "Returned to the lobby.", false);
         return 1;
     }
