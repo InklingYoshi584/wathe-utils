@@ -96,8 +96,12 @@ public final class RoundManager {
 
     private final Set<UUID> queue = new LinkedHashSet<>();
     private final Set<UUID> explicitReady = new LinkedHashSet<>();
-    /** Players who un-readied themselves; they stay out until the next round ends. */
-    private final Set<UUID> autoReadySuppressed = new HashSet<>();
+    /**
+     * Players whose ready toggle is on. Off by default: a player who never used the item is
+     * not queued. Once on, the server keeps them queued whenever the queue opens, including
+     * the next round, until they turn it off again.
+     */
+    private final Set<UUID> readyToggle = new HashSet<>();
     private final Map<UUID, Identifier> votes = new LinkedHashMap<>();
     private final Deque<Identifier> lastPlayed = new ArrayDeque<>();
 
@@ -267,7 +271,7 @@ public final class RoundManager {
 
         boolean changed = queue.add(playerId);
         changed |= explicitReady.add(playerId);
-        autoReadySuppressed.remove(playerId);
+        readyToggle.add(playerId);
         if (changed) broadcastPhase();
         return true;
     }
@@ -284,9 +288,8 @@ public final class RoundManager {
         if (phase != GamePhase.IDLE && phase != GamePhase.COOLDOWN) return false;
         boolean changed = queue.remove(playerId);
         changed |= explicitReady.remove(playerId);
-        // Un-readying is honoured for the rest of this lobby cycle; the next round's end
-        // clears the suppression again.
-        autoReadySuppressed.add(playerId);
+        // The toggle off means the player is not queued again until they turn it back on.
+        readyToggle.remove(playerId);
         if (changed) broadcastPhase();
         return changed;
     }
@@ -307,19 +310,16 @@ public final class RoundManager {
     }
 
     /**
-     * Queues every online player who has not un-readied themselves. The lobby is ready by
-     * default: a player who never touches the ready item counts as ready, exactly as if they
-     * had clicked it on. {@link #leave} records an opt-out that lasts until the next round
-     * ends, so un-readying is honoured instead of being undone a tick later.
+     * Queues every player whose ready toggle is on, and nobody else: the toggle is off by
+     * default, so the lobby is not ready until someone turns it on with the ready item.
      */
     private void applyAutoReady(MinecraftServer minecraftServer) {
         if (phase != GamePhase.IDLE && phase != GamePhase.COOLDOWN) return;
         if (!WatheUtilsServerConfig.get().enabled) return;
         boolean changed = false;
         for (ServerPlayerEntity player : minecraftServer.getPlayerManager().getPlayerList()) {
-            if (player.isSpectator()) continue;
             UUID id = player.getUuid();
-            if (autoReadySuppressed.contains(id)) continue;
+            if (!readyToggle.contains(id)) continue;
             changed |= queue.add(id);
             changed |= explicitReady.add(id);
         }
@@ -1118,9 +1118,6 @@ public final class RoundManager {
             return;
         }
         teleportParticipantsToLobby(current);
-        // A finished round re-arms auto-ready: players who un-readied before it are queued
-        // again for the next one.
-        autoReadySuppressed.clear();
         if (phase == GamePhase.IDLE) return;
         enterIdle(current, true, "Wathe game over");
     }
