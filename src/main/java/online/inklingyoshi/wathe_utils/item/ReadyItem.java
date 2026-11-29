@@ -4,6 +4,7 @@ import dev.doctor4t.wathe.cca.MapVariablesWorldComponent;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
+import net.minecraft.item.tooltip.TooltipType;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
@@ -16,6 +17,8 @@ import net.minecraft.world.World;
 import online.inklingyoshi.wathe_utils.LobbyContent;
 import online.inklingyoshi.wathe_utils.game.GamePhase;
 import online.inklingyoshi.wathe_utils.game.RoundManager;
+
+import java.util.List;
 
 /**
  * The lobby ready item. Its right-click action follows the phase: during a running round it
@@ -31,6 +34,15 @@ public class ReadyItem extends Item {
 
     public ReadyItem(Settings settings) {
         super(settings);
+    }
+
+    @Override
+    public void appendTooltip(ItemStack stack, Item.TooltipContext context, List<Text> tooltip,
+            TooltipType type) {
+        tooltip.add(Text.translatable("item.wathe_utils.ready_item.tooltip")
+                .formatted(Formatting.GRAY));
+        tooltip.add(Text.translatable("item.wathe_utils.ready_item.tooltip_hint")
+                .formatted(Formatting.DARK_GRAY));
     }
 
     /**

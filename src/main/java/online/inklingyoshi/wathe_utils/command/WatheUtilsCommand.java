@@ -100,7 +100,9 @@ public final class WatheUtilsCommand {
                                         mapSuggestions(), builder))
                                 .executes(WatheUtilsCommand::vote)))
                 .then(literal("lobby")
-                        .executes(WatheUtilsCommand::lobby)));
+                        .executes(WatheUtilsCommand::lobby))
+                .then(literal("ready")
+                        .executes(WatheUtilsCommand::readyToggle)));
 
         // Chat fallbacks from design section 13: players without the client mod use these.
         dispatcher.register(literal("vote")
@@ -350,6 +352,22 @@ public final class WatheUtilsCommand {
             return 0;
         }
         actionBar(player, "Voted for " + mapName(map) + ".", false);
+        return 1;
+    }
+
+    /**
+     * Toggles the caller's ready toggle, the same switch the ready item flips, so a player on
+     * a vanilla client can still ready themselves.
+     */
+    private static int readyToggle(CommandContext<ServerCommandSource> context) {
+        ServerCommandSource source = context.getSource();
+        ServerPlayerEntity player = source.getPlayer();
+        if (player == null) {
+            source.sendError(Text.literal("Only a player can ready up."));
+            return 0;
+        }
+        boolean ready = RoundManager.get().toggleReady(player.getUuid());
+        actionBar(player, ready ? "Ready for the next round." : "Not ready.", !ready);
         return 1;
     }
 
