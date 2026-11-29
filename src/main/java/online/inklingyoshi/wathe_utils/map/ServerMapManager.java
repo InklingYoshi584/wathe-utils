@@ -73,6 +73,12 @@ public final class ServerMapManager implements MapManager {
     /** Steel door positions of the current paste, cached because the bounds are huge. */
     private List<BlockPos> steelDoorCache;
     private String steelDoorCacheMap;
+    /**
+     * Players who chose the lobby while a round runs. Wathe measures everybody who is alive
+     * and not spectating, so without this they are pulled back into the play area and forced
+     * back into spectator mode every tick.
+     */
+    private final java.util.Set<java.util.UUID> lobbyResidents = new java.util.HashSet<>();
 
     /** The staged times of day in world ticks; daylight (6000) is the default in the snap. */
     private static final int SUNDOWN_TICKS = 12800;
@@ -639,6 +645,21 @@ public final class ServerMapManager implements MapManager {
         return steelDoorsShouldLock;
     }
 
+    /** Marks a player as living in the lobby rather than in the round. */
+    public void markLobbyResident(java.util.UUID playerId) {
+        if (playerId != null) lobbyResidents.add(playerId);
+    }
+
+    /** Whether this player asked for the lobby during the current round. */
+    public boolean isLobbyResident(java.util.UUID playerId) {
+        return playerId != null && lobbyResidents.contains(playerId);
+    }
+
+    /** Forgets the lobby release, e.g. when the player queues for the next round. */
+    public void clearLobbyResident(java.util.UUID playerId) {
+        if (playerId != null) lobbyResidents.remove(playerId);
+    }
+
     /** Whether the staged map uses a moving train effect. */
     public boolean isMovingScene() {
         return movingScene;
@@ -724,6 +745,7 @@ public final class ServerMapManager implements MapManager {
     public void clearScene() {
         movingScene = false;
         steelDoorsShouldLock = false;
+        lobbyResidents.clear();
         lockSteelDoors(false);
         MinecraftServer current = server;
         ServerWorld world = current == null ? null : current.getOverworld();

@@ -403,6 +403,10 @@ public final class WatheUtilsCommand {
             player.changeGameMode(net.minecraft.world.GameMode.ADVENTURE);
         }
         BlockPos spawn = WatheUtilsServerConfig.get().lobbySpawnPos();
+        // Wathe's round loop treats every alive non-spectator as a player on the train, so a
+        // returned player is marked and excluded from that loop until the round ends.
+        online.inklingyoshi.wathe_utils.map.ServerMapManager.get()
+                .markLobbyResident(player.getUuid());
         player.teleport(source.getServer().getOverworld(),
                 spawn.getX() + 0.5, spawn.getY(), spawn.getZ() + 0.5, 0.0F, 0.0F);
         actionBar(player, "Returned to the lobby.", false);
