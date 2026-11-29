@@ -88,16 +88,10 @@ public class ReadyItem extends Item {
             actionBar(player, "The round is starting.", true);
             return;
         }
-        if (rounds.isReadyMode(player.getUuid())) {
-            // The mode queues the player again every tick, so a plain leave would be undone a
-            // tick later and the action bar would claim something that did not happen.
-            actionBar(player, "Ready every round; left-click to stop.", true);
-            return;
-        }
         if (rounds.isQueued(player.getUuid())) {
             // leave() refuses outside IDLE and COOLDOWN, so only announce a real departure.
             if (rounds.leave(player.getUuid())) {
-                actionBar(player, "Left the queue.", false);
+                actionBar(player, "Left the queue for this round.", false);
             }
             return;
         }

@@ -432,9 +432,10 @@ public final class RoundManager {
 
         int ready = readyCount(current, null);
         if (ready == 0) {
+            // join() also clears an earlier un-ready, so the forced roster is really ready
+            // instead of sitting in the queue while their opt-out keeps them out of the count.
             for (ServerPlayerEntity player : online) {
-                queue.add(player.getUuid());
-                explicitReady.add(player.getUuid());
+                join(player.getUuid());
             }
             current.getPlayerManager().broadcast(
                     Text.literal("No ready players; starting with every online player."), false);
@@ -1174,6 +1175,9 @@ public final class RoundManager {
             return;
         }
         teleportParticipantsToLobby(current);
+        // An un-ready only skips the round it was given in: the next round is filled by the
+        // every-round mode and by whoever stands in the ready area.
+        readyOptOut.clear();
         if (phase == GamePhase.IDLE) return;
         enterIdle(current, true, "Wathe game over");
     }

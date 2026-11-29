@@ -198,7 +198,7 @@ public final class LobbyContent {
         ROUND_STARTING("Round starting", Formatting.GRAY, 4),
         CANNOT_UNREADY("You can't unready now", Formatting.GRAY, 5),
         SPECTATE("Spectate", Formatting.AQUA, 6),
-        READY_EVERY_ROUND("Ready every round", Formatting.GOLD, 1);
+        READY_EVERY_ROUND("Ready (Auto Ready On)", Formatting.GOLD, 1);
 
         final String label;
         final Formatting color;

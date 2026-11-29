@@ -113,10 +113,11 @@ stateDiagram-v2
   open right now and nothing more: the queue is cleared when the round ends, so the next round
   needs another click. Left-clicking toggles the every-round mode, which keeps them queued
   even after they leave the area and after every round ends, until they left-click again; the
-  item's own label says "Ready every round" while it is on.
-- An explicit un-ready is remembered: it overrides both the area contribution and the queue,
-  so a player who un-readied inside the area is not dragged back in by standing there. It is
-  cleared by readying up again or by turning the every-round mode on.
+  item's own label says "Ready (Auto Ready On)" while it is on.
+- An explicit un-ready is remembered for the round it was given in: it overrides both the area
+  contribution and the mode, so a player who un-readied inside the area is not dragged back in
+  while that round is played. It is cleared by readying up again, by turning the every-round
+  mode on, and when a round ends — the next round is filled by the mode and by the area again.
 - Both gestures exist as commands too, `/wathe_utils ready` and `/wathe_utils ready mode`,
   for players without the client mod.
 - Joining the queue is accepted in `IDLE`, `COOLDOWN` and `VOTING`; leaving is accepted
