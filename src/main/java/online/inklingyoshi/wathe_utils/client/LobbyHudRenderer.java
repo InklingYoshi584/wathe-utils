@@ -12,6 +12,7 @@ import net.minecraft.text.Text;
 import online.inklingyoshi.wathe_utils.client.MapVisualsCache;
 import online.inklingyoshi.wathe_utils.client.ui.MapCardRenderer;
 import online.inklingyoshi.wathe_utils.network.ResultS2CPayload;
+import online.inklingyoshi.wathe_utils.network.PhaseS2CPayload;
 
 /**
  * Draws the lobby phase in the two-line slot Wathe's own lobby HUD used, plus the bottom
@@ -95,10 +96,9 @@ public final class LobbyHudRenderer {
                 matrices.pop();
                 return;
             }
-            // Only somebody who is on the train needs no lobby line: a living participant is
-            // in the round, while the role-less, the eliminated and lobby residents still
-            // watch it and want the count.
-            if (RoundMembership.onTheTrain()) {
+            // The line is for everybody watching the round: the role-less, the eliminated,
+            // lobby residents. Only a living participant is too busy playing to need it.
+            if (watheUtils$livingParticipant(client)) {
                 matrices.pop();
                 return;
             }
@@ -155,6 +155,23 @@ public final class LobbyHudRenderer {
     private static void drawRightAligned(DrawContext context, TextRenderer renderer, Text text,
                                          int right, int y, int color) {
         context.drawTextWithShadow(renderer, text, right - renderer.getWidth(text), y, color);
+    }
+
+    /**
+     * A player who is really playing this round: on the roster, holding a role, not
+     * eliminated and not in spectator mode. Every other viewer, including a dead participant
+     * and a lobby resident, gets the survivor line.
+     */
+    private static boolean watheUtils$livingParticipant(MinecraftClient client) {
+        if (client.player == null || client.world == null) return false;
+        PhaseS2CPayload phase = LobbyClientState.phaseSnapshot();
+        if (phase == null || !phase.inRound()) return false;
+        dev.doctor4t.wathe.cca.GameWorldComponent game =
+                dev.doctor4t.wathe.cca.GameWorldComponent.KEY.get(client.world);
+        dev.doctor4t.wathe.api.Role role = game == null ? null : game.getRole(client.player);
+        return role != null
+                && !dev.doctor4t.wathe.game.GameFunctions.isPlayerEliminated(client.player)
+                && !client.player.isSpectator();
     }
 
     private static Text detailLine(String phase) {
