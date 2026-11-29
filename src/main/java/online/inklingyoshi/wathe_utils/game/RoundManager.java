@@ -116,6 +116,8 @@ public final class RoundManager {
     private MapDefinition pendingRound;
     /** True while the result card is shown and the paste has not started yet. */
     private boolean resultPending;
+    /** Time of day chosen for the running round: a mode default or the map's preset. */
+    private int roundTimeOfDay = MapVariables.DAY_TICKS;
     /** Ticks spent in RUNNING; drives the once-per-second phase mirror. */
     private int runningTicks;
     /** Free-running tick counter that paces the staged scene's door refresh. */
@@ -1025,6 +1027,7 @@ public final class RoundManager {
             return false;
         }
         MapEffect effect = effectForTimeOfDay(resolveEffect(map), timeOfDayFor(mode, map));
+        roundTimeOfDay = timeOfDayFor(mode, map);
         setPhase(GamePhase.STARTING, 0, "starting " + map.id());
         // The start window: Wathe counts its roster through the ready area, so the play area
         // answers that read from here on, and the roster is placed on the map's arrivals
@@ -1073,7 +1076,9 @@ public final class RoundManager {
                     ? MapServices.pool().get(currentMapId).orElse(null)
                     : null;
             if (map != null) {
-                ServerMapManager.get().applyTimeOfDay(map.variables());
+                // Wathe re-applies the effect's own sky during initialization; the round's
+                // chosen light (mode default or map preset) goes back on top of it.
+                ServerMapManager.get().applyTimeOfDay(roundTimeOfDay);
             }
             // Wathe has really begun the round: this is where the scene's door rule takes
             // effect, so the warmup stayed walkable.

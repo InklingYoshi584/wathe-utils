@@ -520,7 +520,7 @@ stateDiagram-v2
   `/wathe_utils`. They are the chat fallbacks for the vote screen and for returning to the
   lobby; `/vote` requires the player to be effectively ready (queued or inside the ready
   area) and a vote to be open and answers every refusal with an action-bar message, while
-  `/lobby` teleports to the configured lobby spawn facing east (yaw -90).
+  `/lobby` teleports to the configured lobby spawn facing west (yaw 90).
 - `/wathe:start` is rejected while this system is active; `/wathe:stop` and settings
   commands still work.
 - Admin overrides: `map <id>` locks the next round to that map and skips voting;
@@ -782,7 +782,7 @@ writer of the phase; clients mirror it from the phase payload. The transitions a
   roster to the lobby spawn.
 - `RUNNING` → `IDLE` on Wathe's game-stop event or a forced stop, always with cleared
   participants. Before `IDLE`, every online player with a non-null Wathe role is teleported
-  to the overworld lobby spawn at block center facing east (yaw -90), matching `/lobby`;
+  to the overworld lobby spawn at block center facing west (yaw 90), matching `/lobby`;
   role-less players and spectators are untouched. `RUNNING` also mirrors the phase once per
   second so the alive count reaches clients.
 

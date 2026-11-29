@@ -606,10 +606,19 @@ public final class ServerMapManager implements MapManager {
      * so a night map really runs at night.
      */
     public void applyTimeOfDay(MapVariables variables) {
+        if (variables == null) return;
+        applyTimeOfDay(MapVariables.snapTimeOfDay(variables.timeOfDay()));
+    }
+
+    /**
+     * Puts a specific time of day into the world and Wathe's train sky. The round start uses
+     * this with the mode's own choice, so a loose ends round stays at sundown after Wathe
+     * initializes instead of falling back to the map preset.
+     */
+    public void applyTimeOfDay(int ticks) {
         MinecraftServer current = server;
         ServerWorld world = current == null ? null : current.getOverworld();
-        if (world == null || variables == null) return;
-        int ticks = MapVariables.snapTimeOfDay(variables.timeOfDay());
+        if (world == null) return;
         try {
             dev.doctor4t.wathe.cca.TrainWorldComponent train =
                     dev.doctor4t.wathe.cca.TrainWorldComponent.KEY.get(world);
