@@ -168,9 +168,9 @@ public final class ServerMapManager implements MapManager {
 
     /**
      * The world's paste anchor: a structure's minimum X and Y land at {@code x}/{@code y},
-     * and its wheel Z centre lands at {@code z}. An explicit component wins; otherwise the
-     * lobby play area supplies a default one block above its floor and at its centre. Null
-     * only when neither exists.
+     * and its wheel Z centre lands at {@code z}. An explicit component wins; then the stage
+     * origin recorded with {@code /wathe_utils stage}; otherwise the lobby play area supplies
+     * a default one block above its floor and at its centre. Null only when none exists.
      */
     public BlockPos pasteAnchor() {
         MinecraftServer minecraftServer = server;
@@ -180,6 +180,8 @@ public final class ServerMapManager implements MapManager {
                 return component.anchor();
             }
         }
+        BlockPos stage = stageOrigin();
+        if (stage != null) return stage;
         Box yard = lobbyPlayArea();
         if (yard == null) return null;
         return new BlockPos(

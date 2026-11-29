@@ -19,7 +19,10 @@ selection's minimum corner should land and record it.
 /wathe_utils stage
 ```
 
-Check it later with `/wathe_utils status` (`pasteAnchor=`).
+Check it later with `/wathe_utils status` (`pasteAnchor=`). The anchor is chosen in this order:
+an explicit `/wathe_utils paste-anchor <pos>`, then the stage origin recorded here, then the
+lobby play area's own corner. Recording the stage origin once is enough unless you want a
+different spot for one map.
 
 ## 3. Set the lobby
 

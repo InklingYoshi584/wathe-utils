@@ -21,7 +21,7 @@ Permission level 2 means operator. Player commands work for everyone.
 | `/wathe_utils status` | Status lines: Wathe game state, phase and countdown, ready/queued, areas, paste anchor, steel doors, player state, map pool |
 | `/wathe_utils forcestart [mode]` | Start a round now; `mode` overrides the weighted pool for this round |
 | `/wathe_utils stop` | Drop the current round or countdown |
-| `/wathe_utils skip` | End the running cooldown, ballot, result wait or warmup early |
+| `/wathe_utils skip` | End the running cooldown, ballot or warmup early (the paste wait is not skippable) |
 | `/wathe_utils reload` | Re-read the server config and rescan the map pool |
 
 ## Staging (op)

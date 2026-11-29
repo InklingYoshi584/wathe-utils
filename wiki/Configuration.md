@@ -59,4 +59,5 @@ not in this config. Set them in game:
 /wathe_utils lobby-stock              # restore the stock geometry
 ```
 
-`/wathe_utils status` prints all three so you can verify them.
+`/wathe_utils status` prints the ready area, the play area, the play-area offset, the spawn and
+the reset template box — the spectator point is Wathe's own and is not part of the output.

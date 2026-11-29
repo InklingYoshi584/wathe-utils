@@ -25,7 +25,8 @@ public final class WatheUtilsServerConfig {
     private static WatheUtilsServerConfig instance;
 
     public boolean enabled = true;
-    public int[] stageOrigin = {0, 64, 0};
+    /** Empty until `/wathe_utils stage` records one; the paste then falls back to the lobby. */
+    public int[] stageOrigin = new int[0];
     public int[] lobbySpawn = {0, 64, 0};
     public List<String> enabledMaps = new ArrayList<>();
     public String mapNamespace = "wathe_utils";
@@ -76,7 +77,9 @@ public final class WatheUtilsServerConfig {
             }
         }
         if (loaded == null) loaded = new WatheUtilsServerConfig();
-        if (loaded.stageOrigin == null || loaded.stageOrigin.length != 3) loaded.stageOrigin = new int[]{0, 64, 0};
+        if (loaded.stageOrigin != null && loaded.stageOrigin.length != 3) {
+            loaded.stageOrigin = new int[0];
+        }
         if (loaded.lobbySpawn == null || loaded.lobbySpawn.length != 3) loaded.lobbySpawn = new int[]{0, 64, 0};
         if (loaded.enabledMaps == null) loaded.enabledMaps = new ArrayList<>();
         if (loaded.mapNamespace == null || loaded.mapNamespace.isBlank()) loaded.mapNamespace = "wathe_utils";
@@ -162,7 +165,9 @@ public final class WatheUtilsServerConfig {
         }
     }
 
+    /** The configured stage origin, or null while the server has not recorded one. */
     public BlockPos stageOriginPos() {
+        if (stageOrigin == null || stageOrigin.length != 3) return null;
         return new BlockPos(stageOrigin[0], stageOrigin[1], stageOrigin[2]);
     }
 

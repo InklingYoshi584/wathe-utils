@@ -20,7 +20,7 @@ map, the winner is pasted into the stage area and the round starts by itself.
 | Area | What it does |
 | --- | --- |
 | Lobby queue | Ready item in the hotbar, right-click to queue, per-player "every round" mode, forcestart for admins |
-| Vote | Weighted map pool, ballot screen (or `/vote`), most-votes or weighted tally, skippable |
+| Vote | Enabled map pool, ballot screen (or `/vote`), `MOST_VOTES` or `ROULETTE` tally, skippable |
 | Round flow | `COOLDOWN → VOTING → PASTING → WARMUP → STARTING → RUNNING`, driven automatically |
 | Map staging | Pastes the map into a stage area, swaps the ready area for the play area, stages the roster on the map's arrival points, then hands the round to Wathe |
 | Result card | Winner card in the top-right corner with a teleport countdown, so the player never loses control |
@@ -86,7 +86,7 @@ Player commands work for everyone; admin commands need permission level 2.
 | `/wathe_utils lobby-area <from> <to>` | admin | Record the lobby ready area |
 | `/wathe_utils lobby-spawn` | admin | Record the lobby spawn (players arrive facing west) |
 | `/wathe_utils lobby-stock` | admin | Restore the stock Harpy Express lobby geometry |
-| `/wathe_utils paste-anchor [pos]` / `unstage` | admin | Record or clear the paste anchor of the staged map |
+| `/wathe_utils paste-anchor [pos]` / `unstage` | admin | Record the paste anchor / clear the staged map and restore the lobby's own areas |
 | `/wathe_utils editor [open]` | admin | Get the editor wand and map editor block / open the nearby editor |
 | `/wathe_utils pos1 [pos]` / `pos2 [pos]` | admin | Set the selection corners |
 | `/wathe_utils scankeys` | admin | List Wathe door key names inside the selection |
