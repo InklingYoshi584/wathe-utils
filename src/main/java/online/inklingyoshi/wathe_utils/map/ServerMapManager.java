@@ -68,6 +68,8 @@ public final class ServerMapManager implements MapManager {
      * map stays playable.
      */
     private boolean movingScene;
+    /** Whether the staged scene wants its steel doors shut, so the jam can be refreshed. */
+    private boolean steelDoorsShouldLock;
 
     /** The staged times of day in world ticks; daylight (6000) is the default in the snap. */
     private static final int SUNDOWN_TICKS = 12800;
@@ -542,7 +544,17 @@ public final class ServerMapManager implements MapManager {
         // players load into a lit arena; the preset takes over when the round starts.
         applyDaylight();
         movingScene = moving;
-        lockSteelDoors(variables.steelDoorsLocked());
+        steelDoorsShouldLock = variables.steelDoorsLocked() || moving;
+        lockSteelDoors(steelDoorsShouldLock);
+    }
+
+    /**
+     * Re-shuts and re-jams the steel doors. Wathe's jam lasts one minute
+     * ({@code GameConstants.JAMMED_DOOR_TIME}), so a round longer than that would let players
+     * open the train again; the round manager calls this every second.
+     */
+    public void refreshSteelDoorLock() {
+        if (steelDoorsShouldLock) lockSteelDoors(true);
     }
 
     /** Daylight for the warmup window: the world clock and Wathe's train sky. */
@@ -629,6 +641,7 @@ public final class ServerMapManager implements MapManager {
         Box bounds = stagedBounds();
         if (world == null || bounds == null) return;
         int changed = 0;
+        int shut = 0;
         BlockPos min = new BlockPos((int) Math.floor(bounds.minX), (int) Math.floor(bounds.minY),
                 (int) Math.floor(bounds.minZ));
         BlockPos max = new BlockPos((int) Math.ceil(bounds.maxX), (int) Math.ceil(bounds.maxY),
@@ -642,14 +655,20 @@ public final class ServerMapManager implements MapManager {
                 continue;
             }
             if (locked) {
+                // jam() itself shuts an open door through toggle(false); writing the field
+                // first would skip that and leave the door standing open.
+                if (door.isOpen()) shut++;
                 door.jam();
             } else if (door.isJammed()) {
                 door.setJammed(0);
             }
             changed++;
         }
-        WatheUtils.LOGGER.info("{} {} steel door(s) in the staged map",
-                locked ? "Locked" : "Released", changed);
+        if (locked && shut > 0) {
+            WatheUtils.LOGGER.info("Closed {} of {} steel door(s) in the staged map", shut, changed);
+        } else if (!locked) {
+            WatheUtils.LOGGER.info("Released {} steel door(s) in the staged map", changed);
+        }
     }
 
     /** Wathe's steel train doors are the ones that may be jammed; small wood and glass doors are not. */
@@ -660,6 +679,7 @@ public final class ServerMapManager implements MapManager {
     /** Ends the round's scene: the train stops and every jammed door is released. */
     public void clearScene() {
         movingScene = false;
+        steelDoorsShouldLock = false;
         lockSteelDoors(false);
         MinecraftServer current = server;
         ServerWorld world = current == null ? null : current.getOverworld();

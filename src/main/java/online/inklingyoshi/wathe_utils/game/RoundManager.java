@@ -117,6 +117,8 @@ public final class RoundManager {
     private int ticksLeft;
     /** Ticks spent in RUNNING; drives the once-per-second phase mirror. */
     private int runningTicks;
+    /** Free-running tick counter that paces the staged scene's door refresh. */
+    private int sceneTicks;
     private Voting.Session voting;
     private List<Identifier> voteCandidates = List.of();
     private Identifier currentMapId;
@@ -558,6 +560,11 @@ public final class RoundManager {
 
     private void onServerTick(MinecraftServer minecraftServer) {
         server = minecraftServer;
+        // Wathe's jam runs out after a minute, so a staged scene refreshes it while the round
+        // is still to come or in progress.
+        if (++sceneTicks % TICKS_PER_SECOND == 0) {
+            ServerMapManager.get().refreshSteelDoorLock();
+        }
         switch (phase) {
             case IDLE -> tickIdle(minecraftServer);
             case COOLDOWN -> tickCooldown(minecraftServer);
