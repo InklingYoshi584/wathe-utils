@@ -116,8 +116,10 @@ public final class CropScreen extends Screen {
             int drawH = Math.max(1, (int) Math.round(source.getHeight() * scale));
             context.enableScissor(view.x(), view.y(),
                     view.x() + view.width(), view.y() + view.height());
+            // width/height here double as the texture dimensions, so the UV endpoint lands on
+            // 1.0 and the whole source image is drawn.
             context.drawTexture(sourceTexture, drawX, drawY, 0.0f, 0.0f,
-                    drawW, drawH, source.getWidth(), source.getHeight());
+                    drawW, drawH, drawW, drawH);
             context.disableScissor();
         } else {
             context.fill(view.x(), view.y(), view.x() + view.width(),
