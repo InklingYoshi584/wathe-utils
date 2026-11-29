@@ -80,16 +80,70 @@ wand means the commands change nothing (`Corner A set:` with an empty selection 
 ## The editor screen
 
 Right-click the map editor block, or `/wathe_utils editor open` while looking at it (within
-8 blocks), to open the screen. It has three tabs:
-
-| Tab | Fields |
-| --- | --- |
-| Map | id, name, author, mode, motion (still/train), doors (open/locked), time preset, min/max players, weather |
-| Look | icon and background upload with a crop step, border colour, text colour, fallback colour |
-| Items | four starting-inventory lists — All, Civ, Vigi, Killer, five slots each — edited with normal drag and drop |
+8 blocks), to open the screen. It has four tabs — **Map**, **Rooms**, **Items**, **Look** — and a
+row of buttons under them: *Save map*, *Load…*, *Paste*, and *Cancel paste* while a paste is
+armed.
 
 The draft lives in the block, so closing the screen loses nothing and another player opening
 the same block sees the same draft.
+
+### Map tab
+
+| Field | Values | What it does |
+| --- | --- | --- |
+| Id | a file name, no `/` | The map's id and file name, `<mapNamespace>:<id>`. Lowercase letters, digits, `_`, `-`, `.`; a trailing `.nbt` is stripped. Saving with an id that already exists replaces that file. |
+| Name | free text | Shown in `/wathe_utils map list`, the vote cards and the winner card. Blank falls back to the id. |
+| Author | free text | Shown on the cards. Blank falls back to your player name at save time. |
+| Time | Day / Sunset / Night | The time of day the round runs at: ticks 6000, 12800, 18000. Written to the world at the start; the mode can override it (loose ends always runs at sundown, discovery at noon). |
+| Players | a min–max range, 1…24 | Recorded in the file as the map's recommended range. **It is not enforced**: the vote threshold comes from `voteMinPlayers` and the mode pool's minimums, and the queue cap is `queueMaxPlayers`. 24 means "24 or more". |
+| Motion | Static (still) / Dynamic (train) | Switches the map effect: `wathe:generic` keeps the train still, the Harpy Express effect runs it. A running train moves the scenery and the steel doors behave like a train's. |
+| Doors | Open / Locked | Only meaningful for a steel door: **Locked** jams every steel door in the map for the whole round, **Open** leaves them usable (a lockpick opens a jammed door either way). Wooden and glass doors are never jammed. |
+
+Under the fields the tab shows a read-only line: the arrival count and whether both corners are
+set. Those come from the wand, which owns the actual points.
+
+### Rooms tab
+
+| Control | What it does |
+| --- | --- |
+| Key field + **Add** | Adds a Wathe door key name to this map's room list. Leading and trailing spaces are removed. |
+| **Scan** | Finds the Wathe doors inside the wand selection and merges their keys into the list. |
+| **Clear all** | Empties the list. |
+| **Remove** (per row) | Drops one key. Twelve rows fit at a time, two columns of six; more than that scrolls with the mouse wheel and a line under the list says how many there are. |
+
+Rooms are wathe_utils metadata: they are saved with the map and are what `/wathe_utils scankeys`
+prints. They do not change the round by themselves.
+
+### Items tab
+
+Four lists — **All**, **Civ**, **Vigi**, **Killer** — five slots each, edited with normal drag
+and drop; **Copy held** drops your held item into the first free slot of the selected list.
+
+They are written to the map file, but **nothing hands them out in game yet**: the round gives a
+player the mode's own kit and never reads these lists. Treat the tab as authoring for later.
+
+### Look tab
+
+| Field | Values | What it does |
+| --- | --- | --- |
+| Icon | **Choose icon**, or a PNG path typed in the path box | Cropped square to 256×256, capped at 256 KiB. Shown on the vote card and the winner card. |
+| Background | **Choose background** | Cropped to 4:3 and stored at 512×384, capped at 512 KiB. Drawn behind the card; a blurhash preview is generated from it. |
+| Path box | a PNG path, `~` expanded | The fallback when the native file dialog is unavailable; also works as a shortcut with a Choose button. |
+| Text color | `#RRGGBB` | Name, author and vote color on the cards. |
+| Icon border color | `#RRGGBB` | Accent border of the icon and of the selected card. |
+| Fallback color | `#RRGGBB` | Card background when the map has no background image. |
+
+The right side of the tab previews both cards live — the roulette card and the vote card — so a
+colour or crop that reads badly is visible before saving.
+
+### The bottom row
+
+| Button | What it does |
+| --- | --- |
+| **Save map** | Validates the draft and writes the file (see [Saving a map](#saving-a-map)). |
+| **Load…** | Fills the draft from the map named in the Id box; asks first when the draft has unsaved changes. |
+| **Paste** | Arms a structure paste of the loaded map at the editor block, then asks you to reopen the editor to confirm. There is no paste of an unsaved draft. |
+| **Cancel paste** | Disarms it. Only visible while a paste is armed. |
 
 ## Saving a map
 

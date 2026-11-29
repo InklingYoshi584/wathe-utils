@@ -56,6 +56,51 @@ Notes that are not obvious from the names:
 - **`roundMinutes` overrides the mode.** With `-1` the round length comes from the mode's own
   `defaultStartTime`; any other value replaces it for every mode.
 
+### What each key changes
+
+Round machine keys, in phase order:
+
+- **`enabled`** — the master switch. Off means the round machine returns early on every tick: no
+  queue, no ballot, no paste, no timer; Wathe runs as if the mod were not installed, and its own
+  autostart applies. The admin commands still work, so you can turn it back on with a reload.
+- **`voteMinPlayers`** — the ready count the ballot needs. Never below 2, and raised to the
+  smallest `minPlayers` in `modePool`, because a ballot whose mode Wathe would refuse to start
+  cancels at close.
+- **`idleCooldownSeconds`** — how long `COOLDOWN` waits between a finished round and the ballot
+  (minimum 1). It is the pause that lets the lobby refill.
+- **`voteSeconds`** — the ballot's length. With fewer than two enabled maps there is no ballot,
+  so this time is added to the cooldown instead of being lost.
+- **`resultSeconds`** — how long the winner card is shown (`PASTING`) before the paste and the
+  teleport. 1–30; outside that it reads as 5.
+- **`warmupSeconds`** — the placement window after the paste. 0 is allowed and starts Wathe
+  immediately.
+- **`roundMinutes`** — a positive value replaces the mode's own `defaultStartTime`; `-1` (or any
+  value below 1) uses the mode's.
+- **`queueMaxPlayers`** — the denominator in the HUD's `Players Ready: n / max` and the source of
+  the "ready players exceed the queue maximum" broadcast. It never blocks a start.
+- **`voteTallyMode`** — `MOST_VOTES` counts ballots and takes the plurality, breaking a tie
+  uniformly at random; `ROULETTE` ignores counts and draws a candidate at random. Anything else
+  reads as `MOST_VOTES`.
+- **`excludeLastPlayedMaps`** — the ballot leaves out the last N played maps; `0` keeps the whole
+  pool. The history is a sliding window, and if exclusion would leave no candidate the full pool
+  is used instead of showing an empty vote.
+
+Map and mode keys:
+
+- **`enabledMaps`** — the ballot's candidates and the only maps a round can pick. Empty keeps the
+  queue machine idle. Duplicates are ignored; ids that do not resolve to a loaded file are
+  skipped, and `/wathe_utils status` prints the pool with `(on)`/`(off)` so you can see what the
+  server really holds.
+- **`modePool`** — sampled once per round among the entries whose `minPlayers` the ready count
+  satisfies, weighted by `weight`. When nothing is eligible the entry with the largest
+  `minPlayers` is used; when the pool is empty or names no loaded mode the server logs a warning
+  and falls back to `wathe:murder`, so a broken pool degrades instead of stopping rounds.
+- **`mapNamespace`** — the namespace the editor writes into and the one a bare id in a command
+  resolves against. An invalid namespace makes saving fail with
+  `The configured map namespace is invalid`.
+- **`reloadOnSave`** — after a successful editor save, reload data packs so the map is in the pool
+  immediately. Off is one fewer resource reload per save, at the cost of remembering `/reload`.
+
 ### Full example
 
 ```json
@@ -92,8 +137,14 @@ Each round samples one entry whose `minPlayers` the ready count satisfies, weigh
 | `minPlayers` | lowest ready count this entry can be sampled at |
 
 Entries are validated on load and **dropped with a log line** when the mode does not exist,
-`weight` is not positive, or `minPlayers` is below 1. An emptied pool means no round can start,
-so check the log if rounds stop being scheduled after editing it.
+`weight` is not positive, or `minPlayers` is below 1. A pool that ends up empty, or that names no
+loaded mode, is logged and falls back to `wathe:murder`, so a broken pool degrades instead of
+stopping rounds; check the log when rounds suddenly favour murder.
+
+When the ready count is below every entry's `minPlayers`, the entry with the **highest**
+`minPlayers` is returned regardless of the count — with the stock pool that is `wathe:murder`,
+even for a two-player lobby. Set a low-requirement entry if small rounds must not draw the
+demanding mode.
 
 The stock pool favours murder and keeps loose ends for small lobbies:
 
