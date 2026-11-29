@@ -33,6 +33,13 @@ public final class LobbyHudRenderer {
      */
     private static final int WELCOME_TICKS = 280;
 
+    /**
+     * Vertical offset of the alive line during a round. Wathe's timer owns the top-centre
+     * slot (its TimeRenderer draws the digits there), so the counter sits just below it
+     * instead of on top of the digits.
+     */
+    private static final int ALIVE_LINE_Y = 22;
+
     /** Wathe's own literal, used when its translation key is untranslated. */
     private static final String CREDITS_FALLBACK =
             "Thank you for playing The Last Voyage of the Harpy Express!\n"
@@ -89,7 +96,7 @@ public final class LobbyHudRenderer {
             }
             drawCentered(context, renderer,
                     Text.translatable("hud.wathe_utils.phase.running", LobbyClientState.alive()),
-                    0, WHITE);
+                    ALIVE_LINE_Y, WHITE);
             matrices.pop();
             return;
         }

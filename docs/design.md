@@ -413,8 +413,8 @@ stateDiagram-v2
 
 - HUD during lobby/vote: ready count vs minimum, phase and countdown, current/next map with
   icon, own vote (highlighted when unvoted). The running-round "Game Running: N Alive" line
-  is spectator-only; a living participant draws no lobby line. Position/scale from the
-  existing client config.
+  is spectator-only and sits just below Wathe's top-centre round timer; a living participant
+  draws no lobby line. Position/scale from the existing client config.
 - Mario-Kart-style HUD scroll for the map result (no input lock).
 - Global render distance override: replaces `WatheClient.getLockedRenderDistance()` with a
   configurable 2–32 value; Wathe's ultra-performance mode remains a one-key 2-chunk option.
