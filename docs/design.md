@@ -393,6 +393,10 @@ stateDiagram-v2
   the arrival cell turns solid a tick after the paste and suffocates whoever stands there
   (verified 2026-11-28 with a fake player, `inWall` damage at 1 hp/s). The scene stays static
   until a moving effect can carry its passengers instead of sweeping geometry past them.
+  Wathe's own effect re-asserts its speed while it initializes the round (the Harpy Express
+  effect sets 130), so the scene speed is written again when the round initializes and once
+  per second while it runs; that also keeps Wathe's train ambience — which only plays while
+  the train moves — from claiming the players stand outside the carriage.
 - Lobby Residents are excluded from the base initializer's forced-spectator loop and from
   the finalize reset loop, so a running game never touches them.
 - `/reload` is allowed at any time; a map disappearing mid-vote cancels the vote.

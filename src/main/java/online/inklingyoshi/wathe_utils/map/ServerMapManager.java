@@ -528,6 +528,30 @@ public final class ServerMapManager implements MapManager {
         }
     }
 
+    /**
+     * Re-applies the scene's train speed. Wathe's own map effect sets a speed of its own while
+     * it initializes a round (the Harpy Express effect sets 130), which overrides the value
+     * {@link #applyScene} wrote and puts the train back in motion: the scene then plays the
+     * outside ambience and sweeps geometry through the passengers. Called after the round
+     * initializes and once per second while it runs.
+     */
+    public void enforceTrainSpeed() {
+        MinecraftServer current = server;
+        ServerWorld world = current == null ? null : current.getOverworld();
+        if (world == null) return;
+        try {
+            dev.doctor4t.wathe.cca.TrainWorldComponent train =
+                    dev.doctor4t.wathe.cca.TrainWorldComponent.KEY.get(world);
+            int speed = movingScene ? MOVING_TRAIN_SPEED : 0;
+            if (train.getSpeed() != speed) {
+                WatheUtils.LOGGER.info("Train speed {} -> {} (scene)", train.getSpeed(), speed);
+                train.setSpeed(speed);
+            }
+        } catch (RuntimeException e) {
+            WatheUtils.LOGGER.warn("Could not enforce the train speed", e);
+        }
+    }
+
     /** Logs an editor paste failure without disturbing the round paste's stored failure. */
     private BlockPos editorPasteFailure(String mapId, String reason) {
         WatheUtils.LOGGER.error("Could not editor-paste map {}: {}", mapId, reason);
