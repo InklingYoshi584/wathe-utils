@@ -288,10 +288,11 @@ stateDiagram-v2
   to the paste origin (anchor plus `pasteOffset`).
 - `variables.mapEffect` is the map's motion: `wathe:generic` keeps the train still, a
   Harpy Express effect runs it (the client slides the scenery, and `TrainDoorBlock` locks
-  steel doors while the train speed is non-zero). The effect is applied from the warmup, so
-  the arena already looks and behaves like the round; the steel doors keep whatever state the
-  paste gave them while players board, and the scene's door rule is applied once Wathe really
-  starts the round; wood and glass doors (`SmallDoorBlock`, which shares the same
+  steel doors while the train speed is non-zero). The effect belongs to the round and is
+  applied only when it starts: the warmup just stages the roster, so no fog, snow, sky or
+  motion appears before the round. The steel doors keep whatever state the paste gave them
+  while players board, and the scene's door rule is applied once Wathe really starts the
+  round; wood and glass doors (`SmallDoorBlock`, which shares the same
   door block entity) are never jammed. The mod answers Wathe's `AllowPlayerOpenLockedDoor`
   event so players can open the train's doors only once the round is really running, and
   `variables.steelDoorsLocked` jams the steel doors of a still map. Whether a steel door
@@ -418,15 +419,19 @@ stateDiagram-v2
   region is loaded.
 - Warmup is safe: no damage, no drops, no PvP; a player below the play area is teleported
   back to the arrival point. Wathe's out-of-bounds elimination only runs after the start.
-- Train speed belongs to Wathe: the map effect sets it, the same effect runs from the
-  warmup so the staged train already moves, and Wathe's own configuration decides how fast
-  it runs. The round manager picks the effect variant that matches the map's time preset,
-  because Wathe ships a day, sundown and night variant of each sky effect, and only stops
-  the train when a round ends, so the lobby never inherits a moving scene. Earlier builds
-  forced the speed to zero because the Harpy Express motion filled the arrival cell and
-  suffocated whoever stood there; that override is gone.
-- Lobby Residents are excluded from the base initializer's forced-spectator loop and from
-  the finalize reset loop, so a running game never touches them.
+- Train speed belongs to Wathe: the map effect sets it when the round starts, and Wathe's
+  own configuration decides how fast it runs. The round manager picks the effect variant
+  that matches the light the round plays in, because Wathe ships a day, sundown and night
+  variant of each sky effect, and only stops the train when a round ends, so the lobby never
+  inherits a moving scene. Earlier builds forced the speed to zero because the Harpy Express
+  motion filled the arrival cell and suffocated whoever stood there; that override is gone.
+- The light a round plays in is chosen at the start: a loose ends round is always at
+  sundown, a discovery round at noon, and every other mode keeps the map's own preset. The
+  choice survives Wathe's initialization, which applies the effect's sky of its own.
+- Lobby Residents are excluded from the base initializer's forced-spectator loop, from the
+  play-area limiter, from the out-of-bounds kill and from the finalize reset loop, so a
+  running game never touches them; they keep the pre-game feel (slow walk, restricted
+  inventory, the round timer) and count as eliminated for the win conditions.
 - `/reload` is allowed at any time; a map disappearing mid-vote cancels the vote.
 
 ## 9. Spectators and lobby residents
@@ -768,12 +773,14 @@ writer of the phase; clients mirror it from the phase payload. The transitions a
 - `PASTING` is synchronous and paste-only: paste into the yard, apply variables and clear
   non-player entities in one tick, with no Wathe start. Any failure returns to `IDLE`;
   success enters `WARMUP` for `warmupSeconds` with no roles assigned. `WARMUP` teleports the
-  frozen roster onto the map's arrival points, applies the scene (motion, steel-door lock,
-  forced daytime) and swaps the ready area to the play area; the map's own time preset is
-  applied at `STARTING`.
+  frozen roster onto the map's arrival points, swaps the ready area to the play area and
+  stages the arena only: the map effect (motion, fog, snow, sky and the steel-door lock) is
+  not applied yet.
 - `WARMUP` counts down and becomes `STARTING`; `skip` ends it early and `STARTING` teleports
   nobody — the roster is already on the map and the ready-area swap makes Wathe read it.
-  `STARTING` applies the map's time preset and is the only path that calls
+  `STARTING` runs the effect and, once Wathe initializes, applies the light chosen for the
+  mode (sundown for loose ends, noon for discovery, the map preset otherwise) and the scene's
+  steel-door rule, and is the only path that calls
   `GameFunctions.startGame` (with the internal-start
   marker) and arms a 5s watchdog; the ready area is restored when Wathe finishes
   initialization (`ON_FINISH_INITIALIZE`). It becomes `RUNNING` on the first tick where

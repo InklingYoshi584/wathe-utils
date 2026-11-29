@@ -729,30 +729,6 @@ public final class RoundManager {
     }
 
     /**
-     * Runs the map's effect while the warmup is staging: the moving train, its closed doors and
-     * the map's sky all come from there, and Wathe itself only runs the effect at the start.
-     */
-    private void applyWarmupEffect(MinecraftServer minecraftServer, MapDefinition map) {
-        ServerWorld overworld = minecraftServer.getOverworld();
-        if (overworld == null) return;
-        List<ServerPlayerEntity> hosted = new ArrayList<>();
-        for (UUID id : stagedRoster) {
-            ServerPlayerEntity player = minecraftServer.getPlayerManager().getPlayer(id);
-            if (player != null) hosted.add(player);
-        }
-        if (hosted.isEmpty()) return;
-        try {
-            resolveEffect(map).initializeMapEffects(overworld, hosted);
-        } catch (RuntimeException e) {
-            WatheUtils.LOGGER.warn("Could not apply the map effect for the warmup", e);
-        }
-        // The effect carries its own sky and time, so the warmup's daylight is restored after
-        // it. The steel doors keep the state the map pasted; they are locked when the round
-        // starts, so nobody has to board through a jammed door.
-        ServerMapManager.get().applyDaylight();
-    }
-
-    /**
      * Teleports the frozen roster onto the staged map's arrival points.
      *
      * <p>Runs when {@code WARMUP} starts. {@link #swapReadyAreaForStart} keeps the ready-area
