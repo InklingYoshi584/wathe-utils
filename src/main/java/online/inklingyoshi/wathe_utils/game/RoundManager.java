@@ -96,6 +96,8 @@ public final class RoundManager {
 
     private final Set<UUID> queue = new LinkedHashSet<>();
     private final Set<UUID> explicitReady = new LinkedHashSet<>();
+    /** Players who un-readied themselves; they stay out until the next round ends. */
+    private final Set<UUID> autoReadySuppressed = new HashSet<>();
     private final Map<UUID, Identifier> votes = new LinkedHashMap<>();
     private final Deque<Identifier> lastPlayed = new ArrayDeque<>();
 
@@ -153,8 +155,10 @@ public final class RoundManager {
         ServerTickEvents.END_SERVER_TICK.register(INSTANCE::onServerTick);
         GameEvents.ON_GAME_STOP.register(INSTANCE::onGameStop);
         ServerPlayConnectionEvents.JOIN.register(
-                (handler, sender, minecraftServer) -> minecraftServer.execute(
-                        () -> INSTANCE.sendSnapshotTo(handler.player)));
+                (handler, sender, minecraftServer) -> minecraftServer.execute(() -> {
+                    INSTANCE.applyAutoReady(minecraftServer);
+                    INSTANCE.sendSnapshotTo(handler.player);
+                }));
         ServerPlayConnectionEvents.DISCONNECT.register(
                 (handler, minecraftServer) -> INSTANCE.onDisconnect(handler.player));
         ServerLifecycleEvents.SERVER_STOPPED.register(INSTANCE::onServerStopped);
@@ -263,6 +267,7 @@ public final class RoundManager {
 
         boolean changed = queue.add(playerId);
         changed |= explicitReady.add(playerId);
+        autoReadySuppressed.remove(playerId);
         if (changed) broadcastPhase();
         return true;
     }
@@ -279,6 +284,9 @@ public final class RoundManager {
         if (phase != GamePhase.IDLE && phase != GamePhase.COOLDOWN) return false;
         boolean changed = queue.remove(playerId);
         changed |= explicitReady.remove(playerId);
+        // Un-readying is honoured for the rest of this lobby cycle; the next round's end
+        // clears the suppression again.
+        autoReadySuppressed.add(playerId);
         if (changed) broadcastPhase();
         return changed;
     }
@@ -296,6 +304,26 @@ public final class RoundManager {
             return queue.contains(playerId);
         }
         return join(playerId);
+    }
+
+    /**
+     * Queues every online player who has not un-readied themselves. The lobby is ready by
+     * default: a player who never touches the ready item counts as ready, exactly as if they
+     * had clicked it on. {@link #leave} records an opt-out that lasts until the next round
+     * ends, so un-readying is honoured instead of being undone a tick later.
+     */
+    private void applyAutoReady(MinecraftServer minecraftServer) {
+        if (phase != GamePhase.IDLE && phase != GamePhase.COOLDOWN) return;
+        if (!WatheUtilsServerConfig.get().enabled) return;
+        boolean changed = false;
+        for (ServerPlayerEntity player : minecraftServer.getPlayerManager().getPlayerList()) {
+            if (player.isSpectator()) continue;
+            UUID id = player.getUuid();
+            if (autoReadySuppressed.contains(id)) continue;
+            changed |= queue.add(id);
+            changed |= explicitReady.add(id);
+        }
+        if (changed) broadcastPhase();
     }
 
     /**
@@ -455,6 +483,8 @@ public final class RoundManager {
 
     private void tickIdle(MinecraftServer minecraftServer) {
         if (!WatheUtilsServerConfig.get().enabled) return;
+        // Ready by default: queue everyone who has not opted out while the queue is open.
+        applyAutoReady(minecraftServer);
         if (!MapServices.isInstalled()) return;
 
         List<MapDefinition> enabled = MapServices.pool().enabled();
@@ -1088,6 +1118,9 @@ public final class RoundManager {
             return;
         }
         teleportParticipantsToLobby(current);
+        // A finished round re-arms auto-ready: players who un-readied before it are queued
+        // again for the next one.
+        autoReadySuppressed.clear();
         if (phase == GamePhase.IDLE) return;
         enterIdle(current, true, "Wathe game over");
     }

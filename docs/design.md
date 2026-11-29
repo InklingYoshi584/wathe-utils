@@ -108,6 +108,10 @@ stateDiagram-v2
 
 - Effective readiness = explicit item ready OR standing inside Wathe's `readyArea`.
   Leaving the area removes only the area contribution; the item flag persists.
+- Ready by default: while `IDLE` or `COOLDOWN`, every online non-spectator is queued exactly
+  as if they had used the ready item, on join as well as every tick in the lobby. Using the
+  item to un-ready is honoured — the player is not queued again until the next round ends,
+  which re-arms it. Using it again readies them immediately.
 - Joining the queue is accepted in `IDLE`, `COOLDOWN` and `VOTING`; leaving is accepted
   only in `IDLE` and `COOLDOWN`. The queue freezes when the ballot closes, so a queued
   player cannot leave during `VOTING`; a disconnect still removes them and their ballot.
