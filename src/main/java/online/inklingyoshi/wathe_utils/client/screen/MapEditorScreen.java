@@ -810,6 +810,11 @@ public final class MapEditorScreen extends HandledScreen<MapEditorScreenHandler>
         } catch (IOException | RuntimeException e) {
             setStatus("Could not read that PNG.", false);
             return;
+        } catch (OutOfMemoryError e) {
+            // LWJGL allocates the file on a fixed-size per-thread stack; too large an image
+            // would otherwise take the whole client down.
+            setStatus("That image is too large to decode.", false);
+            return;
         }
         if (image.getWidth() < 16 || image.getHeight() < 16) {
             image.close();

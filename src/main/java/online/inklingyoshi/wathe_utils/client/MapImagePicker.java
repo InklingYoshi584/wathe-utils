@@ -131,7 +131,38 @@ public final class MapImagePicker {
         if (!isPng(bytes)) {
             throw new IOException("not a PNG file");
         }
+        // Decoding allocates four bytes per pixel; a 16 MiB PNG can easily be a 100 megapixel
+        // image, which is enough to exhaust the client heap. Read the header dimensions first.
+        long pixels = pngPixelCount(bytes);
+        if (pixels > MAX_SOURCE_PIXELS) {
+            throw new IOException(path.getFileName() + " is " + pixels / 1_000_000L
+                    + " megapixels, over the " + MAX_SOURCE_PIXELS / 1_000_000L
+                    + " megapixel source cap");
+        }
         return bytes;
+    }
+
+    /** True when the PNG bytes are 16 MiB or less before decoding. */
+    private static final long MAX_SOURCE_PIXELS = 16_000_000L;
+
+    /**
+     * Width times height from the PNG header, or 0 when the header is not readable. The image
+     * is not decoded, so this costs a handful of bytes.
+     */
+    private static long pngPixelCount(byte[] bytes) {
+        if (bytes.length < 24) return 0;
+        // IHDR must be the first chunk: length(4) type(4) width(4) height(4) after the magic.
+        long width = readInt(bytes, 16);
+        long height = readInt(bytes, 20);
+        if (width <= 0 || height <= 0) return 0;
+        return width * height;
+    }
+
+    private static long readInt(byte[] bytes, int offset) {
+        return ((long) (bytes[offset] & 0xFF) << 24)
+                | ((long) (bytes[offset + 1] & 0xFF) << 16)
+                | ((long) (bytes[offset + 2] & 0xFF) << 8)
+                | (bytes[offset + 3] & 0xFF);
     }
 
     private static boolean isPng(byte[] bytes) {
