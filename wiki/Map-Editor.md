@@ -1,6 +1,7 @@
 # Map editor
 
-The editor is an in-game tool: no external program, no restart, no manual NBT.
+The editor turns a selection in the world into a map file. No external program, no restart,
+no hand-written NBT: you select, record where players stand, fill in the card, and save.
 
 ## Getting the tools
 
@@ -8,63 +9,200 @@ The editor is an in-game tool: no external program, no restart, no manual NBT.
 /wathe_utils editor        # editor wand + map editor block
 ```
 
-Both require creative mode. The wand selects corners and adds anchors; the block is the draft
-that you edit and save.
+Both are given in creative mode; the command needs permission level 2. The wand selects the
+corners and records anchors, the block holds the draft that you edit and save. One block is one
+draft — two blocks are two independent maps in progress.
+
+If several editor blocks are nearby and you want the wand to write into a specific one:
+
+```mcfunction
+/wathe_utils bind            # bind the wand to the block you look at
+/wathe_utils unbind
+```
 
 ## Selecting and anchoring
 
 ```mcfunction
-/wathe_utils pos1 [pos]    # first corner (no argument: the block you look at)
-/wathe_utils pos2 [pos]    # second corner
-/wathe_utils anchor arrival
+/wathe_utils pos1 [pos]     # first corner (no argument: the block you look at)
+/wathe_utils pos2 [pos]     # second corner
+/wathe_utils anchor arrival # anchor where you stand
 ```
 
-- The selection box **is** the play area; its minimum corner is the paste origin.
-- Aim at the block the player should stand on and run `anchor arrival`: the anchor is stored
-  one block above it, with your current yaw and pitch.
-- Add as many arrivals as you like. When several players share one anchor they are spread
-  inside the play area instead of stacking.
-- `/wathe_utils scankeys` lists the Wathe door keys found in the selection, which becomes the
-  map's room metadata.
+- The selection box **is** the play area; its minimum corner is the paste origin. A 40×20×40
+  selection becomes a 40×20×40 structure with the play area starting at its minimum corner.
+- `anchor arrival` stores the block one above the one you look at, with your current yaw and
+  pitch. Players spawn there facing the way you were facing.
+- Record as many arrivals as you like; the first is the primary arrival, the rest become extra
+  spawn points. When more players share an anchor than the play area can spread them, the
+  spread happens inside the play area, not outside it.
+- An anchor must be **inside** the selection. Saving refuses one that is not, because every
+  anchor becomes a spawn point and an outside anchor spawns players off the map.
+- `/wathe_utils scankeys` lists the Wathe door keys in the selection; the list is saved as the
+  map's room metadata and drives the door-key rooms on the train.
 
 ## The editor screen
 
-Right-click the map editor block (or `/wathe_utils editor open` while looking at it) to open
-the editor. It has tabs for the map's identity, its look and its contents:
+Right-click the map editor block, or `/wathe_utils editor open` while looking at it (within
+8 blocks), to open the screen. It has three tabs:
 
-- **Map tab** — id, name, author, mode, motion (still/train), doors (open/locked), time preset.
-- **Look tab** — icon and background upload with a crop step, border colour, fallback colour.
-  "Choose icon" opens a file dialog (or takes a typed path; `~` is expanded).
-- **Items tab** — the role-scoped starting inventories, edited with normal drag and drop.
+| Tab | Fields |
+| --- | --- |
+| Map | id, name, author, mode, motion (still/train), doors (open/locked), time preset, min/max players, weather |
+| Look | icon and background upload with a crop step, border colour, text colour, fallback colour |
+| Items | the role-scoped starting inventories, edited with normal drag and drop |
 
-Saving writes the map into the generated datapack and prompts `/reload`; the map appears in
-`/wathe_utils map list` immediately after the reload.
+The draft lives in the block, so closing the screen loses nothing and another player opening
+the same block sees the same draft.
+
+## Saving a map
+
+Saving writes one NBT file into a datapack the mod generates inside the world folder. There is
+no export step and no separate pack to install.
+
+### Before you press save
+
+| Requirement | Why |
+| --- | --- |
+| Creative mode | the save is an authoring action, not a player one |
+| Overworld | the stage and the paste origin are overworld coordinates |
+| Both corners set | the selection is the structure and the play area |
+| At least one arrival inside the selection | it is where players are placed |
+| A map id | it becomes the file name and the map id |
+| Every chunk of the selection loaded | the structure is copied from loaded chunks |
+| No second save within one second | per-player save cooldown |
+
+The play area is recorded relative to the selection's minimum corner, and the arrival points are
+recorded relative to the same corner, so the file does not depend on where in the world you
+built the map.
+
+### Checks the save runs
+
+Validation reads the block, not the player, and returns every problem at once:
+
+- `Select both corners with the editor wand first.` — no selection.
+- `The selection is empty.` — corners in the same block.
+- `Record an arrival point.` — no anchor.
+- `Arrival point must be inside the selection.` — an anchor outside the box.
+- `Minimum players must be at least 1.` / `Maximum players must be at least the minimum.`
+- `Set a map id.` / `Map id must be a single file name without '/'` /
+  `Map id may only contain lowercase letters, digits, '_', '-' and '.'.`
+- `Maps can only be saved in the overworld.`
+- `Some chunks in the selection are not loaded; move closer or load them first.`
+- `The arrival point has no free space above it.` — the saver walks up to eight blocks from each
+  recorded anchor looking for two collision-free blocks (a player is 1.8 blocks tall) and stops
+  at the top of the selection.
+- `Saving requires creative mode.` / `Wait a moment before saving again.`
+
+### What the file contains
+
+| Part | Contents |
+| --- | --- |
+| `structure` | the selection as a vanilla structure template; air is written as structure void, so the paste does not carve holes in the lobby |
+| `meta` | name, author, icon PNG bytes, background bytes, blurhash preview, border/text/fallback colours |
+| `variables` | arrival point with yaw and pitch, extra arrivals, play area relative to the corner, map effect, time of day, weather, min/max players, steel-door flag, paste offset |
+| `items` | one inventory list per role: civilian, vigilante, killer |
+| `rooms` | door-key room ids from `/wathe_utils scankeys` |
+
+The spectator point in the file mirrors the primary arrival. The editor no longer authors a
+separate spectator spawn because Wathe's own spectator spawn is used in game; the field has to
+exist for the format to stay valid.
+
+### Where the file goes
+
+```
+<world>/datapacks/wathe_utils_generated/
+    pack.mcmeta
+    data/<mapNamespace>/wathe_utils/maps/<id>.nbt
+```
+
+- `pack.mcmeta` is written once, with the running game's data pack format.
+- `<mapNamespace>` is `mapNamespace` from the server config (`wathe_utils` by default), so a map
+  saved as `sunset` becomes `wathe_utils:sunset`.
+- A trailing `.nbt` in the id you type is removed; the saver adds the extension.
+- `pack.mcmeta` and the folder are created on the first save. The generated pack is enabled
+  automatically, so a fresh world needs no manual data pack step.
+
+### After saving
+
+| Config | What happens |
+| --- | --- |
+| `reloadOnSave: true` | the data packs reload immediately; the map is in `/wathe_utils map list` right away |
+| `reloadOnSave: false` (default) | the chat line tells you to run `/reload`; the map appears after it |
+
+The chat line always shows the path it wrote, relative to the world folder, so you can back the
+file up or copy it to another server:
+
+```
+Saved map sunset to datapacks/wathe_utils_generated/data/wathe_utils/wathe_utils/maps/sunset.nbt. Run /reload to load it.
+```
+
+Saving again under the same id replaces that file. The screen offers a suffixed id
+(`sunset_2`) when you load an existing map and edit it, so overwriting is a deliberate choice.
+Renaming an id does not rename the old file: save under the new id and delete the old file.
+
+### Loading a saved map back into the draft
+
+The editor screen's **Load** lists the loaded maps, asks for confirmation, and copies the file
+into the draft: selection corners, anchors, play area, items, colours and the icon are restored
+into world coordinates through the map's paste origin. Loading never touches the world — it only
+fills the block. Saving that draft again reproduces the same file, including a map's stored
+paste offset, so a round trip is lossless.
 
 ## Uploading art
 
-| Kind | Output size | Notes |
+| Kind | Output size | Cap after cropping |
 | --- | --- | --- |
-| Icon | 256×256 | Cropped square, shown on vote cards |
-| Background | 512×384 | Cropped 4:3, shown behind the card; downsampled for the blurhash preview |
+| Icon | 256×256 | 256 KiB |
+| Background | 512×384 | 512 KiB |
 
-Pick any PNG — a screenshot works. The crop screen shows the whole image with zoom and pan;
-the preview is drawn with sharp pixels so you can frame the subject.
+Pick any PNG — a screenshot works. The crop screen shows the whole image with zoom and pan and
+draws the preview with sharp pixels so you can frame the subject. The source image may be much
+larger than the cap; only the cropped result is stored, and the crop screen refuses one that
+would exceed it.
 
-## Command equivalents
+The background also gets a blurhash preview, which is what the vote card shows before the image
+arrives.
+
+## Commands
 
 Everything the screen does has a command, for scripted or headless work:
 
 ```mcfunction
-/wathe_utils map save <id> <name>
+/wathe_utils map save <id> <name>       # save the current draft
+/wathe_utils map list                   # every loaded map, ON/OFF, clickable to toggle
 /wathe_utils map enable|disable|toggle <id>
-/wathe_utils bind [pos] / /wathe_utils unbind
+/wathe_utils bind [pos] / unbind
+/wathe_utils editor open
 ```
 
-`bind` links the wand to an editor block when several are nearby.
+`/wathe_utils map save` uses command defaults instead of the screen's fields: arrival at the
+first recorded anchor (or where you stand), players 2–12, the generic map effect, and the
+current time and weather. Use the screen when you want to choose those.
+
+`/wathe_utils map list` prints one row per loaded map:
+
+```
+- wathe_utils:sunset | Sunset Express | [ON]
+```
+
+Clicking the row toggles the map in the pool and prints the refreshed row. `enable`, `disable`
+and `toggle` write `enabledMaps` in the server config immediately, so the choice survives a
+restart without editing JSON.
 
 ## Limits
 
-- The map format stores at most five non-empty stacks per role list.
-- Uploads are capped at 512 KiB for a background and 256 KiB for an icon after cropping;
-  the source image may be much larger.
-- Renaming an id does not move the file: save again under the new id.
+- At most five non-empty stacks per role list.
+- One map is one file; there is no map folder or multi-part map.
+- Imports from old kittyWathe datapacks (`data/kittywathe/maps/*.json`) are read-only and keep
+  the `kittywathe:` namespace; saving one gives you a normal map file you own.
+- A broken map file is logged and skipped, so one bad file cannot empty the pool.
+
+## Common mistakes
+
+| Symptom | Cause |
+| --- | --- |
+| `Some chunks in the selection are not loaded` | the box reaches past your render/simulation distance; stand closer or load the chunks |
+| `The arrival point has no free space above it` | the anchor is inside a block, or the ceiling is right above it; record the anchor one block higher or lower the headroom requirement by moving the map |
+| the map pastes into the lobby | you saved in the overworld but staged the map elsewhere; check `/wathe_utils status` for `pasteAnchor` and the stage origin |
+| the map is missing from the ballot | it is saved but disabled: `/wathe_utils map list` shows `[OFF]` |
+| players spawn at the world origin | the map has no arrival point, typically an imported map; record one in the editor and save |

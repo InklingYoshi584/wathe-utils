@@ -31,7 +31,6 @@ public final class WatheUtilsServerConfig {
     public List<String> enabledMaps = new ArrayList<>();
     public String mapNamespace = "wathe_utils";
     public boolean reloadOnSave = false;
-    public int maxMapFiles = 200;
     public int voteSeconds = 30;
     public int warmupSeconds = 20;
     /** How long the winner card stays up before the map is pasted and players teleport. */
