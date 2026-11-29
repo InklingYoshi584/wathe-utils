@@ -538,12 +538,26 @@ public final class ServerMapManager implements MapManager {
         if (world == null || variables == null) return;
         boolean moving = isMovingEffect(variables.mapEffect());
         // The speed belongs to Wathe: its map effect sets it, and its config decides how fast
-        // the train runs. Only the door rule below depends on whether the map moves.
-        applyTimeOfDay(variables);
-        // A moving train already locks its doors through Wathe's speed rule; jamming them too
-        // would make the round unplayable, so the map's locked flag only applies to still maps.
+        // the train runs. Warmup is always staged in daylight, whatever the map presets, so
+        // players load into a lit arena; the preset takes over when the round starts.
+        applyDaylight();
         movingScene = moving;
-        lockSteelDoors(!moving && variables.steelDoorsLocked());
+        lockSteelDoors(variables.steelDoorsLocked());
+    }
+
+    /** Daylight for the warmup window: the world clock and Wathe's train sky. */
+    public void applyDaylight() {
+        MinecraftServer current = server;
+        ServerWorld world = current == null ? null : current.getOverworld();
+        if (world == null) return;
+        try {
+            dev.doctor4t.wathe.cca.TrainWorldComponent train =
+                    dev.doctor4t.wathe.cca.TrainWorldComponent.KEY.get(world);
+            train.setTimeOfDay(dev.doctor4t.wathe.cca.TrainWorldComponent.TimeOfDay.DAY);
+        } catch (RuntimeException e) {
+            WatheUtils.LOGGER.warn("Could not set the train sky to day", e);
+        }
+        world.setTimeOfDay(MapVariables.DAY_TICKS);
     }
 
     /**
@@ -623,6 +637,10 @@ public final class ServerMapManager implements MapManager {
             if (!(world.getBlockEntity(pos) instanceof dev.doctor4t.wathe.block_entity.DoorBlockEntity door)) {
                 continue;
             }
+            // Wooden and glass doors are ordinary doors; only the steel type may be jammed.
+            if (!isSteelDoor(world.getBlockState(pos))) {
+                continue;
+            }
             if (locked) {
                 door.jam();
             } else if (door.isJammed()) {
@@ -632,6 +650,11 @@ public final class ServerMapManager implements MapManager {
         }
         WatheUtils.LOGGER.info("{} {} steel door(s) in the staged map",
                 locked ? "Locked" : "Released", changed);
+    }
+
+    /** Wathe's steel train doors are the ones that may be jammed; small wood and glass doors are not. */
+    private static boolean isSteelDoor(net.minecraft.block.BlockState state) {
+        return state.getBlock() instanceof dev.doctor4t.wathe.block.TrainDoorBlock;
     }
 
     /** Ends the round's scene: the train stops and every jammed door is released. */

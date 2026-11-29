@@ -708,10 +708,10 @@ public final class RoundManager {
         } catch (RuntimeException e) {
             WatheUtils.LOGGER.warn("Could not apply the map effect for the warmup", e);
         }
-        // Some effects carry their own sky (Harpy's day effect), so the map's preset is put
-        // back afterwards; a train that is already moving needs its doors shut, which Wathe
-        // only does at the start.
-        ServerMapManager.get().applyTimeOfDay(map.variables());
+        // The effect carries its own sky and time, so the warmup's daylight is restored after
+        // it; a train that is already moving needs its steel doors shut, which Wathe only
+        // does when the round starts.
+        ServerMapManager.get().applyDaylight();
         if (ServerMapManager.get().isMovingScene()) {
             ServerMapManager.get().lockSteelDoors(true);
         }
@@ -991,10 +991,9 @@ public final class RoundManager {
             enterIdle(minecraftServer, false, "no round mode was chosen");
             return false;
         }
-        MapEffect effect = resolveEffect(map);
+        MapEffect effect = effectForTimeOfDay(resolveEffect(map),
+                MapVariables.snapTimeOfDay(map.variables().timeOfDay()));
         setPhase(GamePhase.STARTING, 0, "starting " + map.id());
-        // Warmup ran in daylight; the map's time preset takes over for the round itself.
-        ServerMapManager.get().applyTimeOfDay(map.variables());
         // The start window: Wathe counts its roster through the ready area, so the play area
         // answers that read from here on, and the roster is placed on the map's arrivals
         // right before Wathe is asked to start.
@@ -1036,6 +1035,14 @@ public final class RoundManager {
         if (watheInitialized(minecraftServer)) {
             pendingInitializeTicks = 0;
             pendingInitializeMode = null;
+            // Wathe applies the effect during initialization; the map's time preset is put
+            // back afterwards so the round really runs at the time it was authored for.
+            MapDefinition map = MapServices.isInstalled() && currentMapId != null
+                    ? MapServices.pool().get(currentMapId).orElse(null)
+                    : null;
+            if (map != null) {
+                ServerMapManager.get().applyTimeOfDay(map.variables());
+            }
             // The ready area stays swapped until ON_FINISH_INITIALIZE; startGame itself
             // reports STARTING, while the participant filter runs ~3 s later.
             setPhase(GamePhase.RUNNING, 0, "Wathe round initialized");
@@ -1823,5 +1830,25 @@ public final class RoundManager {
             if (effect != null) return effect;
         }
         return WatheMapEffects.GENERIC;
+    }
+
+    /**
+     * Wathe's Harpy effects come in a day, sundown and night variant, each setting the train
+     * sky and the world time itself; picking the variant that matches the map's preset keeps
+     * them in step instead of fighting over the clock.
+     */
+    private static MapEffect effectForTimeOfDay(MapEffect base, int ticks) {
+        if (base == null) return WatheMapEffects.GENERIC;
+        String path = base.identifier.getPath();
+        int cut = path.lastIndexOf('_');
+        if (cut <= 0) return base;
+        String suffix = switch (ticks) {
+            case MapVariables.SUNDOWN_TICKS -> "sundown";
+            case MapVariables.NIGHT_TICKS -> "night";
+            default -> "day";
+        };
+        MapEffect timed = WatheMapEffects.MAP_EFFECTS.get(
+                Identifier.of(base.identifier.getNamespace(), path.substring(0, cut) + "_" + suffix));
+        return timed != null ? timed : base;
     }
 }
