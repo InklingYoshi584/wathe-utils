@@ -81,8 +81,11 @@ public final class ServerMapManager implements MapManager {
     static {
         // A moving train locks its doors through Wathe's speed rule; this event is the
         // supported override, so a round on a moving map is not sealed inside the carriages.
+        // It only applies once the round is really running: during the warmup the train is
+        // already staged and its doors must stay shut.
         dev.doctor4t.wathe.api.event.AllowPlayerOpenLockedDoor.EVENT.register(
-                player -> INSTANCE.movingScene);
+                player -> INSTANCE.movingScene
+                        && online.inklingyoshi.wathe_utils.game.RoundManager.get().isRoundRunning());
         // The stage is server-only state, but the class lives in the common source set, so
         // it tracks the server through the lifecycle events instead of assuming an entrypoint.
         ServerLifecycleEvents.SERVER_STARTED.register(started -> {
@@ -598,6 +601,11 @@ public final class ServerMapManager implements MapManager {
         } catch (RuntimeException e) {
             WatheUtils.LOGGER.warn("Could not align the map spawn", e);
         }
+    }
+
+    /** Whether the staged map uses a moving train effect. */
+    public boolean isMovingScene() {
+        return movingScene;
     }
 
     /** Jams every steel door inside the staged bounds, or clears the jam on them. */

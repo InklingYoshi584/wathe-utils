@@ -324,6 +324,11 @@ public final class RoundManager {
         return readyAreaSwapped;
     }
 
+    /** Whether a round is running and its start finished, i.e. the round proper. */
+    public boolean isRoundRunning() {
+        return phase == GamePhase.RUNNING && !readyAreaSwapped;
+    }
+
     /** The seat the warmup placed this participant on, or null when they are not part of it. */
     public BlockPos stagedSeat(UUID playerId) {
         return playerId == null ? null : stagedSeats.get(playerId);
@@ -702,6 +707,13 @@ public final class RoundManager {
             resolveEffect(map).initializeMapEffects(overworld, hosted);
         } catch (RuntimeException e) {
             WatheUtils.LOGGER.warn("Could not apply the map effect for the warmup", e);
+        }
+        // Some effects carry their own sky (Harpy's day effect), so the map's preset is put
+        // back afterwards; a train that is already moving needs its doors shut, which Wathe
+        // only does at the start.
+        ServerMapManager.get().applyTimeOfDay(map.variables());
+        if (ServerMapManager.get().isMovingScene()) {
+            ServerMapManager.get().lockSteelDoors(true);
         }
     }
 
