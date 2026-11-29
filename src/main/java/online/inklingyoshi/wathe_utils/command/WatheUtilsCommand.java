@@ -413,8 +413,9 @@ public final class WatheUtilsCommand {
     }
 
     /**
-     * Returns the player to the configured lobby spawn, facing south, in adventure mode. A
-     * living participant of a running round is refused: they are in the game, not in the lobby.
+     * Returns the player to the configured lobby spawn, facing east (yaw -90), in adventure
+     * mode. A living participant of a running round is refused: they are in the game, not in
+     * the lobby.
      */
     private static int lobby(CommandContext<ServerCommandSource> context) {
         ServerCommandSource source = context.getSource();

@@ -1359,7 +1359,7 @@ public final class RoundManager {
         for (ServerPlayerEntity player : minecraftServer.getPlayerManager().getPlayerList()) {
             if (game.getRole(player) == null) continue;
             player.teleport(overworld, spawn.getX() + 0.5, spawn.getY(), spawn.getZ() + 0.5,
-                    0.0F, 0.0F);
+                    -90.0F, 0.0F);
             returned++;
         }
         if (returned > 0) {
