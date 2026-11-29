@@ -9,7 +9,8 @@
 		"TrainDoorBlockMixin",
 		"GameFunctionsLimitMixin",
 		"GameFunctionsInitializeMixin",
-		"GameWorldComponentSpectatorMixin"
+		"GameWorldComponentSpectatorMixin",
+		"GameFunctionsFinalizeMixin"
 	],
 	"client": [
 		"LobbyPlayersRendererMixin",

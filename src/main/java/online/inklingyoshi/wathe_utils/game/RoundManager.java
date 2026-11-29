@@ -1340,24 +1340,34 @@ public final class RoundManager {
     }
 
     /**
-     * Returns every player Wathe still considers part of the round to the lobby spawn.
-     * Lobby bystanders and spectators without a role are left where they are.
+     * Returns every player who took part in the round to the lobby spawn. Wathe clears the
+     * roles as the round stops, so the role is not a reliable test here: the staged roster and
+     * the play area are. Lobby bystanders are left where they are.
      */
-    private static void teleportParticipantsToLobby(MinecraftServer minecraftServer) {
+    private void teleportParticipantsToLobby(MinecraftServer minecraftServer) {
         ServerWorld overworld = minecraftServer.getOverworld();
         if (overworld == null) return;
-        GameWorldComponent game;
+        GameWorldComponent game = null;
+        net.minecraft.util.math.Box playArea = null;
         try {
             game = GameWorldComponent.KEY.get(overworld);
-        } catch (RuntimeException e) {
-            return;
+            playArea = dev.doctor4t.wathe.cca.MapVariablesWorldComponent.KEY
+                    .get(overworld).getPlayArea();
+        } catch (RuntimeException ignored) {
+            // The components may already be gone during a stop; the roster still works.
         }
-        if (game == null) return;
 
         BlockPos spawn = config().lobbySpawnPos();
         int returned = 0;
         for (ServerPlayerEntity player : minecraftServer.getPlayerManager().getPlayerList()) {
-            if (game.getRole(player) == null) continue;
+            if (player.isSpectator()) continue;
+            boolean rostered = stagedRoster.contains(player.getUuid());
+            boolean onTheTrain = playArea != null && playArea.contains(player.getPos());
+            boolean hasRole = game != null && game.getRole(player) != null;
+            if (!rostered && !onTheTrain && !hasRole) continue;
+            // finalizeGame resets every online player to the map spawn a moment later; the
+            // resident mark is what makes it skip this player.
+            ServerMapManager.get().markLobbyResident(player.getUuid());
             player.teleport(overworld, spawn.getX() + 0.5, spawn.getY(), spawn.getZ() + 0.5,
                     -90.0F, 0.0F);
             returned++;
