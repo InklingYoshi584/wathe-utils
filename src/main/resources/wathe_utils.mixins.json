@@ -11,6 +11,7 @@
 		"LobbyPlayersRendererMixin",
 		"InventoryScreenMixin",
 		"ReadyItemAttackMixin",
+		"RoundTextEndMixin",
 		"ScreenAccessor"
 	],
 	"injectors": {

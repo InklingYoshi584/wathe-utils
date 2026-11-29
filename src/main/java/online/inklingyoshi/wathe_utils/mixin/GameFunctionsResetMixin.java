@@ -26,13 +26,29 @@ public abstract class GameFunctionsResetMixin {
 
     @Inject(method = "resetPlayer", at = @At("HEAD"), cancellable = true)
     private static void watheUtils$keepStagedRoster(ServerPlayerEntity player, CallbackInfo ci) {
-        if (!RoundManager.get().ownsStagedRoster()) {
+        RoundManager rounds = RoundManager.get();
+        // Wathe's own start resets every participant and its last step teleports them to the
+        // map spawn, which stacks the whole roster on one seat. Point that spawn at where the
+        // player already stands, so the reset changes their state but not their position.
+        if (rounds.phase() == online.inklingyoshi.wathe_utils.game.GamePhase.STARTING
+                || rounds.phase() == online.inklingyoshi.wathe_utils.game.GamePhase.RUNNING) {
+            try {
+                dev.doctor4t.wathe.cca.MapVariablesWorldComponent areas =
+                        dev.doctor4t.wathe.cca.MapVariablesWorldComponent.KEY
+                                .get(player.getServerWorld());
+                areas.setSpawnPos(new dev.doctor4t.wathe.cca.MapVariablesWorldComponent
+                        .PosWithOrientation(player.getPos(), player.getYaw(), player.getPitch()));
+            } catch (RuntimeException e) {
+                WatheUtils.LOGGER.warn("Could not pin the map spawn to the player", e);
+            }
+        }
+        if (!rounds.ownsStagedRoster()) {
             REPORTED.clear();
             return;
         }
         if (REPORTED.add(player.getUuid())) {
             WatheUtils.LOGGER.debug("Refused Wathe's warmup reset for {} during {}",
-                    player.getName().getString(), RoundManager.get().phaseName());
+                    player.getName().getString(), rounds.phaseName());
         }
         ci.cancel();
     }

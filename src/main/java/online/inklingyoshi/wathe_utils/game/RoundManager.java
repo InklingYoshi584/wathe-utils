@@ -43,6 +43,7 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Deque;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
@@ -102,6 +103,8 @@ public final class RoundManager {
      * the next round, until they turn it off again.
      */
     private final Set<UUID> readyToggle = new HashSet<>();
+    /** Seat each participant was placed on, so the start can keep them there. */
+    private final Map<UUID, BlockPos> stagedSeats = new HashMap<>();
     /**
      * Players who explicitly un-readied. Their presence inside Wathe's ready area stops
      * counting as ready, so a plain un-ready is not undone by standing in the lobby.
@@ -173,6 +176,7 @@ public final class RoundManager {
         ServerPlayConnectionEvents.JOIN.register(
                 (handler, sender, minecraftServer) -> minecraftServer.execute(() -> {
                     INSTANCE.applyAutoReady(minecraftServer);
+                    INSTANCE.prepareLobbyInventory(handler.player);
                     INSTANCE.sendSnapshotTo(handler.player);
                 }));
         ServerPlayConnectionEvents.DISCONNECT.register(
@@ -311,6 +315,16 @@ public final class RoundManager {
         return playerId != null && readyToggle.contains(playerId);
     }
 
+    /** The seat the warmup placed this participant on, or null when they are not part of it. */
+    public BlockPos stagedSeat(UUID playerId) {
+        return playerId == null ? null : stagedSeats.get(playerId);
+    }
+
+    /** Whether this player is on the roster the current or starting round was built from. */
+    public boolean isScheduledParticipant(UUID playerId) {
+        return playerId != null && stagedRoster.contains(playerId);
+    }
+
     /**
      * Flips the every-round mode for a player, the ready item's left-click: on keeps them
      * queued for every round, off stops that and leaves the queue now. Only the lobby phases
@@ -355,6 +369,18 @@ public final class RoundManager {
             return queue.contains(playerId);
         }
         return join(playerId);
+    }
+
+    /**
+     * A player who joins while no round is starting takes a lobby inventory: whatever they
+     * carried out of a round is dropped so the lobby state is the same for everyone. A player
+     * who joins into a running round keeps their items; Wathe's own reset handles them.
+     */
+    private void prepareLobbyInventory(ServerPlayerEntity player) {
+        if (phase == GamePhase.RUNNING || phase == GamePhase.STARTING) return;
+        if (stagedRoster.contains(player.getUuid())) return;
+        player.getInventory().clear();
+        player.getInventory().markDirty();
     }
 
     /**
@@ -715,6 +741,7 @@ public final class RoundManager {
                     overworld.getBlockState(spot).getBlock(),
                     overworld.getBlockState(spot.up()).getBlock());
             player.teleport(overworld, x, spot.getY(), z, point.yaw(), point.pitch());
+            stagedSeats.put(playerId, spot);
             if (spawnSpot == null) {
                 spawnSpot = spot;
                 spawnYaw = point.yaw();
@@ -1290,6 +1317,7 @@ public final class RoundManager {
             returnRosterToLobby(minecraftServer);
         }
         stagedRoster = List.of();
+        stagedSeats.clear();
         voting = null;
         votes.clear();
         voteCandidates = List.of();
@@ -1331,6 +1359,7 @@ public final class RoundManager {
         explicitReady.clear();
         lastPlayed.clear();
         stagedRoster = List.of();
+        stagedSeats.clear();
         pendingInitializeTicks = 0;
         pendingInitializeMode = null;
         pendingStageTicks = 0;

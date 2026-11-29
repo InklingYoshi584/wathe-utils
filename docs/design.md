@@ -423,8 +423,10 @@ stateDiagram-v2
 - Vanilla clients use `/wathe_utils lobby` (`/lobby` as an optional alias).
 - Returning to the lobby puts the player in adventure mode at the lobby spawn and closes any
   screen they had open. A living participant of a running round is refused: they are in the
-  game, not in the lobby. The separate Lobby Resident marker described below is still open —
-  nothing yet exempts a returned player from Wathe's roleless-spectator handling.
+  game, not in the lobby. Joining while no round is starting also gives a clean lobby
+  inventory, so whatever was carried out of an earlier round does not come back. The separate
+  Lobby Resident marker described below is still open — nothing yet exempts a returned player
+  from Wathe's roleless-spectator handling.
 - Wathe's "roleless player during a running game becomes a spectator" loop must skip Lobby
   Residents; otherwise they are converted back on the next tick.
 - Lobby Residents play the lobby normally: chat, jump, perspective, drop, inventory, F3.

@@ -69,6 +69,13 @@ public class ReadyItem extends Item {
                 actionBar(player, "You are playing this round.", true);
                 return;
             }
+            // At the very start of a round the item is still in hand while Wathe has not
+            // assigned roles yet; a scheduled participant must not opt out with it.
+            if (rounds.isScheduledParticipant(player.getUuid())
+                    && !dev.doctor4t.wathe.game.GameFunctions.isPlayerEliminated(player)) {
+                actionBar(player, "You are playing this round.", true);
+                return;
+            }
             spectate(player);
             return;
         }
