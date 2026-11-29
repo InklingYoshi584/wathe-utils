@@ -32,7 +32,8 @@ public abstract class GameFunctionsLimitMixin {
      * Wathe's round loop kills anybody below the play area as "fell out of the train". A lobby
      * resident stands in the lobby, far below it, and must not die for that.
      */
-    @Inject(method = "killPlayer", at = @At("HEAD"), cancellable = true)
+    @Inject(method = "killPlayer(Lnet/minecraft/entity/player/PlayerEntity;ZLnet/minecraft/entity/player/PlayerEntity;Lnet/minecraft/util/Identifier;)V",
+            at = @At("HEAD"), cancellable = true)
     private static void watheUtils$spareLobbyResidents(PlayerEntity victim, boolean spawnBody,
             PlayerEntity killer, net.minecraft.util.Identifier deathReason, CallbackInfo ci) {
         if (victim != null && ServerMapManager.get().isLobbyResident(victim.getUuid())) {

@@ -8,7 +8,8 @@
 		"GameWorldComponentMixin",
 		"TrainDoorBlockMixin",
 		"GameFunctionsLimitMixin",
-		"GameFunctionsInitializeMixin"
+		"GameFunctionsInitializeMixin",
+		"GameWorldComponentSpectatorMixin"
 	],
 	"client": [
 		"LobbyPlayersRendererMixin",
@@ -17,6 +18,7 @@
 		"RoundTextEndMixin",
 		"TrainWorldComponentClientMixin",
 		"WatheClientMixin",
+		"GameFunctionsTimerMixin",
 		"ScreenAccessor"
 	],
 	"injectors": {
