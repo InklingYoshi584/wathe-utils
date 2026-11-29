@@ -35,6 +35,9 @@ public abstract class TrainDoorBlockMixin {
         // Wathe's lockpick is the way past a locked door; keep that escape hatch.
         if (player.getStackInHand(Hand.MAIN_HAND).isOf(
                 dev.doctor4t.wathe.index.WatheItems.LOCKPICK)) return;
+        // An open door must still be closable, otherwise the scene would weld it open.
+        if (world.getBlockEntity(pos) instanceof dev.doctor4t.wathe.block_entity.DoorBlockEntity door
+                && door.isOpen()) return;
         cir.setReturnValue(ActionResult.SUCCESS);
     }
 }

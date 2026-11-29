@@ -7,7 +7,8 @@
 		"GameFunctionsResetMixin",
 		"GameWorldComponentMixin",
 		"TrainDoorBlockMixin",
-		"GameFunctionsLimitMixin"
+		"GameFunctionsLimitMixin",
+		"GameFunctionsInitializeMixin"
 	],
 	"client": [
 		"LobbyPlayersRendererMixin",

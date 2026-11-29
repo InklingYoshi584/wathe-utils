@@ -565,7 +565,19 @@ public final class ServerMapManager implements MapManager {
      * open the train again; the round manager calls this every second.
      */
     public void refreshSteelDoorLock() {
-        if (steelDoorsShouldLock) lockSteelDoors(true);
+        if (!steelDoorsShouldLock) return;
+        MinecraftServer current = server;
+        ServerWorld world = current == null ? null : current.getOverworld();
+        if (world == null || steelDoorCache == null) return;
+        for (BlockPos pos : steelDoorCache) {
+            if (!(world.getBlockEntity(pos) instanceof dev.doctor4t.wathe.block_entity.DoorBlockEntity door)) {
+                continue;
+            }
+            // A door somebody already opened stays open: re-jamming it here would slam it in
+            // their face every second, which also undid a legitimate lockpick.
+            if (door.isOpen()) continue;
+            door.jam();
+        }
     }
 
     /** Daylight for the warmup window: the world clock and Wathe's train sky. */
