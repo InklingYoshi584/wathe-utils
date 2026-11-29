@@ -1514,6 +1514,11 @@ public final class RoundManager {
         return alive;
     }
 
+    /** Re-sends the phase snapshot to one player, e.g. after their lobby state changed. */
+    public void refreshPhase(ServerPlayerEntity player) {
+        sendSnapshotTo(player);
+    }
+
     /**
      * Gives a joining player the current phase immediately, plus the open tallies when a
      * vote is already running. A client that joins between transitions would otherwise
@@ -1529,7 +1534,8 @@ public final class RoundManager {
                 effectiveVoteThreshold(),
                 aliveCount(), session != null && isEffectivelyReady(player),
                 mapId == null ? "" : mapId.toString(),
-                stagedRoster.contains(player.getUuid()));
+                stagedRoster.contains(player.getUuid())
+                        && !ServerMapManager.get().isLobbyResident(player.getUuid()));
         if (phase == GamePhase.VOTING && session != null) {
             LobbyNetwork.sendVotes(player, true, secondsLeft(), entriesFrom(session.counts()));
         }
@@ -1558,7 +1564,8 @@ public final class RoundManager {
         for (ServerPlayerEntity player : current.getPlayerManager().getPlayerList()) {
             LobbyNetwork.sendPhase(player, phaseName, seconds, ready, queued, max, min, alive,
                     ballotOpen && isEffectivelyReady(player), map,
-                    stagedRoster.contains(player.getUuid()));
+                    stagedRoster.contains(player.getUuid())
+                            && !ServerMapManager.get().isLobbyResident(player.getUuid()));
         }
     }
 

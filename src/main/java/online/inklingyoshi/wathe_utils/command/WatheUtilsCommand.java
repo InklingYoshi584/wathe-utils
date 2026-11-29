@@ -412,6 +412,9 @@ public final class WatheUtilsCommand {
         // returned player is marked and excluded from that loop until the round ends.
         online.inklingyoshi.wathe_utils.map.ServerMapManager.get()
                 .markLobbyResident(player.getUuid());
+        // The mark changes what this player is sent, so the client learns at once instead of
+        // waiting for the next per-second snapshot.
+        RoundManager.get().refreshPhase(player);
         player.teleport(source.getServer().getOverworld(),
                 spawn.getX() + 0.5, spawn.getY(), spawn.getZ() + 0.5, 0.0F, 0.0F);
         actionBar(player, "Returned to the lobby.", false);
