@@ -184,9 +184,11 @@ public final class LobbyContent {
         if (phase == GamePhase.VOTING) {
             return queued ? ReadyState.VOTE : ReadyState.READY;
         }
-        // The mode outlives a single queue; the item says so instead of looking like a plain
-        // ready that keeps coming back.
-        if (rounds.isReadyMode(player.getUuid())) return ReadyState.READY_EVERY_ROUND;
+        // The mode outlives a single queue, so its states carry the mode in the label. The
+        // label keeps naming what a click does: queued with the mode on still offers unready.
+        if (rounds.isReadyMode(player.getUuid())) {
+            return queued ? ReadyState.UNREADY_EVERY_ROUND : ReadyState.READY_EVERY_ROUND;
+        }
         return queued ? ReadyState.UNREADY : ReadyState.READY;
     }
 
@@ -198,7 +200,8 @@ public final class LobbyContent {
         ROUND_STARTING("Round starting", Formatting.GRAY, 4),
         CANNOT_UNREADY("You can't unready now", Formatting.GRAY, 5),
         SPECTATE("Spectate", Formatting.AQUA, 6),
-        READY_EVERY_ROUND("Ready (Auto Ready On)", Formatting.GOLD, 1);
+        READY_EVERY_ROUND("Ready (Auto Ready On)", Formatting.GOLD, 1),
+        UNREADY_EVERY_ROUND("Unready (Auto Ready On)", Formatting.GOLD, 2);
 
         final String label;
         final Formatting color;
