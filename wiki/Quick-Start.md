@@ -10,40 +10,23 @@ This walks from a fresh install to a playable round. Everything is done in game 
 
 You get an editor wand and a map editor block. Both are only usable in creative mode.
 
-## 2. Place the stage
+## 2. Check the stage anchor
 
-Pasted maps are built at one overworld location: the **stage origin**. Stand where the
-selection's minimum corner should land and record it.
+Pasted maps are built around the lobby's own play area — the Harpy Express yard — so a stock
+world needs nothing here. `/wathe_utils status` prints the anchor the next paste will use
+(`pasteAnchor=`), and it is chosen in this order: an explicit `/wathe_utils paste-anchor <pos>`,
+then one block above the lobby play area's floor at its centre.
 
-```mcfunction
-/wathe_utils stage
-```
-
-Check it later with `/wathe_utils status` (`pasteAnchor=`). The anchor is chosen in this order:
-an explicit `/wathe_utils paste-anchor <pos>`, then the stage origin recorded here, then the
-lobby play area's own corner. Recording the stage origin once is enough unless you want a
-different spot for one map.
-
-## 3. Set the lobby
-
-Wathe decides who is ready by looking inside a box: the lobby **ready area**. Record it, plus
-where returning players should appear:
+Record a different anchor only if your lobby is not the stock one:
 
 ```mcfunction
-/wathe_utils lobby-area <from> <to>
-/wathe_utils lobby-spawn
+/wathe_utils paste-anchor [pos]
 ```
 
-`lobby-area` takes two block positions. Stand in the middle of the box with the corners in
-mind, or use `/wathe_utils lobby-area ~-8 ~ ~-4 ~8 ~3 ~4` for a box around you.
+## 3. Import or author a map
 
-If your world is the stock Harpy Express lobby and you want its original geometry back:
-
-```mcfunction
-/wathe_utils lobby-stock
-```
-
-## 4. Author or import a map
+The ready area, the lobby spawn and the play area come from the lobby world, so there is nothing
+to configure. Go straight to a map.
 
 Two options:
 
@@ -54,7 +37,7 @@ Two options:
   `data/<namespace>/wathe_utils/maps/<name>.nbt` in an enabled datapack becomes the map
   `<namespace>:<name>`.
 
-## 5. Enable it
+## 4. Enable it
 
 ```mcfunction
 /wathe_utils map list
@@ -65,7 +48,7 @@ With **no** enabled map the queue system stays idle and Wathe's own autostart ap
 **one** enabled map the ballot is skipped and that map starts after the countdown. With two or
 more the lobby votes.
 
-## 6. Play
+## 5. Play
 
 Players get a ready item in the hotbar. Enough ready players start the round:
 
@@ -82,4 +65,4 @@ Players get a ready item in the hotbar. Enough ready players start the round:
 | "Waiting for players" never starts | [Troubleshooting](Troubleshooting.md) |
 | Players stand in the air after the paste | [Map editor](Map-Editor.md) — arrivals |
 | The train does not move / doors stay open | [Maps and voting](Maps.md) — map effect and doors |
-| The lobby is dark or the paste lands in the wrong place | [Administration](Administration.md) — stage and lobby geometry |
+| The lobby is dark or the paste lands in the wrong place | [Administration](Administration.md) — staging and the lobby snapshot |

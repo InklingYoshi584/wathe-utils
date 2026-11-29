@@ -9,29 +9,65 @@ no hand-written NBT: you select, record where players stand, fill in the card, a
 /wathe_utils editor        # editor wand + map editor block
 ```
 
-Both are given in creative mode; the command needs permission level 2. The wand selects the
-corners and records anchors, the block holds the draft that you edit and save. One block is one
-draft — two blocks are two independent maps in progress.
+Both are given in creative mode; the command needs permission level 2. They are also in the
+creative tab **Wathe Utils**, so nothing has to be typed. The wand selects corners and records
+anchors, the block holds the draft you edit and save. One block is one draft — two blocks are
+two independent maps in progress.
 
-If several editor blocks are nearby and you want the wand to write into a specific one:
+## The editor wand
+
+The wand (`wathe_utils:editor_wand`) does nothing until it is bound to an editor block. The
+binding lives on the wand itself, as a dimension and a position, so a bound wand keeps writing
+into **that** block even while you stand at another one.
+
+| Action | Unbound | Bound, selection mode | Bound, arrival mode |
+| --- | --- | --- | --- |
+| Right-click a map editor block | binds the wand to it; later clicks open its screen | passes through: the block's screen opens | passes through: the block's screen opens |
+| Right-click any other block | vanilla | sets corner **B** | says to left-click instead |
+| Right-click in the air | `Bind the wand to a map editor block first` | raycasts up to 64 blocks and sets corner **B** | says to left-click instead |
+| Left-click a block | vanilla mining | sets corner **A**; the block is not broken | adds or removes an arrival point on **top** of the clicked block |
+| Sneak + right-click (block or air) | nothing | switches to arrival mode | switches to selection mode |
+
+Details that follow from the code:
+
+- **Two modes share one wand.** Selection is the default and the only mode that moves corners;
+  arrival mode only toggles arrival points. Sneaking cycles them and the action bar names the
+  new one (`Wand mode: arrival points (3) - left-click to apply`). The mode is per player and in
+  memory: reconnecting starts you in selection mode.
+- **Left-click is intercepted only while the wand is bound.** An unbound wand leaves mining
+  alone, so a stray click cannot move a corner.
+- **Arrival points are toggles.** Left-clicking a block whose top is already an arrival removes
+  it, and chat says how many are left. Holding the button does not stack points: a repeat attack
+  within two ticks of the previous one counts as the same click.
+- **An arrival is stored one block above the clicked block**, so a player teleported there stands
+  on the top face. Aim at the floor block, not the air above it.
+- **A bound wand passes right-clicks on editor blocks**, so the block always opens its screen
+  instead of losing a corner.
+- **A dangling binding is recoverable.** If the bound block is gone, in another dimension or in
+  an unloaded chunk, every click reports
+  `Bound editor block is gone - /wathe_utils bind to rebind` (at most once every five seconds per
+  player); `/wathe_utils bind` on a new block fixes it.
+- **The tooltip is the state.** Hovering the wand shows `Unbound - right-click a map editor block
+  to bind`, or `Bound to sunset @ 120 64 -300`. The id comes from the block, so it reads
+  `unnamed` while the draft has no id.
+- **The overlay belongs to the wand.** Corners and markers are drawn only for the holder; nobody
+  else sees your selection. It is re-sent after a rebind, a join and a world change.
+
+## Selecting and anchoring from commands
 
 ```mcfunction
-/wathe_utils bind            # bind the wand to the block you look at
-/wathe_utils unbind
-```
-
-## Selecting and anchoring
-
-```mcfunction
-/wathe_utils pos1 [pos]     # first corner (no argument: the block you look at)
+/wathe_utils pos1 [pos]     # first corner (no argument: your own position)
 /wathe_utils pos2 [pos]     # second corner
-/wathe_utils anchor arrival # anchor where you stand
+/wathe_utils anchor arrival # arrival one block above the block you look at
 ```
+
+These write through the same binding: they act on the block the wand is bound to, so an unbound
+wand means the commands change nothing (`Corner A set:` with an empty selection is that case).
+`anchor arrival` is the chat form of the arrival left-click and needs creative mode.
 
 - The selection box **is** the play area; its minimum corner is the paste origin. A 40×20×40
   selection becomes a 40×20×40 structure with the play area starting at its minimum corner.
-- `anchor arrival` stores the block you look at, raised one block so a player stands on top
-  of it. Only the position is stored: the facing written to the file is the facing of whoever
+- Anchors store only the position. The facing written to the file is the facing of whoever
   presses Save, and applies to every arrival point of that map.
 - Record as many arrivals as you like; the first is the primary arrival, the rest become extra
   spawn points. When more players share an anchor than the play area can spread them, the
@@ -102,7 +138,7 @@ Validation reads the block, not the player, and returns every problem at once:
 | `structure` | the selection as a vanilla structure template; air is written as structure void, so the paste does not carve holes in the lobby |
 | `meta` | name, author, icon PNG bytes, background bytes, blurhash preview, border/text/fallback colours |
 | `variables` | arrival point with yaw and pitch, extra arrivals, play area relative to the corner, map effect, time of day, weather, min/max players, steel-door flag, paste offset |
-| `items` | one inventory list per role: civilian, vigilante, killer |
+| `items` | four inventory lists: all, civilian, vigilante, killer |
 | `rooms` | door-key room ids from `/wathe_utils scankeys` |
 
 The spectator point in the file mirrors the primary arrival. The editor no longer authors a
@@ -151,8 +187,9 @@ is the only thing it can lose.
 
 Loading copies the file into the block: selection corners, anchors, play area, items, colours,
 icon and background, restored into world coordinates through the map's paste origin. It never
-touches the world. Saving that draft again reproduces the same file, including a map's stored
-paste offset, so a round trip is lossless.
+touches the world. Saving that draft again preserves what you authored plus the map's stored
+paste offset — but the facing is taken from whoever saves, and the primary arrival is snapped
+upward if its headroom is blocked, so the file is equivalent rather than byte-identical.
 
 ## Uploading art
 
@@ -212,6 +249,6 @@ restart without editing JSON.
 | --- | --- |
 | `Some chunks in the selection are not loaded` | the box reaches past your render/simulation distance; stand closer or load the chunks |
 | `The arrival point has no free space above it` | the anchor is inside a block, or the ceiling is right above it; record the anchor one block higher or lower the headroom requirement by moving the map |
-| the map pastes into the lobby | you saved in the overworld but staged the map elsewhere; check `/wathe_utils status` for `pasteAnchor` and the stage origin |
+| the map pastes somewhere unexpected | the anchor is not where you think; check `pasteAnchor=` in `/wathe_utils status` (explicit anchor, else the lobby play area's floor centre) |
 | the map is missing from the ballot | it is saved but disabled: `/wathe_utils map list` shows `[OFF]` |
 | players spawn at the world origin | the map has no arrival point, typically an imported map; record one in the editor and save |

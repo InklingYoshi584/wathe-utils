@@ -24,8 +24,6 @@ Read at startup and again by `/wathe_utils reload`; map pool commands (`map enab
 | Key | Default | Meaning | Accepted range |
 | --- | --- | --- | --- |
 | `enabled` | `true` | Master switch for the queue system; off leaves Wathe untouched | boolean |
-| `stageOrigin` | `[]` | Where pasted maps are built; `/wathe_utils stage` records it | three ints, or `[]` = not recorded |
-| `lobbySpawn` | `[0, 64, 0]` | Where players return to, facing west | three ints |
 | `enabledMaps` | `[]` | Map ids in the ballot; empty keeps the queue system idle | list of `namespace:path` |
 | `mapNamespace` | `wathe_utils` | Namespace used when the editor saves a map without one | an id namespace |
 | `reloadOnSave` | `false` | Whether saving a map reloads data packs itself | boolean |
@@ -42,9 +40,10 @@ Read at startup and again by `/wathe_utils reload`; map pool commands (`map enab
 
 Notes that are not obvious from the names:
 
-- **`stageOrigin` empty means "not recorded".** The paste then falls back to the pasted map's
-  own anchor rule, and failing that to the lobby play area's corner. `/wathe_utils stage` while
-  standing in the overworld records the block you stand on.
+- **The stage and the lobby are not in this file.** The paste anchor, the ready area, the play
+  area and the lobby spawn come from the lobby world's `wathe:mapvariables` — the Harpy Express
+  lobby everyone uses. The mod keeps a copy in `config/wathe_utils-lobby-snapshot.json` so a
+  staged map cannot overwrite them permanently; see [Lobby geometry](#lobby-geometry).
 - **`voteMinPlayers` is raised to the smallest `minPlayers` in `modePool`.** Opening a ballot
   whose mode Wathe refuses to start for that player count would cancel at close, so the
   effective threshold is `max(voteMinPlayers, min entry minPlayers)`.
@@ -62,8 +61,6 @@ Notes that are not obvious from the names:
 ```json
 {
   "enabled": true,
-  "stageOrigin": [],
-  "lobbySpawn": [0, 64, 0],
   "enabledMaps": ["wathe_utils:sunset", "wathe_utils:harbour"],
   "mapNamespace": "wathe_utils",
   "reloadOnSave": true,
@@ -143,14 +140,14 @@ different HUD settings on the same server.
 
 ## Lobby geometry
 
-The ready area, play area, spawn and spectator point live in Wathe's world component, not in
-this config — they are world state, saved with the world. Set them in game:
+The ready area, play area, spawn and spectator point are Wathe's world component — world state
+saved with the world, not settings. A stock Harpy Express lobby already carries the right values,
+so there is nothing to configure and no command to set them: the mod reads them from the world.
 
-```mcfunction
-/wathe_utils lobby-area <from> <to>   # the ready area players queue in
-/wathe_utils lobby-spawn              # where "/lobby" returns players
-/wathe_utils lobby-stock              # restore the stock lobby geometry
-```
+A round pastes a map over the yard, which writes the map's variables into that component. To keep
+an autosave or a crash from turning the arena into the lobby's permanent geometry, the mod keeps
+a copy in `config/wathe_utils-lobby-snapshot.json` and re-applies it after a start and at the next
+boot. `/wathe_utils unstage` forces that restore immediately.
 
 `/wathe_utils status` prints what is currently recorded:
 
@@ -173,11 +170,10 @@ not part of the output.
 | server config JSON | `/wathe_utils reload` | re-reads and normalises the file, rescans the map pool |
 | map files on disk (copied in, edited, deleted) | `/reload` or `/wathe_utils reload` | data packs rescan; new maps appear, deleted maps leave the pool |
 | map saved from the editor | nothing, if `reloadOnSave: true` | the save reloads data packs itself |
-| lobby geometry | nothing | it is written to the world component immediately |
 | client HUD settings | nothing | MidnightLib applies them on save from its screen |
 
-`/wathe_utils reload` does not move the stage, the lobby or the play area; only the config
-values and the map pool are reloaded. `/reload` alone does not re-read the server config.
+`/wathe_utils reload` does not touch the lobby geometry; only the config values and the map pool
+are reloaded. `/reload` alone does not re-read the server config.
 
 ### Config values are re-checked every tick
 
@@ -190,8 +186,8 @@ current countdown.
 ## Gotchas
 
 - Do not add comments to the server JSON: the file is rewritten without them on the next load.
-- `stageOrigin` and `lobbySpawn` must be arrays of exactly three integers. A wrong length is
-  reset to `[]` and `[0, 64, 0]`, silently.
+- A key the file no longer documents (a removed setting) is dropped on the next load without a
+  warning; only edit keys you see in the table above.
 - The server config never reaches the client. A client-side setting cannot change the ballot,
   the timers or the map pool.
 - Both files are plain JSON in `config/`; a copy of each is enough to reproduce a setup, apart

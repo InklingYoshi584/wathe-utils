@@ -8,8 +8,8 @@ Start with `/wathe_utils status`; it answers most of these directly.
 - `enabledMaps` empty: the queue system stays idle by design and Wathe's own autostart applies.
   Enable a map with `/wathe_utils map enable <id>`.
 - Wathe's game state is not `INACTIVE`: a round is already running; `/wathe_utils stop` first.
-- Players stand outside the ready area: `inReadyArea` in the status output tells you. Re-record
-  the box with `/wathe_utils lobby-area <from> <to>`.
+- Players stand outside the ready area: `inReadyArea` in the status output tells you. The box is
+  the lobby world's own `wathe:mapvariables`; a stock Harpy Express lobby already has it.
 
 ## The ballot does not appear
 
@@ -18,23 +18,24 @@ Start with `/wathe_utils status`; it answers most of these directly.
 - Only queued players can vote; a player without the client mod uses `/vote <map>`.
 - `voteMinPlayers` above the current ready count: no ballot opens.
 
-## Players stand in the air or at the stage origin
+## Players stand in the air or at the map origin
 
 The map has no usable arrival anchor. Open it in the editor, stand on the floor in the play
 area and run `/wathe_utils anchor arrival`, then save. A map with `arrivals=(0,0,0)` places
-everyone at the stage origin.
+everyone at the paste origin — the corner of the lobby play area.
 
 ## The paste lands in the wrong place
 
-`stageOrigin` and the paste anchor disagree. Check `pasteAnchor=` in `/wathe_utils status`,
-set the origin with `/wathe_utils stage`, and remember the play area is the selection box, so
+The anchor came from somewhere you did not expect. Check `pasteAnchor=` in `/wathe_utils status`:
+it is an explicit `/wathe_utils paste-anchor <pos>` when one is recorded, otherwise one block
+above the lobby play area's floor at its centre. Remember the play area is the selection box, so
 its minimum corner defines where the build lands.
 
 ## The lobby is dark, the world is wrong, or the map geometry is stuck in the lobby
 
-The staged map's variables were saved as the lobby's. Run `/wathe_utils unstage` (or
-`/wathe_utils lobby-stock` to restore the stock Harpy Express geometry) and then
-`/wathe_utils lobby-area` / `lobby-spawn` again if needed.
+The staged map's variables were saved as the lobby's. `/wathe_utils unstage` restores them from
+the lobby snapshot the mod keeps in `config/wathe_utils-lobby-snapshot.json`, which is also
+applied at the next start — restart once if the world still looks staged.
 
 ## The train does not move, or the doors are open
 

@@ -72,8 +72,9 @@ from being overwritten by a staged map, and `unstage` / shutdown still restore i
 - Move the existing `wathe_utils_yard.nbt` to `wathe_utils_yard.nbt.bak`.
 - The round paste keeps clearing the whole lobby play area before pasting; after this
   change nothing puts the scenery back.
-- `/wathe_utils lobby-stock` (restoreStockHarpyLobby) stays as the only manual way back to
-  the stock lobby geometry, and design.md says so.
+- `/wathe_utils lobby-stock` was the manual way back to the stock lobby geometry; it is removed
+  too (2026-11-29). The lobby snapshot restores the geometry at the next start, and `unstage`
+  forces it immediately, so no command is needed.
 
 ## 4. Mode source: weighted pool, no per-map mode
 

@@ -439,7 +439,12 @@ public final class WatheUtilsCommand {
             player.changeGameMode(net.minecraft.world.GameMode.ADVENTURE);
             player.sendAbilitiesUpdate();
         }
-        BlockPos spawn = WatheUtilsServerConfig.get().lobbySpawnPos();
+        net.minecraft.util.math.Vec3d spawn =
+                online.inklingyoshi.wathe_utils.map.ServerMapManager.get().lobbySpawn();
+        if (spawn == null) {
+            source.sendError(Text.literal("The lobby spawn is not known yet."));
+            return 0;
+        }
         // Wathe's round loop treats every alive non-spectator as a player on the train, so a
         // returned player is marked and excluded from that loop until the round ends.
         online.inklingyoshi.wathe_utils.map.ServerMapManager.get()
@@ -457,8 +462,7 @@ public final class WatheUtilsCommand {
         player.getHungerManager().setFoodLevel(20);
         online.inklingyoshi.wathe_utils.LobbyContent.enforce(player);
         // The player arrives facing away from the ready strip, i.e. west (yaw 90).
-        player.teleport(source.getServer().getOverworld(),
-                spawn.getX() + 0.5, spawn.getY(), spawn.getZ() + 0.5, 90.0F, 0.0F);
+        player.teleport(source.getServer().getOverworld(), spawn.x, spawn.y, spawn.z, 90.0F, 0.0F);
         actionBar(player, "Returned to the lobby.", false);
         return 1;
     }

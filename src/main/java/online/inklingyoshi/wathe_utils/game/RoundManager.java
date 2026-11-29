@@ -967,13 +967,13 @@ public final class RoundManager {
         if (stagedRoster.isEmpty()) return;
         ServerWorld overworld = minecraftServer.getOverworld();
         if (overworld == null) return;
-        BlockPos spawn = config().lobbySpawnPos();
+        net.minecraft.util.math.Vec3d spawn = ServerMapManager.get().lobbySpawn();
+        if (spawn == null) return;
         int returned = 0;
         for (UUID playerId : stagedRoster) {
             ServerPlayerEntity player = minecraftServer.getPlayerManager().getPlayer(playerId);
             if (player == null || player.isSpectator()) continue;
-            player.teleport(overworld, spawn.getX() + 0.5, spawn.getY(), spawn.getZ() + 0.5,
-                    90.0F, 0.0F);
+            player.teleport(overworld, spawn.x, spawn.y, spawn.z, 90.0F, 0.0F);
             returned++;
         }
         if (returned > 0) {
@@ -1338,7 +1338,8 @@ public final class RoundManager {
             // The components may already be gone during a stop; the roster still works.
         }
 
-        BlockPos spawn = config().lobbySpawnPos();
+        net.minecraft.util.math.Vec3d spawn = ServerMapManager.get().lobbySpawn();
+        if (spawn == null) return;
         int returned = 0;
         for (ServerPlayerEntity player : minecraftServer.getPlayerManager().getPlayerList()) {
             if (player.isSpectator()) continue;
@@ -1349,8 +1350,7 @@ public final class RoundManager {
             // finalizeGame resets every online player to the map spawn a moment later; the
             // resident mark is what makes it skip this player.
             ServerMapManager.get().markLobbyResident(player.getUuid());
-            player.teleport(overworld, spawn.getX() + 0.5, spawn.getY(), spawn.getZ() + 0.5,
-                    90.0F, 0.0F);
+            player.teleport(overworld, spawn.x, spawn.y, spawn.z, 90.0F, 0.0F);
             returned++;
         }
         if (returned > 0) {

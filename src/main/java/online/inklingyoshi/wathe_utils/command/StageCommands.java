@@ -8,14 +8,10 @@ import dev.doctor4t.wathe.cca.GameWorldComponent;
 import net.minecraft.command.CommandSource;
 import net.minecraft.command.argument.IdentifierArgumentType;
 import net.minecraft.server.command.ServerCommandSource;
-import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.text.Text;
-import net.minecraft.util.Formatting;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Box;
-import net.minecraft.util.math.Vec3d;
 import online.inklingyoshi.wathe_utils.map.MapDefinition;
 import online.inklingyoshi.wathe_utils.map.MapServices;
 import online.inklingyoshi.wathe_utils.map.ServerMapManager;
@@ -27,9 +23,9 @@ import static net.minecraft.server.command.CommandManager.argument;
 import static net.minecraft.server.command.CommandManager.literal;
 
 /**
- * {@code /wathe_utils stage} configures the stage origin and {@code /wathe_utils paste}
- * re-stages a map by hand, outside a round. Both live under the root literal owned by
- * {@code WatheUtilsCommand}; Brigadier merges the two trees by name.
+ * {@code /wathe_utils paste} re-stages a map by hand, outside a round. The stage origin and the
+ * lobby geometry are not configurable: the lobby world supplies them (the Harpy Express yard and
+ * spawn), and the snapshot in {@code config} heals a world whose values a staged map overwrote.
  */
 public final class StageCommands {
     private static final int ADMIN_LEVEL = 2;
@@ -43,102 +39,11 @@ public final class StageCommands {
         ServerMapManager.get();
 
         root.register(literal("wathe_utils")
-                .then(literal("stage")
-                        .requires(source -> source.hasPermissionLevel(ADMIN_LEVEL))
-                        .executes(StageCommands::setStage))
-                .then(literal("lobby-area")
-                        .requires(source -> source.hasPermissionLevel(ADMIN_LEVEL))
-                        .then(argument("from", net.minecraft.command.argument.BlockPosArgumentType.blockPos())
-                                .then(argument("to", net.minecraft.command.argument.BlockPosArgumentType.blockPos())
-                                        .executes(StageCommands::setLobbyArea))))
-                .then(literal("lobby-spawn")
-                        .requires(source -> source.hasPermissionLevel(ADMIN_LEVEL))
-                        .executes(StageCommands::setLobbySpawn))
-                .then(literal("lobby-stock")
-                        .requires(source -> source.hasPermissionLevel(ADMIN_LEVEL))
-                        .executes(StageCommands::restoreStockLobby))
                 .then(literal("paste")
                         .requires(source -> source.hasPermissionLevel(ADMIN_LEVEL))
                         .then(argument("id", IdentifierArgumentType.identifier())
                                 .suggests(StageCommands::suggestMaps)
                                 .executes(StageCommands::paste))));
-    }
-
-    /**
-     * Records the caller's own block position as the stage origin. The stage is a single
-     * overworld location, so a source in another dimension or a console cannot place it.
-     */
-    private static int setStage(CommandContext<ServerCommandSource> context) {
-        ServerCommandSource source = context.getSource();
-        ServerPlayerEntity player = source.getPlayer();
-        if (player == null) {
-            source.sendError(Text.literal("Only a player standing in the overworld can set the stage origin."));
-            return 0;
-        }
-        if (source.getWorld() != source.getServer().getOverworld()) {
-            source.sendError(Text.literal("The stage origin must be set in the overworld."));
-            return 0;
-        }
-        BlockPos pos = player.getBlockPos();
-        ServerMapManager.get().setStageOrigin(pos);
-        source.sendFeedback(
-                () -> Text.literal("Stage origin set to " + format(pos)), true);
-        return 1;
-    }
-
-    /**
-     * Stores the lobby's play area from two block corners and persists it as the lobby
-     * snapshot, so the arena a round stages can never become the saved lobby geometry.
-     * Needed once after a world lost its original values to an autosave.
-     */
-    private static int setLobbyArea(CommandContext<ServerCommandSource> context) {
-        ServerCommandSource source = context.getSource();
-        BlockPos from = net.minecraft.command.argument.BlockPosArgumentType.getBlockPos(context, "from");
-        BlockPos to = net.minecraft.command.argument.BlockPosArgumentType.getBlockPos(context, "to");
-        // Block corners to an exclusive box: the block at "to" is included.
-        Box area = new Box(
-                Math.min(from.getX(), to.getX()), Math.min(from.getY(), to.getY()),
-                Math.min(from.getZ(), to.getZ()),
-                Math.max(from.getX(), to.getX()) + 1.0, Math.max(from.getY(), to.getY()) + 1.0,
-                Math.max(from.getZ(), to.getZ()) + 1.0);
-        if (!ServerMapManager.get().setLobbyPlayArea(area)) {
-            source.sendError(Text.literal("The server is not ready for a lobby snapshot."));
-            return 0;
-        }
-        source.sendFeedback(() -> Text.literal("Lobby play area set to "
-                + format(from) + " .. " + format(to) + " and saved.").formatted(Formatting.GREEN), true);
-        return 1;
-    }
-
-    /** Stores the caller's position as the lobby spawn and persists it with the snapshot. */
-    private static int setLobbySpawn(CommandContext<ServerCommandSource> context) {
-        ServerCommandSource source = context.getSource();
-        ServerPlayerEntity player = source.getPlayer();
-        if (player == null) {
-            source.sendError(Text.literal("Only a player can set the lobby spawn."));
-            return 0;
-        }
-        if (!ServerMapManager.get().setLobbySpawn(player.getPos(), player.getYaw(), player.getPitch())) {
-            source.sendError(Text.literal("The server is not ready for a lobby snapshot."));
-            return 0;
-        }
-        source.sendFeedback(() -> Text.literal("Lobby spawn set to " + format(player.getBlockPos())
-                + " and saved.").formatted(Formatting.GREEN), true);
-        return 1;
-    }
-
-    /** Restores the stock Harpy Express lobby geometry (play area, offset, spawn, spectator). */
-    private static int restoreStockLobby(CommandContext<ServerCommandSource> context) {
-        ServerCommandSource source = context.getSource();
-        if (!ServerMapManager.get().restoreStockHarpyLobby()) {
-            source.sendError(Text.literal("The server is not ready for a lobby snapshot."));
-            return 0;
-        }
-        source.sendFeedback(() -> Text.literal(
-                        "Lobby geometry restored to the stock Harpy Express values "
-                                + "(play area -140,118,-550.5..230,200,-520.5, offset 963,121,-175) and saved.")
-                .formatted(Formatting.GREEN), true);
-        return 1;
     }
 
     private static int paste(CommandContext<ServerCommandSource> context) {

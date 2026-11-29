@@ -22,14 +22,17 @@ the queue.
 
 ## Staging and resets
 
-- The stage origin is one overworld location; every paste builds there.
+- Maps are built around the lobby's own play area (the Harpy Express yard); the anchor is an
+  explicit `/wathe_utils paste-anchor` if one is recorded, otherwise one block above that floor
+  at its centre. There is no stage-origin command.
 - `/wathe_utils paste <map>` builds a map without starting a round, which is how you check a
   map's geometry.
 - `/wathe_utils unstage` clears the staged map and restores the lobby's own variables.
 - The map's own play area, spawn, time and effect are written into Wathe's component when it
   is pasted; the lobby values are snapshotted first and restored at the end of the round.
 - Never save the world while a map is staged and the lobby is empty: use
-  `/wathe_utils unstage` first, or stop the round.
+  `/wathe_utils unstage` first, or stop the round. If a save did capture the arena, the
+  snapshot in `config/wathe_utils-lobby-snapshot.json` restores the lobby at the next start.
 
 ## Diagnostics
 

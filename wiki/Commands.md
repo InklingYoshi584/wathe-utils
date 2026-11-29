@@ -28,13 +28,12 @@ Permission level 2 means operator. Player commands work for everyone.
 
 | Command | Effect |
 | --- | --- |
-| `/wathe_utils stage` | Record your block position as the stage origin |
 | `/wathe_utils paste <map>` | Paste a map into the stage area without starting a round |
 | `/wathe_utils paste-anchor [pos]` | Record the paste anchor of the staged map |
 | `/wathe_utils unstage` | Clear the staged map and restore the lobby's own variables |
-| `/wathe_utils lobby-area <from> <to>` | Record the lobby ready area |
-| `/wathe_utils lobby-spawn` | Record the lobby spawn |
-| `/wathe_utils lobby-stock` | Restore the stock Harpy Express lobby geometry |
+
+The stage origin and the lobby geometry are not configured by command: they come from the lobby
+world itself (the Harpy Express yard, spawn and ready area).
 
 ## Editor (op)
 

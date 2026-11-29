@@ -1,5 +1,14 @@
 # Changelog
 
+## [Unreleased]
+
+### Removed
+- `/wathe_utils stage`, `lobby-area`, `lobby-spawn` and `lobby-stock`, plus the `stageOrigin`
+  and `lobbySpawn` config keys. The lobby world already carries the Harpy Express yard, ready
+  area and spawn, and the lobby snapshot restores them if a staged map was saved over them, so
+  the four commands only offered a way to break a working lobby. The paste anchor is still
+  `/wathe_utils paste-anchor`; `/lobby` and the round-end return now use the lobby's own spawn.
+
 ## [0.1.0] — 2026-11-29
 
 First release, for Minecraft 1.21.1 / Fabric / Wathe 1.4.1-1.21.1.

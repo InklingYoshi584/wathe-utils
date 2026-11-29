@@ -161,16 +161,11 @@ public final class ServerMapManager implements MapManager {
         return INSTANCE;
     }
 
-    @Override
-    public BlockPos stageOrigin() {
-        return WatheUtilsServerConfig.get().stageOriginPos();
-    }
-
     /**
      * The world's paste anchor: a structure's minimum X and Y land at {@code x}/{@code y},
-     * and its wheel Z centre lands at {@code z}. An explicit component wins; then the stage
-     * origin recorded with {@code /wathe_utils stage}; otherwise the lobby play area supplies
-     * a default one block above its floor and at its centre. Null only when none exists.
+     * and its wheel Z centre lands at {@code z}. An explicit component wins; otherwise the
+     * lobby play area supplies a default one block above its floor and at its centre. Null
+     * only when neither exists.
      */
     public BlockPos pasteAnchor() {
         MinecraftServer minecraftServer = server;
@@ -180,8 +175,6 @@ public final class ServerMapManager implements MapManager {
                 return component.anchor();
             }
         }
-        BlockPos stage = stageOrigin();
-        if (stage != null) return stage;
         Box yard = lobbyPlayArea();
         if (yard == null) return null;
         return new BlockPos(
@@ -321,11 +314,19 @@ public final class ServerMapManager implements MapManager {
         return areas == null ? null : areas.getPlayArea();
     }
 
-    @Override
-    public void setStageOrigin(BlockPos pos) {
-        WatheUtilsServerConfig.get().setStageOrigin(pos);
-        WatheUtilsServerConfig.save();
-        WatheUtils.LOGGER.info("Stage origin set to {} {} {}", pos.getX(), pos.getY(), pos.getZ());
+    /**
+     * The lobby spawn players return to: the persisted snapshot when it holds one, else
+     * Wathe's live value from the lobby world (the Harpy Express spawn). Null before the
+     * overworld exists.
+     */
+    public Vec3d lobbySpawn() {
+        if (savedSpawnPos == null) {
+            loadLobbySnapshot();
+        }
+        if (savedSpawnPos != null) return savedSpawnPos.pos;
+        MapVariablesWorldComponent areas = liveComponent();
+        MapVariablesWorldComponent.PosWithOrientation live = areas == null ? null : areas.getSpawnPos();
+        return live == null ? null : live.pos;
     }
 
     /** Why the last {@link #paste(MapDefinition)} failed, or null when it succeeded. */
@@ -391,7 +392,7 @@ public final class ServerMapManager implements MapManager {
         BlockPos origin = pasteOrigin(map.variables(), tag, size);
         if (origin == null) {
             return fail(map.id().toString(),
-                    "the lobby play area is unknown; set it with /wathe_utils lobby-stock or lobby-area first");
+                    "the lobby play area is unknown; the lobby world must carry its wathe:mapvariables");
         }
         cachedOriginMapId = map.id();
         cachedOrigin = origin;
@@ -932,74 +933,11 @@ public final class ServerMapManager implements MapManager {
         }
     }
 
-    /**
-     * Admin entry point: stores the lobby play area and persists it in the lobby snapshot.
-     * Also applied to the live component so the lobby is correct without waiting for a
-     * round to end.
-     */
-    public boolean setLobbyPlayArea(Box area) {
-        MapVariablesWorldComponent areas = liveComponent();
-        if (areas == null || area == null) return false;
-        captureMissingLobbyFields(areas);
-        savedPlayArea = area;
-        invalidateOriginCache();
-        areas.setPlayArea(area);
-        areas.sync();
-        saveLobbySnapshot();
-        return true;
-    }
-
-    /** Admin entry point: stores the lobby spawn position and persists the lobby snapshot. */
-    public boolean setLobbySpawn(Vec3d pos, float yaw, float pitch) {
-        MapVariablesWorldComponent areas = liveComponent();
-        if (areas == null || pos == null) return false;
-        captureMissingLobbyFields(areas);
-        MapVariablesWorldComponent.PosWithOrientation spawn =
-                new MapVariablesWorldComponent.PosWithOrientation(pos, yaw, pitch);
-        savedSpawnPos = spawn;
-        areas.setSpawnPos(spawn);
-        areas.sync();
-        saveLobbySnapshot();
-        return true;
-    }
-
-    /**
-     * Restores the stock Harpy Express lobby geometry, read from the shipped world's
-     * {@code wathe:mapvariables}: play area (-140,118,-550.5)..(230,200,-520.5), offset
-     * (963,121,-175), spawn (-872.5,0,-323) facing east, spectator (-68,133,-535.5) facing
-     * west and slightly down. Used to repair a world whose values a staged map overwrote.
-     */
-    public boolean restoreStockHarpyLobby() {
-        MapVariablesWorldComponent areas = liveComponent();
-        if (areas == null) return false;
-        savedPlayArea = new Box(-140.0, 118.0, -550.5, 230.0, 200.0, -520.5);
-        invalidateOriginCache();
-        savedPlayAreaOffset = new Vec3i(963, 121, -175);
-        savedSpawnPos = new MapVariablesWorldComponent.PosWithOrientation(
-                new Vec3d(-872.5, 0.0, -323.0), 90.0F, 0.0F);
-        savedSpectatorSpawn = new MapVariablesWorldComponent.PosWithOrientation(
-                new Vec3d(-68.0, 133.0, -535.5), -90.0F, 15.0F);
-        areas.setPlayArea(savedPlayArea);
-        areas.setPlayAreaOffset(savedPlayAreaOffset);
-        areas.setSpawnPos(savedSpawnPos);
-        areas.setSpectatorSpawnPos(savedSpectatorSpawn);
-        areas.sync();
-        saveLobbySnapshot();
-        return true;
-    }
-
     private MapVariablesWorldComponent liveComponent() {
         MinecraftServer current = server;
         ServerWorld overworld = current == null ? null : current.getOverworld();
         if (overworld == null) return null;
         return MapVariablesWorldComponent.KEY.get(overworld);
-    }
-
-    private void captureMissingLobbyFields(MapVariablesWorldComponent areas) {
-        if (savedSpawnPos == null) savedSpawnPos = areas.getSpawnPos();
-        if (savedSpectatorSpawn == null) savedSpectatorSpawn = areas.getSpectatorSpawnPos();
-        if (savedPlayArea == null) savedPlayArea = areas.getPlayArea();
-        if (savedPlayAreaOffset == null) savedPlayAreaOffset = areas.getPlayAreaOffset();
     }
 
     /** Restores the lobby geometry a previous session left staged in the world component. */

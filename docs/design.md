@@ -236,8 +236,9 @@ stateDiagram-v2
   the map is unstaged—at round end, by `/wathe_utils unstage`, and at shutdown—so an
   autosave can never persist the arena as the lobby. The snapshot holds variables only.
   Every paste first clears the whole lobby play area, so a round shows only the staged map
-  and none of the scenery or the previous map. `/wathe_utils lobby-stock` is the only
-  manual way back to the stock Harpy Express geometry.
+  and none of the scenery or the previous map. There is no command to set or restore the
+  geometry: the lobby world carries it, and the snapshot heals a world a staged map
+  overwrote.
 - Storage: one NBT file per map at `data/<ns>/wathe_utils/maps/<id>.nbt`, format 3. It
   contains `format`, `meta` (name, author, iconBorderColor, textColor, fallbackColor, icon
   bytes, background bytes, blurhash, and the static/legacy flags only imported or stock
@@ -499,15 +500,12 @@ stateDiagram-v2
 ## 13. Commands
 
 - Admin (`op level 2`, configurable):
-  `/wathe_utils forcestart [<mode>]|stop|skip|map <id>|map enable <id>|map disable <id>|map toggle <id>|map list|reload|config|editor [open]|stage|bind [<x> <y> <z>]|unbind|pos1|pos2|anchor arrival|scankeys`
-- `/wathe_utils lobby-area <from> <to>` (op 2) stores the lobby's play area and
-  `/wathe_utils lobby-spawn` (op 2, player) stores the lobby spawn; both write the lobby
-  snapshot (`config/wathe_utils-lobby-snapshot.json`). `/wathe_utils lobby-stock` (op 2)
-  restores the shipped Harpy Express geometry instead: play area
-  `(-140,118,-550.5)..(230,200,-520.5)`, offset `(963,121,-175)`, spawn `(-872.5,0,-323)`
-  yaw 90, spectator `(-68,133,-535.5)` yaw -90 pitch 15, all read from the stock world's
-  `wathe:mapvariables`. Needed once when a world's original lobby geometry was lost to an
-  autosave taken while a map was staged.
+  `/wathe_utils forcestart [<mode>]|stop|skip|map <id>|map enable <id>|map disable <id>|map toggle <id>|map list|reload|config|editor [open]|bind [<x> <y> <z>]|unbind|pos1|pos2|anchor arrival|scankeys`
+- The lobby geometry is not a command surface. The paste anchor is
+  `/wathe_utils paste-anchor [<pos>]`; the ready area, play area, spawn and spectator point
+  come from the lobby world's `wathe:mapvariables` (the Harpy Express values), and a copy in
+  `config/wathe_utils-lobby-snapshot.json` restores them if a staged map's variables were
+  saved into the world.
 - `/wathe_utils map list` prints one row per map with a clickable `[ON]`/`[OFF]` token;
   clicking it runs `/wathe_utils map toggle <id>`, which flips the state, saves the config
   and prints the refreshed row, so toggling never needs the id typed out.
@@ -634,18 +632,14 @@ Checked against `doctor4t/Wathe` open issues on 2026-11-22:
 Commands, all using the shared `/wathe_utils` root registered through Fabric's
 `CommandRegistrationCallback` so they survive a vanilla `/reload`:
 
-- `/wathe_utils stage` — records the executing player's block position as the configured
-  stage origin (overworld only). The paste anchor is chosen in this order: an explicit
-  `/wathe_utils paste-anchor` component, then this configured stage origin, then a default one
-  block above the lobby play area's floor at its Z centre. The map's `pasteOffset` is added on
-  top of whichever wins.
+- `/wathe_utils paste-anchor [<pos>]` — records the paste anchor. The anchor is chosen in this
+  order: the explicit anchor component, then a default one block above the lobby play area's
+  floor at its Z centre. The map's `pasteOffset` is added on top. The former
+  `/wathe_utils stage` and `/wathe_utils lobby-area|lobby-spawn|lobby-stock` commands are
+  removed (2026-11-29): the lobby world supplies the geometry, one stock Harpy Express lobby is
+  what servers run, and the lobby snapshot already repairs a world a staged map overwrote.
 - `/wathe_utils paste <id>` — pastes and applies variables outside a round; disabled maps
   paste too. Refused while the lobby play area is unknown.
-- `/wathe_utils lobby-area <from> <to>`, `/wathe_utils lobby-spawn`,
-  `/wathe_utils lobby-stock` — store the lobby's play area/spawn or restore the shipped
-  Harpy Express geometry (play area `-140,118,-550.5..230,200,-520.5`, offset
-  `963,121,-175`, spawn `-872.5,0,-323`, spectator `-68,133,-535.5`), all persisted in the
-  lobby snapshot.
 - `/wathe_utils map save|enable|disable|list` — the map id argument is an
   `IdentifierArgumentType`; an unqualified id resolves in the configured map namespace.
 - `/wathe_utils bind [<x> <y> <z>]` / `unbind` — op 2, player only, wand in either hand;
