@@ -130,6 +130,9 @@ public class ReadyItem extends Item {
             actionBar(player, "The spectator spawn is not set.", true);
             return;
         }
+        // Going back to the map ends the lobby release, so the round loop counts them again.
+        online.inklingyoshi.wathe_utils.map.ServerMapManager.get()
+                .clearLobbyResident(player.getUuid());
         player.changeGameMode(GameMode.SPECTATOR);
         player.teleport(overworld, spawn.pos.x, spawn.pos.y, spawn.pos.z, spawn.yaw, spawn.pitch);
     }
