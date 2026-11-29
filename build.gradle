@@ -12,11 +12,6 @@ loom {
 			// The default 2 GiB heap ran out while decoding a large map image; the extra headroom
 			// costs little on this machine and keeps the editor usable.
 			vmArg "-Xmx4G"
-			// NativeImage.read allocates the whole file on LWJGL's per-thread memory stack,
-			// which defaults to 64 KiB; any real screenshot overflows it with
-			// "OutOfMemoryError: Out of stack space" rather than a heap error. This is off-heap,
-			// and it has to exceed the picker's 16 MiB source cap.
-			vmArg "-Dorg.lwjgl.system.stackSize=33554432"
 		}
 	}
 }

@@ -40,7 +40,10 @@ import online.inklingyoshi.wathe_utils.network.UploadMapImageC2SPayload;
 import online.inklingyoshi.wathe_utils.screen.MapEditorScreenHandler;
 import org.lwjgl.glfw.GLFW;
 
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import javax.imageio.ImageIO;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -806,14 +809,16 @@ public final class MapEditorScreen extends HandledScreen<MapEditorScreenHandler>
         }
         NativeImage image;
         try {
-            image = NativeImage.read(png);
+            image = decodePng(png);
         } catch (IOException | RuntimeException e) {
             setStatus("Could not read that PNG.", false);
             return;
         } catch (OutOfMemoryError e) {
-            // LWJGL allocates the file on a fixed-size per-thread stack; too large an image
-            // would otherwise take the whole client down.
             setStatus("That image is too large to decode.", false);
+            return;
+        }
+        if (image == null) {
+            setStatus("Could not read that PNG.", false);
             return;
         }
         if (image.getWidth() < 16 || image.getHeight() < 16) {
@@ -822,6 +827,25 @@ public final class MapEditorScreen extends HandledScreen<MapEditorScreenHandler>
             return;
         }
         client.setScreen(new CropScreen(this, kind, image));
+    }
+
+    /**
+     * Decodes PNG bytes into a {@link NativeImage} through {@code ImageIO}. Minecraft's own
+     * {@code NativeImage.read} allocates the whole file on LWJGL's per-thread memory stack,
+     * which is a fixed 64 KiB unless the player passes a JVM flag, so any real screenshot
+     * crashed the client with "Out of stack space"; this path never touches that stack.
+     */
+    private static NativeImage decodePng(byte[] png) throws IOException {
+        BufferedImage decoded = ImageIO.read(new ByteArrayInputStream(png));
+        if (decoded == null) return null;
+        NativeImage image = new NativeImage(decoded.getWidth(), decoded.getHeight(), false);
+        for (int y = 0; y < decoded.getHeight(); y++) {
+            for (int x = 0; x < decoded.getWidth(); x++) {
+                // NativeImage wants ARGB in that byte order; getRGB already returns it.
+                image.setColor(x, y, decoded.getRGB(x, y));
+            }
+        }
+        return image;
     }
 
     /** Re-encodes the preview from a 32x24 downsample of the server's background PNG. */
