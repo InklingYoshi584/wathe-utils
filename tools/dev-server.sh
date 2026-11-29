@@ -80,11 +80,16 @@ start_server() {
     : > "$LOG"
     rm -rf "$ROOT/run/.fabric/processedMods"
     local args="$ROOT/build/loom-cache/argFiles/runServer"
-    # The fast path only runs compiled classes; if any source is newer than the last build it
-    # would serve stale code, so Gradle takes over in that case.
+    # The fast path only runs compiled classes; if a source file is newer than the newest
+    # compiled class it would serve stale code, so Gradle takes over in that case. Comparing
+    # the newest files matters: a directory's mtime does not move when a file inside changes.
     local fresh="no"
-    if [[ -d "$ROOT/build/classes/java/main" ]] \
-        && [[ -z "$(find "$ROOT/src/main" -newer "$ROOT/build/classes/java/main" -print -quit)" ]]; then
+    local newest_class newest_src
+    newest_class="$(find "$ROOT/build/classes/java/main" -name '*.class' -printf '%T@\n' 2>/dev/null \
+        | sort -n | tail -n 1)"
+    newest_src="$(find "$ROOT/src/main" -type f -printf '%T@\n' 2>/dev/null | sort -n | tail -n 1)"
+    if [[ -n "$newest_class" && -n "$newest_src" ]] \
+        && awk -v c="$newest_class" -v s="$newest_src" 'BEGIN { exit !(c >= s) }'; then
         fresh="yes"
     fi
     if [[ -f "$args" && "$fresh" == "yes" && "${1:-}" != "--gradle" ]]; then
