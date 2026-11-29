@@ -561,8 +561,8 @@ public final class ServerMapManager implements MapManager {
     }
 
     /**
-     * Puts the map's time preset into the world and Wathe's train sky. The warmup uses it too,
-     * so the arena is staged under the map's own lighting.
+     * Puts the map's time preset into the world and Wathe's train sky; the round start uses it
+     * so a night map really runs at night.
      */
     public void applyTimeOfDay(MapVariables variables) {
         MinecraftServer current = server;

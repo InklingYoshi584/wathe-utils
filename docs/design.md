@@ -267,9 +267,10 @@ stateDiagram-v2
   included, is Day; other values pick the nearest preset, ties to the earlier one);
   applying it sets both the world time and Wathe's train sky
   (`TrainWorldComponent.TimeOfDay` = DAY / SUNDOWN / NIGHT), and the lobby reset returns
-  both to Day. The warmup uses the map's own preset: the scene is applied at the paste and
-  its time comes with it, so a night map is staged in its night lighting. The paste origin
-  is the world's
+  both to Day. The warmup is always staged in daylight, whatever the map presets, so
+  players load into a lit arena; the map's own preset takes over when the round starts,
+  applied again after Wathe initializes because the effect sets the clock itself. The paste
+  origin is the world's
   paste anchor plus `variables.pasteOffset`: structure minimum X and Y map to the anchor's
   X and Y, and the `wathe:wheel` Z centre (or the middle of the depth when there are no
   wheels) maps to the anchor's Z. The anchor is stored per world in the `wathe_utils:paste_anchor` CCA
@@ -282,10 +283,13 @@ stateDiagram-v2
   to the paste origin (anchor plus `pasteOffset`).
 - `variables.mapEffect` is the map's motion: `wathe:generic` keeps the train still, a
   Harpy Express effect runs it (the client slides the scenery, and `TrainDoorBlock` locks
-  steel doors while the train speed is non-zero). A moving effect never jams doors itself —
-  the mod answers Wathe's `AllowPlayerOpenLockedDoor` event so players can still open the
-  train's doors — and `variables.steelDoorsLocked` is only applied to still maps. The editor
-  exposes both as
+  steel doors while the train speed is non-zero). The effect is applied from the warmup, so
+  the arena already looks and behaves like the round, and a moving scene has its steel
+  doors jammed at the staging; wood and glass doors (`SmallDoorBlock`, which shares the same
+  door block entity) are never jammed. The mod answers Wathe's `AllowPlayerOpenLockedDoor`
+  event so players can open the train's doors only once the round is really running, and
+  `variables.steelDoorsLocked` jams the steel doors of a still map. The editor exposes both
+  as
   cycle buttons on the Map tab, next to the time preset: motion (still / train) and doors
   (open / locked).
 - `static: true` maps are already built in the world: no structure, no paste, only
@@ -404,11 +408,13 @@ stateDiagram-v2
   region is loaded.
 - Warmup is safe: no damage, no drops, no PvP; a player below the play area is teleported
   back to the arrival point. Wathe's out-of-bounds elimination only runs after the start.
-- Train speed belongs to Wathe: the map effect sets it when a round starts and Wathe's own
-  configuration decides how fast the train runs. The round manager only stops the train when a
-  round ends, so the lobby never inherits a moving scene. Earlier builds forced the speed to
-  zero because the Harpy Express motion filled the arrival cell and suffocated whoever stood
-  there; that override is gone.
+- Train speed belongs to Wathe: the map effect sets it, the same effect runs from the
+  warmup so the staged train already moves, and Wathe's own configuration decides how fast
+  it runs. The round manager picks the effect variant that matches the map's time preset,
+  because Wathe ships a day, sundown and night variant of each sky effect, and only stops
+  the train when a round ends, so the lobby never inherits a moving scene. Earlier builds
+  forced the speed to zero because the Harpy Express motion filled the arrival cell and
+  suffocated whoever stood there; that override is gone.
 - Lobby Residents are excluded from the base initializer's forced-spectator loop and from
   the finalize reset loop, so a running game never touches them.
 - `/reload` is allowed at any time; a map disappearing mid-vote cancels the vote.
