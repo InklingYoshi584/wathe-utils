@@ -80,7 +80,14 @@ start_server() {
     : > "$LOG"
     rm -rf "$ROOT/run/.fabric/processedMods"
     local args="$ROOT/build/loom-cache/argFiles/runServer"
-    if [[ -f "$args" && "${1:-}" != "--gradle" ]]; then
+    # The fast path only runs compiled classes; if any source is newer than the last build it
+    # would serve stale code, so Gradle takes over in that case.
+    local fresh="no"
+    if [[ -d "$ROOT/build/classes/java/main" ]] \
+        && [[ -z "$(find "$ROOT/src/main" -newer "$ROOT/build/classes/java/main" -print -quit)" ]]; then
+        fresh="yes"
+    fi
+    if [[ -f "$args" && "$fresh" == "yes" && "${1:-}" != "--gradle" ]]; then
         # Direct launch: Gradle only built the classpath, the JVM starts in a second or two.
         # Gradle starts the game with run/ as the working directory; the direct launch has to
         # do the same or the server looks for eula.txt and the world in the project root.
