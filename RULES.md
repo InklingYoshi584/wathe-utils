@@ -23,13 +23,15 @@ jar (above) and list archive members with `zipfile` instead; reach for bytecode 
 classes the question is actually about.
 
 For readable source of Wathe alone (361 classes, about two seconds, under 2 GiB), run the
-Vineflower jar from the Gradle cache on the remapped jar:
+Vineflower jar from the Gradle cache on the remapped jar. Write the output under
+`~/.local/share/wathe-utils/`, never `/tmp`, which the system clears:
 
 ```sh
+mkdir -p ~/.local/share/wathe-utils/wathe-1.4.1-src
 $HOME/.local/jdk21/bin/java -Xmx1500m -jar \
   "$(ls ~/.gradle/caches/modules-2/files-2.1/org.vineflower/vineflower/1.11.1/*/vineflower-1.11.1.jar)" \
   -dgs=1 .gradle/loom-cache/remapped_mods/remapped/maven/modrinth/wathe-652de5e3/1.4.1-1.21.1/wathe-652de5e3-1.4.1-1.21.1.jar \
-  /tmp/wathe-src
+  ~/.local/share/wathe-utils/wathe-1.4.1-src
 ```
 
 The output keeps intermediary names (`class_761`), which is still readable next to the
