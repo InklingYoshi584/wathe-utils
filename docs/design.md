@@ -289,8 +289,9 @@ stateDiagram-v2
 - `variables.mapEffect` is the map's motion: `wathe:generic` keeps the train still, a
   Harpy Express effect runs it (the client slides the scenery, and `TrainDoorBlock` locks
   steel doors while the train speed is non-zero). The effect is applied from the warmup, so
-  the arena already looks and behaves like the round, and a moving scene has its steel
-  doors jammed at the staging; wood and glass doors (`SmallDoorBlock`, which shares the same
+  the arena already looks and behaves like the round; the steel doors keep whatever state the
+  paste gave them while players board, and the scene's door rule is applied once Wathe really
+  starts the round; wood and glass doors (`SmallDoorBlock`, which shares the same
   door block entity) are never jammed. The mod answers Wathe's `AllowPlayerOpenLockedDoor`
   event so players can open the train's doors only once the round is really running, and
   `variables.steelDoorsLocked` jams the steel doors of a still map. Whether a steel door
