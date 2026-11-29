@@ -33,6 +33,9 @@ public final class LobbyHudRenderer {
      */
     private static final int WELCOME_TICKS = 280;
 
+    /** Ticks over which the alive line fades in as the welcome black screen ends. */
+    private static final int FADE_TICKS = 20;
+
     /**
      * Vertical offset of the alive line during a round. Wathe's timer owns the top-centre
      * slot (its TimeRenderer draws the digits there), so the counter sits just below it
@@ -83,8 +86,9 @@ public final class LobbyHudRenderer {
         String phase = LobbyClientState.phase();
         if ("RUNNING".equals(phase)) {
             // The role card owns the screen for the first moments of the round; the alive
-            // line joins once that black banner is gone.
-            if (runningTicks <= WELCOME_TICKS) {
+            // line fades in as that black banner goes away, over the last FADE_TICKS of it.
+            int fadeStart = WELCOME_TICKS - FADE_TICKS;
+            if (runningTicks <= fadeStart) {
                 matrices.pop();
                 return;
             }
@@ -94,9 +98,11 @@ public final class LobbyHudRenderer {
                 matrices.pop();
                 return;
             }
+            float progress = Math.min(1.0F, (runningTicks - fadeStart) / (float) FADE_TICKS);
+            int alpha = Math.round(255.0F * progress);
             drawCentered(context, renderer,
                     Text.translatable("hud.wathe_utils.phase.running", LobbyClientState.alive()),
-                    ALIVE_LINE_Y, WHITE);
+                    ALIVE_LINE_Y, (alpha << 24) | 0x00FFFFFF);
             matrices.pop();
             return;
         }
