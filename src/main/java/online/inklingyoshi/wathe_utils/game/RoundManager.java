@@ -1509,6 +1509,9 @@ public final class RoundManager {
         for (ServerPlayerEntity player : current.getPlayerManager().getPlayerList()) {
             if (game.getRole(player) == null) continue;
             if (GameFunctions.isPlayerEliminated(player)) continue;
+            // A player who asked for the lobby is alive in the world but out of the round,
+            // so the HUD must not count them among the survivors.
+            if (ServerMapManager.get().isLobbyResident(player.getUuid())) continue;
             alive++;
         }
         return alive;

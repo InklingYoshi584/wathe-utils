@@ -31,10 +31,9 @@ server_pid() {
 }
 
 stop_server() {
+    local force="${1:-}"
     local pid
     pid="$(server_pid)"
-    # The launcher and the JVM it starts are separate processes; killing only the launcher
-    # leaves the world open and the next start reports "already running".
     local pids="$pid $(pgrep -f 'fabric.dli.env=server' | tr '\n' ' ')"
     if [[ -z "${pids// /}" ]]; then
         echo "not running"
@@ -42,22 +41,29 @@ stop_server() {
         return 0
     fi
     for pid in $pids; do
-        kill "$pid" 2>/dev/null || true
+        if [[ "$force" == "--force" ]]; then
+            kill -9 "$pid" 2>/dev/null || true
+        else
+            kill "$pid" 2>/dev/null || true
+        fi
     done
-    for _ in $(seq 1 40); do
-        local alive=""
-        for pid in $pids; do
-            kill -0 "$pid" 2>/dev/null && alive="$alive $pid"
+    if [[ "$force" != "--force" ]]; then
+        # Five seconds is plenty for a save-less dev server; waiting longer just annoys.
+        for _ in $(seq 1 10); do
+            local alive=""
+            for pid in $pids; do
+                kill -0 "$pid" 2>/dev/null && alive="$alive $pid"
+            done
+            [[ -z "$alive" ]] && break
+            sleep 0.5
         done
-        [[ -z "$alive" ]] && break
-        sleep 0.5
-    done
-    for pid in $pids; do
-        kill -0 "$pid" 2>/dev/null && kill -9 "$pid" 2>/dev/null || true
-    done
-    for _ in $(seq 1 40); do
+        for pid in $pids; do
+            kill -0 "$pid" 2>/dev/null && kill -9 "$pid" 2>/dev/null || true
+        done
+    fi
+    for _ in $(seq 1 20); do
         [[ -e "$LOCK" ]] || break
-        sleep 0.25
+        sleep 0.1
     done
     rm -f "$PIDFILE"
     echo "stopped"
@@ -72,10 +78,21 @@ start_server() {
     fi
     cd "$ROOT"
     : > "$LOG"
-    # Detached on purpose: the caller gets its prompt back at once, and readiness is checked
-    # separately with `wait`. Gradle keeps the JVM in its own process group, so the console
-    # closing does not take the server with it.
-    setsid ./gradlew runServer --console=plain >>"$LOG" 2>&1 < /dev/null &
+    rm -rf "$ROOT/run/.fabric/processedMods"
+    local args="$ROOT/build/loom-cache/argFiles/runServer"
+    if [[ -f "$args" && "${1:-}" != "--gradle" ]]; then
+        # Direct launch: Gradle only built the classpath, the JVM starts in a second or two.
+        # Gradle starts the game with run/ as the working directory; the direct launch has to
+        # do the same or the server looks for eula.txt and the world in the project root.
+        ( cd "$ROOT/run" && exec setsid "$JAVA_HOME/bin/java" \
+            -Dfabric.dli.config="$ROOT/.gradle/loom-cache/launch.cfg" \
+            -Dfabric.dli.env=server \
+            -Dfabric.dli.main=net.fabricmc.loader.impl.launch.knot.KnotServer \
+            -Dfile.encoding=UTF-8 \
+            @"$args" net.fabricmc.devlaunchinjector.Main nogui ) >>"$LOG" 2>&1 < /dev/null &
+    else
+        setsid ./gradlew runServer --console=plain >>"$LOG" 2>&1 < /dev/null &
+    fi
     pid=$!
     echo "$pid" > "$PIDFILE"
     disown "$pid" 2>/dev/null || true
@@ -107,9 +124,9 @@ wait_server() {
 }
 
 case "${1:-status}" in
-    start) start_server ;;
+    start) start_server "${2:-}" ;;
     stop) stop_server ;;
-    restart) stop_server && start_server ;;
+    restart) stop_server "${2:-}" && start_server "${2:-}" ;;
     wait) wait_server ;;
     status)
         pid="$(server_pid)"

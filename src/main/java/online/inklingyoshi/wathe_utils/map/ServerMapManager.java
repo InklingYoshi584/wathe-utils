@@ -665,7 +665,9 @@ public final class ServerMapManager implements MapManager {
 
     /** Marks a player as living in the lobby rather than in the round. */
     public void markLobbyResident(java.util.UUID playerId) {
-        if (playerId != null) lobbyResidents.add(playerId);
+        if (playerId != null && lobbyResidents.add(playerId)) {
+            WatheUtils.LOGGER.info("Lobby resident marked: {}", playerId);
+        }
     }
 
     /** Whether this player asked for the lobby during the current round. */
@@ -675,7 +677,9 @@ public final class ServerMapManager implements MapManager {
 
     /** Forgets the lobby release, e.g. when the player queues for the next round. */
     public void clearLobbyResident(java.util.UUID playerId) {
-        if (playerId != null) lobbyResidents.remove(playerId);
+        if (playerId != null && lobbyResidents.remove(playerId)) {
+            WatheUtils.LOGGER.info("Lobby resident cleared: {}", playerId);
+        }
     }
 
     /** Whether the staged map uses a moving train effect. */
