@@ -521,6 +521,16 @@ public final class WatheUtilsCommand {
         source.sendFeedback(() -> Text.literal(
                 "pasteAnchor=" + (pasteAnchor == null ? "unknown" : position(pasteAnchor))
                         + " " + ServerMapManager.get().steelDoorSummary()), false);
+        if (MapServices.isInstalled()) {
+            MapPool pool = MapServices.pool();
+            StringBuilder listing = new StringBuilder("pool=");
+            for (MapDefinition definition : pool.all()) {
+                listing.append(definition.id()).append(pool.enabled().contains(definition)
+                        ? "(on) " : "(off) ");
+            }
+            String text = listing.toString().trim();
+            source.sendFeedback(() -> Text.literal(text), false);
+        }
         return 1;
     }
 
