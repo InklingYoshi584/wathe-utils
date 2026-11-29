@@ -770,6 +770,11 @@ public final class MapEditorScreen extends HandledScreen<MapEditorScreenHandler>
 
     private void chooseImage(int kind) {
         String typed = imagePathBox == null ? "" : imagePathBox.getText().trim();
+        // A shell habit: "~/Pictures/shot.png" is not a literal path, so the home directory
+        // has to be substituted before Path.of sees it.
+        if (typed.equals("~") || typed.startsWith("~/") || typed.startsWith("~\\")) {
+            typed = System.getProperty("user.home") + typed.substring(1);
+        }
         Consumer<byte[]> onPng = png -> openCrop(kind, png);
         Consumer<String> onUnavailable = message -> {
             setStatus("Image unavailable: " + message
