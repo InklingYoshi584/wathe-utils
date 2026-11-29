@@ -64,10 +64,11 @@ lobby resident. If those values differ, report them with the version.
 
 ## An older Wathe refuses to load the mod
 
-Intended. The manifest pins `wathe =1.4.1-1.21.1`, so Wathe 1.4.0 or any 1.3.x jar is rejected
-with an incompatibility line naming `wathe_utils`. Only 1.4.1 is built and tested against this mod,
-and the bytecode patches assume its internals. Update Wathe to 1.4.1-1.21.1; do not edit the
-manifest to force an older jar.
+Intended. The manifest pins `wathe =1.4.1-1.21.1` and `wathe` is a hard dependency, so the launch
+stops on an "Incompatible mods found" screen naming `wathe_utils` — the server does not come up
+without this mod's dependency satisfied. Only 1.4.1 is built and tested against it, and the
+bytecode patches assume its internals. Update Wathe to 1.4.1-1.21.1; do not edit the manifest to
+force an older jar.
 
 ## Reporting a problem
 
