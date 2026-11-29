@@ -27,8 +27,9 @@ targeted mixins are used.
 ```mermaid
 stateDiagram-v2
     [*] --> IDLE
-    IDLE --> COOLDOWN: effective ready >= effective vote threshold
+    IDLE --> COOLDOWN: ready >= threshold, an enabled map exists
     COOLDOWN --> VOTING: idle cooldown ends / skip
+    COOLDOWN --> PASTING: idle cooldown ends with a single enabled map (no ballot)
     COOLDOWN --> IDLE: ready drops below the minimum
     VOTING --> VOTING: ready/quit/change vote
     VOTING --> IDLE: ready drops below the minimum / candidate lost
@@ -45,10 +46,11 @@ stateDiagram-v2
   phase.
 - `IDLE` waits for effective readiness; once the effective ready count reaches the
   effective vote threshold (`max(2, voteMinPlayers)` raised to the smallest `minPlayers`
-  in the mode pool) with map services installed, at least two enabled maps and the lobby
-  enabled, the lobby enters `COOLDOWN` for `idleCooldownSeconds` (at least 1s). The
+  in the mode pool), map services are installed, at least one map is enabled and the lobby
+  is enabled, the lobby enters `COOLDOWN` for `idleCooldownSeconds` (at least 1s). The
   cooldown is the last window in which players may leave the queue; joining stays possible
-  during the vote.
+  during the vote. A single enabled map has nothing to vote between: the cooldown goes
+  straight to `PASTING` with that map and a mode sampled from the pool.
 - `VOTING` runs for `voteSeconds`. The ballot closes into `PASTING` when the timer ends,
   `skip` is used or an op `forcestart` closes it; the ready count dropping below the vote
   minimum, a candidate map disappearing, map services being lost or a roster the mode pool
