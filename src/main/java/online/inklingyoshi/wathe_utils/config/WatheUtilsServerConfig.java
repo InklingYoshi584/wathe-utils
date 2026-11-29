@@ -33,6 +33,8 @@ public final class WatheUtilsServerConfig {
     public int maxMapFiles = 200;
     public int voteSeconds = 30;
     public int warmupSeconds = 20;
+    /** How long the winner card stays up before the map is pasted and players teleport. */
+    public int resultSeconds = 5;
     /** Round length in minutes; -1 uses the selected mode's own defaultStartTime. */
     public int roundMinutes = -1;
     public int idleCooldownSeconds = 10;
@@ -80,6 +82,7 @@ public final class WatheUtilsServerConfig {
         if (loaded.mapNamespace == null || loaded.mapNamespace.isBlank()) loaded.mapNamespace = "wathe_utils";
         if (loaded.voteSeconds <= 0) loaded.voteSeconds = 30;
         if (loaded.warmupSeconds < 0) loaded.warmupSeconds = 20;
+        if (loaded.resultSeconds < 1 || loaded.resultSeconds > 30) loaded.resultSeconds = 5;
         if (loaded.roundMinutes < -1) loaded.roundMinutes = -1;
         if (loaded.idleCooldownSeconds < 1) loaded.idleCooldownSeconds = 1;
         if (loaded.voteMinPlayers < 2) loaded.voteMinPlayers = 5;

@@ -184,7 +184,10 @@ public final class LobbyHudRenderer {
                     // the teleport, not to the ballot.
                     ? Text.translatable("hud.wathe_utils.result.teleporting", seconds)
                     : Text.translatable("hud.wathe_utils.phase.voting_ends", seconds);
-            case "PASTING" -> Text.translatable("hud.wathe_utils.phase.pasting");
+            case "PASTING" -> LobbyClientState.result() != null
+                    // The paste waits behind the winner card, so this is a teleport countdown.
+                    ? Text.translatable("hud.wathe_utils.result.teleporting", seconds)
+                    : Text.translatable("hud.wathe_utils.phase.pasting");
             case "WARMUP" -> Text.translatable("hud.wathe_utils.phase.round_starts", seconds);
             case "STARTING" -> Text.translatable("hud.wathe_utils.phase.starting");
             default -> null;

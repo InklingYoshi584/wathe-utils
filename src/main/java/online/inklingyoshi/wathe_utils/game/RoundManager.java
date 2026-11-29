@@ -82,9 +82,6 @@ public final class RoundManager {
     /** How long STARTING waits for Wathe to initialize the round before giving up. */
     private static final int INITIALIZE_WATCHDOG_TICKS = 5 * TICKS_PER_SECOND;
 
-    /** How long the client scrolls the winning-map card before the round is pasted. */
-    private static final int RESULT_SECONDS = 5;
-
     /** Design section 1: with fewer than two maps the queue system stays out of the way. */
     private static final int MIN_ENABLED_MAPS = 2;
 
@@ -571,10 +568,26 @@ public final class RoundManager {
             case WARMUP -> tickWarmup(minecraftServer);
             case STARTING -> tickStarting(minecraftServer);
             case RUNNING -> tickRunning();
-            case PASTING -> {
-                // PASTING is synchronous inside the transition.
-            }
+            case PASTING -> tickResult(minecraftServer);
         }
+    }
+
+    /**
+     * The winner card's countdown. The map is pasted when it ends; a paste that happens
+     * synchronously from the previous phase calls {@code beginRound} directly and never
+     * enters this countdown.
+     */
+    private void tickResult(MinecraftServer minecraftServer) {
+        if (!resultPending) return;
+        if (ticksLeft > 0) ticksLeft--;
+        if (ticksLeft <= 0) {
+            MapDefinition next = pendingRound;
+            pendingRound = null;
+            resultPending = false;
+            if (next != null) beginRound(minecraftServer, next);
+            return;
+        }
+        if (ticksLeft % TICKS_PER_SECOND == 0) broadcastPhase();
     }
 
     private void tickRunning() {
@@ -625,19 +638,6 @@ public final class RoundManager {
             return;
         }
         List<MapDefinition> enabled = MapServices.pool().enabled();
-        if (resultPending) {
-            // The winner card is on screen; the paste starts when its countdown ends.
-            if (ticksLeft > 0) ticksLeft--;
-            if (ticksLeft <= 0) {
-                MapDefinition next = pendingRound;
-                pendingRound = null;
-                resultPending = false;
-                if (next != null) beginRound(minecraftServer, next);
-                return;
-            }
-            if (ticksLeft % TICKS_PER_SECOND == 0) broadcastPhase();
-            return;
-        }
         if (!candidatesStillEnabled(enabled)) {
             cancelVote(minecraftServer, "a candidate map disappeared");
             return;
@@ -1226,7 +1226,9 @@ public final class RoundManager {
         broadcastResult(minecraftServer, map);
         pendingRound = map;
         resultPending = true;
-        setPhase(GamePhase.VOTING, RESULT_SECONDS * TICKS_PER_SECOND, "result shown");
+        // The countdown belongs to the paste phase: the vote is over the moment the tally is
+        // closed, so the ballot phase must not linger while the winner card waits.
+        setPhase(GamePhase.PASTING, resultSeconds() * TICKS_PER_SECOND, "result shown");
         broadcastPhase();
     }
 
@@ -1574,8 +1576,8 @@ public final class RoundManager {
 
     /**
      * Mirrors the winning map's card to every online player. The vote snapshot has just
-     * been closed; the client scrolls this card for {@link #RESULT_SECONDS} while the
-     * server moves on to pasting.
+     * been closed; the client shows this card for {@link #resultSeconds()} while the server
+     * waits in the paste phase before loading the map.
      */
     private void broadcastResult(MinecraftServer minecraftServer, MapDefinition map) {
         String name = map.name() == null || map.name().isBlank()
@@ -1585,7 +1587,7 @@ public final class RoundManager {
         byte[] icon = map.icon() == null ? new byte[0] : map.icon();
         for (ServerPlayerEntity player : minecraftServer.getPlayerManager().getPlayerList()) {
             LobbyNetwork.sendResult(player, map.id().toString(), name, author, icon,
-                    RESULT_SECONDS);
+                    resultSeconds());
         }
     }
 
@@ -1781,6 +1783,11 @@ public final class RoundManager {
 
     private static int warmupSeconds() {
         return Math.max(0, config().warmupSeconds);
+    }
+
+    /** How long the winner card waits before the paste. */
+    private static int resultSeconds() {
+        return Math.max(1, config().resultSeconds);
     }
 
     /** A positive server override, otherwise the mode's own round length. */
