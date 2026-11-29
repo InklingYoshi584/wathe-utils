@@ -83,7 +83,7 @@ public final class RoundManager {
     private static final int INITIALIZE_WATCHDOG_TICKS = 5 * TICKS_PER_SECOND;
 
     /** How long the client scrolls the winning-map card before the round is pasted. */
-    private static final int RESULT_SECONDS = 3;
+    private static final int RESULT_SECONDS = 5;
 
     /** Design section 1: with fewer than two maps the queue system stays out of the way. */
     private static final int MIN_ENABLED_MAPS = 2;
@@ -115,6 +115,10 @@ public final class RoundManager {
 
     private GamePhase phase = GamePhase.IDLE;
     private int ticksLeft;
+    /** Map waiting for the result card to finish before the paste. */
+    private MapDefinition pendingRound;
+    /** True while the result card is shown and the paste has not started yet. */
+    private boolean resultPending;
     /** Ticks spent in RUNNING; drives the once-per-second phase mirror. */
     private int runningTicks;
     /** Free-running tick counter that paces the staged scene's door refresh. */
@@ -588,7 +592,10 @@ public final class RoundManager {
         // One enabled map is enough to play: the ballot is skipped and that map starts.
         if (enabled.isEmpty()) return;
         if (readyCount(minecraftServer, null) < effectiveVoteThreshold()) return;
-        setPhase(GamePhase.COOLDOWN, cooldownTicks(), "ready threshold reached");
+        // Without a ballot the vote time would be dead air, so it joins the countdown.
+        int ticks = cooldownTicks()
+                + (enabled.size() < MIN_ENABLED_MAPS ? voteSeconds() * TICKS_PER_SECOND : 0);
+        setPhase(GamePhase.COOLDOWN, ticks, "ready threshold reached");
     }
 
     private void tickCooldown(MinecraftServer minecraftServer) {
@@ -618,6 +625,19 @@ public final class RoundManager {
             return;
         }
         List<MapDefinition> enabled = MapServices.pool().enabled();
+        if (resultPending) {
+            // The winner card is on screen; the paste starts when its countdown ends.
+            if (ticksLeft > 0) ticksLeft--;
+            if (ticksLeft <= 0) {
+                MapDefinition next = pendingRound;
+                pendingRound = null;
+                resultPending = false;
+                if (next != null) beginRound(minecraftServer, next);
+                return;
+            }
+            if (ticksLeft % TICKS_PER_SECOND == 0) broadcastPhase();
+            return;
+        }
         if (!candidatesStillEnabled(enabled)) {
             cancelVote(minecraftServer, "a candidate map disappeared");
             return;
@@ -1119,8 +1139,7 @@ public final class RoundManager {
             }
             roundMode = mode;
             currentMapId = only.id();
-            broadcastResult(minecraftServer, only);
-            beginRound(minecraftServer, only);
+            announceResult(minecraftServer, only);
             return;
         }
         List<Identifier> ids = new ArrayList<>(candidates.size());
@@ -1196,8 +1215,19 @@ public final class RoundManager {
         }
         roundMode = mode;
         currentMapId = winner;
+        announceResult(minecraftServer, map);
+    }
+
+    /**
+     * Shows the winning map's card and waits {@link #RESULT_SECONDS} before the paste, so the
+     * players see what they are about to load instead of landing in it immediately.
+     */
+    private void announceResult(MinecraftServer minecraftServer, MapDefinition map) {
         broadcastResult(minecraftServer, map);
-        beginRound(minecraftServer, map);
+        pendingRound = map;
+        resultPending = true;
+        setPhase(GamePhase.VOTING, RESULT_SECONDS * TICKS_PER_SECOND, "result shown");
+        broadcastPhase();
     }
 
     private boolean beginRound(MinecraftServer minecraftServer, MapDefinition map) {
@@ -1470,11 +1500,12 @@ public final class RoundManager {
         MinecraftServer current = server;
         if (player == null || current == null) return;
         Identifier mapId = currentMapId;
+        Voting.Session session = voting;
         LobbyNetwork.sendPhase(player, phase.name(), secondsLeft(),
                 readyCount(current, null), queuedCount(), maxPlayers(),
                 effectiveVoteThreshold(),
-                aliveCount(), isEffectivelyReady(player), mapId == null ? "" : mapId.toString());
-        Voting.Session session = voting;
+                aliveCount(), session != null && isEffectivelyReady(player),
+                mapId == null ? "" : mapId.toString());
         if (phase == GamePhase.VOTING && session != null) {
             LobbyNetwork.sendVotes(player, true, secondsLeft(), entriesFrom(session.counts()));
         }
@@ -1496,10 +1527,13 @@ public final class RoundManager {
         int alive = aliveCount();
         String map = mapId == null ? "" : mapId.toString();
         // Readiness is per player, so each player needs their own payload: only a player
-        // who can actually cast a ballot may have the vote screen opened for them.
+        // who can actually cast a ballot may have the vote screen opened for them. The
+        // ballot gate also closes while the winner card waits for the paste, otherwise the
+        // screen would pop back up and take the controls during the result window.
+        boolean ballotOpen = voting != null;
         for (ServerPlayerEntity player : current.getPlayerManager().getPlayerList()) {
             LobbyNetwork.sendPhase(player, phaseName, seconds, ready, queued, max, min, alive,
-                    isEffectivelyReady(player), map);
+                    ballotOpen && isEffectivelyReady(player), map);
         }
     }
 

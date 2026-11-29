@@ -195,8 +195,13 @@ stateDiagram-v2
 - Entry points: the ready item in its Vote state, the inventory's "Change vote" button
   (shown only while VOTING and voted; it closes the inventory and opens the screen), and
   the chat command.
-- After close: the Mario-Kart-style HUD scroll plays (no input lock, ~3s, configurable),
-  then the map is pasted and players are teleported.
+- After close: the winning map's card is drawn in the top-right corner of the HUD with
+  "Teleporting in Ns" underneath; when those 5 seconds (`RESULT_SECONDS`) run out the map is
+  pasted and players are teleported. The card is HUD only, never a screen, so the player keeps
+  control of the game during the wait.
+- With a single enabled map there is no ballot: that map's card and the same 5 second wait
+  are shown after the countdown, and the skipped vote time is added to that countdown instead
+  of being dead air.
 
 ## 5. Game mode selection
 

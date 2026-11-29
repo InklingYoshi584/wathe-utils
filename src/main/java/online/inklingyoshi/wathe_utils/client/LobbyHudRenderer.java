@@ -12,6 +12,9 @@ import net.minecraft.client.network.ClientPlayNetworkHandler;
 import net.minecraft.client.util.math.MatrixStack;
 import net.minecraft.text.MutableText;
 import net.minecraft.text.Text;
+import online.inklingyoshi.wathe_utils.client.MapVisualsCache;
+import online.inklingyoshi.wathe_utils.client.ui.MapCardRenderer;
+import online.inklingyoshi.wathe_utils.network.ResultS2CPayload;
 
 /**
  * Draws the lobby phase in the two-line slot Wathe's own lobby HUD used, plus the bottom
@@ -24,6 +27,9 @@ public final class LobbyHudRenderer {
     private static final int WHITE = 0xFFFFFFFF;
     private static final int TEAL = 0xFF00BC16;
     private static final int GRAY = 0xFFAAAAAA;
+    /** Border and background of the winner card when the map carries no colours of its own. */
+    private static final int RESULT_ACCENT = 0xFF00BC16;
+    private static final int RESULT_FALLBACK = 0xFF2B2B2B;
 
     /**
      * Wathe's role announcement runs its welcome window for 280 ticks (RoundTextRenderer
@@ -121,6 +127,39 @@ public final class LobbyHudRenderer {
             drawCentered(context, renderer, detail, 10, color);
         }
         matrices.pop();
+        renderResult(context, client);
+    }
+
+    /**
+     * The winning map, drawn in the top-right corner while the server waits out the result
+     * window. It is a plain HUD card, so the player keeps control of the game while it shows.
+     */
+    private static void renderResult(DrawContext context, MinecraftClient client) {
+        ResultS2CPayload result = LobbyClientState.result();
+        if (result == null) return;
+        String phase = LobbyClientState.phase();
+        if (!"VOTING".equals(phase) && !"PASTING".equals(phase)) return;
+
+        TextRenderer renderer = client.textRenderer;
+        int cardWidth = 132;
+        int cardHeight = 99;
+        int x = context.getScaledWindowWidth() - cardWidth - 6;
+        int y = 6;
+        MapCardRenderer.Style style = new MapCardRenderer.Style(
+                RESULT_ACCENT, 0xFFFFFF, RESULT_FALLBACK, "",
+                MapVisualsCache.iconTexture(result.mapId()), null);
+        MapCardRenderer.drawRouletteCard(context, renderer, x, y, cardWidth, cardHeight,
+                result.name(), true, style);
+        int seconds = LobbyClientState.secondsLeft();
+        drawRightAligned(context, renderer,
+                Text.translatable("hud.wathe_utils.result.teleporting", seconds),
+                x + cardWidth, y + cardHeight + 4, WHITE);
+    }
+
+    /** Draws a line whose right edge sits at {@code right}. */
+    private static void drawRightAligned(DrawContext context, TextRenderer renderer, Text text,
+                                         int right, int y, int color) {
+        context.drawTextWithShadow(renderer, text, right - renderer.getWidth(text), y, color);
     }
 
     /**

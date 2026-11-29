@@ -3,7 +3,6 @@ package online.inklingyoshi.wathe_utils.client;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.MinecraftClient;
 import online.inklingyoshi.wathe_utils.client.screen.MapEditorScreen;
-import online.inklingyoshi.wathe_utils.client.screen.RouletteScreen;
 import online.inklingyoshi.wathe_utils.client.screen.VoteScreen;
 import online.inklingyoshi.wathe_utils.network.MapVisualsS2CPayload;
 import online.inklingyoshi.wathe_utils.network.PhaseS2CPayload;
@@ -72,11 +71,12 @@ public final class LobbyClientNetwork {
         ClientPlayNetworking.registerGlobalReceiver(ResultS2CPayload.ID, (payload, context) ->
                 context.client().execute(() -> {
                     LobbyClientState.acceptResult(payload);
+                    // The winner is a HUD card now, so the vote screen just closes and the
+                    // player keeps control of the game.
                     MinecraftClient client = context.client();
                     if (client.currentScreen instanceof VoteScreen) {
                         client.setScreen(null);
                     }
-                    client.setScreen(new RouletteScreen(payload.seconds()));
                 }));
 
         ClientPlayNetworking.registerGlobalReceiver(MapVisualsS2CPayload.ID, (payload, context) ->
