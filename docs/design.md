@@ -415,8 +415,8 @@ stateDiagram-v2
 
 ## 9. Spectators and lobby residents
 
-- Spectators open the Wathe-style limited screen by pressing E (client mixin); the screen
-  has "Return to lobby" and a list of living players to spectate.
+- Spectators open the Wathe-style limited screen by pressing E (client mixin); while a round
+  runs that screen carries a "Return to lobby" button next to the list of living players.
 - Vanilla clients use `/wathe_utils lobby` (`/lobby` as an optional alias).
 - Returning to the lobby puts the player in adventure mode at the lobby spawn, marks them
   as a Lobby Resident, and restores normal client behavior.

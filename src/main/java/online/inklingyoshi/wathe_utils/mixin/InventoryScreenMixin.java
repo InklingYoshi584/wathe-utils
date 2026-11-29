@@ -21,19 +21,45 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class InventoryScreenMixin {
 
     @Inject(method = "init", at = @At("TAIL"))
-    private void watheUtils$addChangeVoteButton(CallbackInfo ci) {
-        if (!LobbyClientState.voting() || !LobbyClientState.voted()) return;
-
+    private void watheUtils$addSpectatorButtons(CallbackInfo ci) {
         Screen screen = (Screen) (Object) this;
+        if (LobbyClientState.voting() && LobbyClientState.voted()) {
+            addButton(screen, "Change vote", screen.height / 2 + 88, pressed -> {
+                // The inventory can stay open while the vote closes; do not open a screen for
+                // a ballot the server no longer accepts.
+                if (!LobbyClientState.voting() || !LobbyClientState.voted()) return;
+                MinecraftClient.getInstance().setScreen(new VoteScreen());
+            });
+        }
+        if (watheUtils$spectatingRound()) {
+            addButton(screen, "Return to lobby", screen.height / 2 + (LobbyClientState.voting() ? 112 : 88),
+                    pressed -> {
+                        MinecraftClient client = MinecraftClient.getInstance();
+                        if (client.getNetworkHandler() != null) {
+                            client.getNetworkHandler().sendChatCommand("wathe_utils lobby");
+                        }
+                        client.setScreen(null);
+                    });
+        }
+    }
+
+    /** A running round this player only watches: eliminated, role-less or in spectator mode. */
+    private boolean watheUtils$spectatingRound() {
+        MinecraftClient client = MinecraftClient.getInstance();
+        if (client.player == null || client.world == null) return false;
+        if (!"RUNNING".equals(LobbyClientState.phase())) return false;
+        if (client.player.isSpectator()) return true;
+        dev.doctor4t.wathe.cca.GameWorldComponent game =
+                dev.doctor4t.wathe.cca.GameWorldComponent.KEY.get(client.world);
+        dev.doctor4t.wathe.api.Role role = game == null ? null : game.getRole(client.player);
+        return role == null || dev.doctor4t.wathe.game.GameFunctions.isPlayerEliminated(client.player);
+    }
+
+    private static void addButton(Screen screen, String label, int y,
+            ButtonWidget.PressAction action) {
         int buttonWidth = 100;
-        ButtonWidget button = ButtonWidget.builder(Text.literal("Change vote"), pressed -> {
-            // The inventory can stay open while the vote closes; do not open a screen for
-            // a ballot the server no longer accepts.
-            if (!LobbyClientState.voting() || !LobbyClientState.voted()) return;
-            MinecraftClient client = MinecraftClient.getInstance();
-            client.setScreen(new VoteScreen());
-        }).dimensions(screen.width / 2 - buttonWidth / 2, screen.height / 2 + 88,
-                buttonWidth, 20).build();
+        ButtonWidget button = ButtonWidget.builder(Text.literal(label), action)
+                .dimensions(screen.width / 2 - buttonWidth / 2, y, buttonWidth, 20).build();
         ((ScreenAccessor) screen).invokeAddDrawableChild(button);
     }
 }
