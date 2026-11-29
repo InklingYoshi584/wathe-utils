@@ -3,6 +3,7 @@ package online.inklingyoshi.wathe_utils.mixin;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import dev.doctor4t.wathe.game.GameFunctions;
@@ -23,6 +24,24 @@ public abstract class GameFunctionsResetMixin {
 
     /** Players already reported for this warmup, so the one-per-second guard logs once. */
     private static final java.util.Set<java.util.UUID> REPORTED = new java.util.HashSet<>();
+
+    /**
+     * Wathe announces a round ending to the player as the first step of its reset. The start
+     * runs that reset for every participant, so the announcement reached the client right as a
+     * round began and played the win or lose piano. Only the announcement made during
+     * {@code STARTING} is dropped; a real ending still reaches the client.
+     */
+    @Redirect(method = "resetPlayer", at = @At(value = "INVOKE",
+            target = "Lnet/fabricmc/fabric/api/networking/v1/ServerPlayNetworking;send"
+                    + "(Lnet/minecraft/server/network/ServerPlayerEntity;"
+                    + "Lnet/minecraft/network/packet/CustomPayload;)V"))
+    private static void watheUtils$skipStartAnnouncement(ServerPlayerEntity player,
+            net.minecraft.network.packet.CustomPayload payload) {
+        if (RoundManager.get().phase() == online.inklingyoshi.wathe_utils.game.GamePhase.STARTING) {
+            return;
+        }
+        net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking.send(player, payload);
+    }
 
     @Inject(method = "resetPlayer", at = @At("HEAD"), cancellable = true)
     private static void watheUtils$keepStagedRoster(ServerPlayerEntity player, CallbackInfo ci) {
