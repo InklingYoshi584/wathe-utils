@@ -65,11 +65,14 @@ stateDiagram-v2
   blocks that has strict air at the feet and the head and a solid block below, so a doorway,
   a window pane or any other block that only appears with the scene can never become the
   standing spot. The first resolved spot is written back as the map spawn, so Wathe's own
-  placement and every respawn land where the placement verified air. Several players sharing
-  one anchor stand on separate verified spots. Arrival points outside the map's play area are
-  clamped into it, so an imported map with bad arrival data cannot spawn players in empty
-  space. The ready area is handed to the play area only at `STARTING`, never during the
-  warmup: Wathe reads a ready roster as soon as the areas match and would run its own start.
+  placement and every respawn land where the placement verified air. The roster fills the map's
+  own arrival points in a spread order: the point nearest the play-area centre first, then
+  repeatedly the remaining point farthest from every point already taken, so the gaps between
+  players are as even as the authored seats allow; players beyond the number of seats reuse
+  them in the same order. Arrival points outside the map's play area are clamped into it, so an
+  imported map with bad arrival data cannot spawn players in empty space. The ready area is
+  handed to the play area only at `STARTING`, never during the warmup: Wathe reads a ready
+  roster as soon as the areas match and would run its own start.
 - Wathe resets every alive player that stands inside the play area while no game runs: once
   every 20 ticks it clears their inventory and moves them to the map spawn. A roster staged
   for the warmup matches that rule exactly, so `GameFunctionsResetMixin` refuses that reset

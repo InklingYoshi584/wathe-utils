@@ -71,9 +71,6 @@ public final class RoundManager {
 
     private static final int TICKS_PER_SECOND = 20;
 
-    /** How far apart players on the same arrival anchor are placed during warmup. */
-    private static final double SPREAD_BLOCKS = 2.0;
-
     /** How far above an arrival the staging looks for a spot with air at feet and head. */
     private static final int FREE_SPOT_SCAN = 16;
 
@@ -553,6 +550,10 @@ public final class RoundManager {
         if (origin == null) return 0;
         List<MapPoint> points = map.variables().spawnPoints();
         Box play = map.variables().playArea();
+        // The roster fills the map's own arrival points, starting at the one nearest the
+        // play-area centre and then always the point farthest from those already taken, so
+        // players sit as evenly around the map as its authored seats allow.
+        List<MapPoint> order = arrivalOrder(points, play, origin);
         int index = 0;
         int staged = 0;
         BlockPos spawnSpot = null;
@@ -561,29 +562,15 @@ public final class RoundManager {
         for (UUID playerId : stagedRoster) {
             ServerPlayerEntity player = minecraftServer.getPlayerManager().getPlayer(playerId);
             if (player == null) continue;
-            int anchor = index % points.size();
-            int slot = index / points.size();
-            MapPoint point = points.get(anchor);
+            MapPoint point = order.get(index % order.size());
             Vec3i offset = point.offset();
             double anchorX = origin.getX() + offset.getX() + 0.5;
             double anchorZ = origin.getZ() + offset.getZ() + 0.5;
             int startY = origin.getY() + offset.getY();
             int top = play == null ? startY + FREE_SPOT_SCAN
                     : origin.getY() + (int) Math.floor(play.maxY) - 1;
-            // The first player on an anchor stands on it exactly; only a second player on the
-            // same anchor is spread aside, and that spread spot still has to be checked: the
-            // train is full of two-block partitions, and a wall there suffocates the player.
-            BlockPos spot = null;
-            if (slot > 0) {
-                double spreadX = anchorX + (slot % 4 - 1.5) * SPREAD_BLOCKS;
-                double spreadZ = anchorZ + (slot / 4) * SPREAD_BLOCKS;
-                spot = standingSpot(overworld, MathHelper.floor(spreadX), startY,
-                        MathHelper.floor(spreadZ), top);
-            }
-            if (spot == null) {
-                spot = standingSpot(overworld, MathHelper.floor(anchorX), startY,
-                        MathHelper.floor(anchorZ), top);
-            }
+            BlockPos spot = standingSpot(overworld, MathHelper.floor(anchorX), startY,
+                    MathHelper.floor(anchorZ), top);
             if (spot == null) {
                 // Last resort: another arrival point of the same map beats a solid wall.
                 for (MapPoint other : points) {
@@ -607,8 +594,8 @@ public final class RoundManager {
                 z = Math.max(origin.getZ() + play.minZ + 0.5,
                         Math.min(origin.getZ() + play.maxZ - 0.5, z));
             }
-            WatheUtils.LOGGER.info("Placed {} at {}, {}, {} (arrival {}, slot {}, feet {}, head {})",
-                    player.getName().getString(), x, spot.getY(), z, offset, slot,
+            WatheUtils.LOGGER.info("Placed {} at {}, {}, {} (arrival {}, seat {}, feet {}, head {})",
+                    player.getName().getString(), x, spot.getY(), z, offset, index,
                     overworld.getBlockState(spot).getBlock(),
                     overworld.getBlockState(spot.up()).getBlock());
             player.teleport(overworld, x, spot.getY(), z, point.yaw(), point.pitch());
@@ -627,6 +614,56 @@ public final class RoundManager {
             ServerMapManager.get().alignSpawn(spawnSpot, spawnYaw, spawnPitch);
         }
         return staged;
+    }
+
+    /**
+     * The order in which the roster fills the map's arrival points: the point nearest the
+     * play-area centre first, then repeatedly the remaining point farthest from every point
+     * already taken. With the authored seats that keeps the gaps between players as even as
+     * the map allows instead of lining them up along one axis.
+     */
+    private static List<MapPoint> arrivalOrder(List<MapPoint> points, Box play, BlockPos origin) {
+        if (points.size() <= 1) return List.copyOf(points);
+        double centreX = play == null
+                ? origin.getX() + 0.5
+                : origin.getX() + (play.minX + play.maxX) / 2.0;
+        double centreZ = play == null
+                ? origin.getZ() + 0.5
+                : origin.getZ() + (play.minZ + play.maxZ) / 2.0;
+        List<MapPoint> remaining = new ArrayList<>(points);
+        MapPoint nearest = remaining.get(0);
+        double shortest = Double.MAX_VALUE;
+        for (MapPoint point : remaining) {
+            double dx = origin.getX() + point.offset().getX() - centreX;
+            double dz = origin.getZ() + point.offset().getZ() - centreZ;
+            double distance = dx * dx + dz * dz;
+            if (distance < shortest) {
+                shortest = distance;
+                nearest = point;
+            }
+        }
+        List<MapPoint> order = new ArrayList<>(points.size());
+        order.add(nearest);
+        remaining.remove(nearest);
+        while (!remaining.isEmpty()) {
+            MapPoint next = remaining.get(0);
+            double widest = -1.0;
+            for (MapPoint candidate : remaining) {
+                double closest = Double.MAX_VALUE;
+                for (MapPoint chosen : order) {
+                    double dx = candidate.offset().getX() - chosen.offset().getX();
+                    double dz = candidate.offset().getZ() - chosen.offset().getZ();
+                    closest = Math.min(closest, dx * dx + dz * dz);
+                }
+                if (closest > widest) {
+                    widest = closest;
+                    next = candidate;
+                }
+            }
+            order.add(next);
+            remaining.remove(next);
+        }
+        return order;
     }
 
     /**
