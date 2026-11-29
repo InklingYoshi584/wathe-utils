@@ -11,6 +11,7 @@ import net.minecraft.text.MutableText;
 import net.minecraft.text.Text;
 import online.inklingyoshi.wathe_utils.client.MapVisualsCache;
 import online.inklingyoshi.wathe_utils.client.ui.MapCardRenderer;
+import online.inklingyoshi.wathe_utils.config.WatheUtilsConfig;
 import online.inklingyoshi.wathe_utils.network.ResultS2CPayload;
 import online.inklingyoshi.wathe_utils.network.PhaseS2CPayload;
 
@@ -81,11 +82,18 @@ public final class LobbyHudRenderer {
         MinecraftClient client = MinecraftClient.getInstance();
         if (client.player == null || client.world == null) return;
         if (!LobbyClientState.hasSnapshot()) return;
+        // The master switch and the position/scale settings come from the client config.
+        if (!WatheUtilsConfig.enabled) return;
 
         TextRenderer renderer = client.textRenderer;
         MatrixStack matrices = context.getMatrices();
         matrices.push();
-        matrices.translate(context.getScaledWindowWidth() / 2f, 6, 0);
+        matrices.translate(context.getScaledWindowWidth() / 2f + WatheUtilsConfig.hudX,
+                WatheUtilsConfig.hudY, 0);
+        float scale = (float) WatheUtilsConfig.hudScale;
+        if (scale != 1.0F) {
+            matrices.scale(scale, scale, 1.0F);
+        }
 
         String phase = LobbyClientState.phase();
         if ("RUNNING".equals(phase)) {
