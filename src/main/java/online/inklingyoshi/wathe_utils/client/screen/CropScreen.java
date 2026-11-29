@@ -383,14 +383,15 @@ public final class CropScreen extends Screen {
             copy.copyFrom(source);
             NativeImageBackedTexture texture = new NativeImageBackedTexture(copy);
             copy = null;
-            // Nearest sampling: the preview is scaled up from the source, and the default
-            // linear filter smears every pixel into its neighbour.
-            texture.setFilter(false, false);
             Identifier id = Identifier.of(WatheUtils.MOD_ID,
                     "crop_preview/" + NEXT_TEXTURE_ID.incrementAndGet());
             try {
                 client.getTextureManager().registerTexture(id, texture);
                 texture.upload();
+                // After the upload: prepareImage sets the sampling filters itself, so setting
+                // nearest before it would be overwritten. The preview is scaled from the
+                // source, and linear sampling smears every pixel into its neighbour.
+                texture.setFilter(false, false);
             } catch (RuntimeException e) {
                 texture.close();
                 throw e;
