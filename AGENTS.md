@@ -37,6 +37,12 @@ desktop; native Wayland fails on this NVIDIA setup with an EGL context error.
 The first build downloads Minecraft, mappings, and mods, so it is slow. Loom requires
 JDK 21; a newer or older `JAVA_HOME` fails during configuration.
 
+`tools/patch-wathe-scenery.py` widens the window of scrolling scenery Wathe draws around the
+moving train (160 blocks, 320 at sundown) by rewriting the two constants inside the dependency
+jar Loom remaps for `runClient`. The default patch is 260/420; run it again after any Gradle
+dependency refresh, which re-creates that jar. The Prism instances carry their own Wathe jar
+and are not touched by it.
+
 Dev-only mods (never bundled): Carpet for fake players (Gradle `modLocalRuntime`), and
 Controlify 2.4.4 with YACL 3.8.2 for controller input. The controller pair lives in
 `run/mods` (untracked) rather than the Gradle classpath, because YACL ships its parser
