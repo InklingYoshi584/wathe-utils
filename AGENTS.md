@@ -61,6 +61,10 @@ to load.
 
 ## Conventions
 
+- Commit messages follow Conventional Commits: `<type>(<scope>): <subject>` in the imperative,
+  with a body explaining why. Types in use: `feat`, `fix`, `docs`, `refactor`, `chore`,
+  `test`. Scopes name the area, for example `lobby`, `round`, `doors`, `scenery`, `hud`,
+  `editor`, `docs`, `rules`.
 - Java 21; use yarn 1.21.1 names and Fabric API callbacks before reaching for mixins.
 - Add a mixin only when the public API (Wathe, Fabric, or vanilla) cannot do the job.
 - Server behavior must work when `WatheUtilsClient` is absent. Do not reference client
