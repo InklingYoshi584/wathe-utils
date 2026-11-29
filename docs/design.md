@@ -455,10 +455,12 @@ stateDiagram-v2
 ## 10. Client features
 
 - HUD during lobby/vote: ready count vs minimum, phase and countdown, current/next map with
-  icon, own vote (highlighted when unvoted). The running-round "Game Running: N Alive" line
-  is spectator-only and sits just below Wathe's top-centre round timer; a living participant
-  draws no lobby line. Position/scale from the existing client config.
-- Mario-Kart-style HUD scroll for the map result (no input lock).
+  icon, own vote (highlighted when unvoted). During the round the "Game Running: N Alive" line
+  sits just below Wathe's top-centre round timer and is drawn for every viewer — the
+  role-less, the eliminated and lobby residents — and suppressed only for a living
+  participant, i.e. a rostered player holding a role who is neither eliminated nor in
+  spectator mode. The map result is a card in the top-right corner with a teleport countdown,
+  never a screen, so the player keeps control. Position/scale from the existing client config.
 - Global render distance override: replaces `WatheClient.getLockedRenderDistance()` with a
   configurable 2–32 value; Wathe's ultra-performance mode remains a one-key 2-chunk option.
 - Unlocks exactly one Wathe-locked vanilla option: the `ambient` sound category slider.
@@ -873,14 +875,16 @@ no early close.
 Wathe's `LobbyPlayersRenderer.renderHud` and draws the lobby lines itself at Wathe's
 geometry, translated to the screen center at y=6. Line 1 at y=0 reads "Players Ready: %ss /
 %ss" (effective ready count / online player count) and, during `RUNNING`, "Game Running:
-%ss Alive" (the payload's alive count) with no second line. The `RUNNING` line is drawn
-only for spectators: the client applies the server's living-participant rule (Wathe role
-present, not eliminated, not in spectator mode) and draws nothing at all for a living
-participant. Line 2 at y=10 depends on the
-phase: "Waiting for players (%ss / %ss)" only while `IDLE` is below `minPlayers`, "Voting
-starts in %ss" in `COOLDOWN`, "Voting ends in %ss" in `VOTING`, "Loading map..." in
-`PASTING`, "Game starts in %ss" in `WARMUP`, "Game starting" in `STARTING`, and nothing in
-`RUNNING`. Line 1 is white, countdown lines teal and the waiting line gray; all text is
+%ss Alive" (the payload's alive count) with no second line. The `RUNNING` line is drawn for
+every viewer and suppressed only for a living participant: a client on the round's roster
+(phase snapshot) that holds a Wathe role, is not eliminated and is not in spectator mode.
+Everyone else — the role-less, the eliminated and lobby residents — sees the count. Line 2
+at y=10 depends on the
+phase: "Waiting for players (%ss / %ss)" only while `IDLE` is below `minPlayers`, "Starting
+in %ss" in `COOLDOWN`, "Voting ends in %ss" in `VOTING` (or the green "Teleporting in %ss"
+once the winner card is up), "Loading map..." in `PASTING` (the same teleport countdown when
+a result exists), "Game starts in %ss" in `WARMUP`, "Game starting" in `STARTING`, and
+nothing in `RUNNING`. Line 1 is white, countdown lines teal and the waiting line gray; all text is
 centered. While Wathe's game is not running, the cancelled renderer's credits block is
 redrawn unchanged at the bottom of the screen. The phase payload carries `phase`,
 `secondsLeft`, `ready`, `queued`, `maxPlayers`, `minPlayers`, `alive` and `mapId`;
