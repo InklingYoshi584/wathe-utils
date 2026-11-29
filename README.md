@@ -47,24 +47,21 @@ map, the winner is pasted into the stage area and the round starts by itself.
 ## Quick start
 
 ```mcfunction
-# 1. Stand where the pasted maps should be built and record it as the stage origin.
-/wathe_utils stage
+# 1. Check where pasted maps land. A stock Harpy Express lobby needs nothing here:
+#    the anchor is one block above the lobby play area's floor, at its centre.
+/wathe_utils status
 
-# 2. Record the lobby's ready area (the box Wathe reads as "players ready") and the spawn.
-/wathe_utils lobby-area <from> <to>
-/wathe_utils lobby-spawn
-
-# 3. Author or import a map, then enable it. With no enabled map the queue system stays idle.
+# 2. Author or import a map, then enable it. With no enabled map the queue system stays idle.
 /wathe_utils map list
 /wathe_utils map enable <namespace:map>
 
-# 4. Optional: check the state and start a round without waiting.
-/wathe_utils status
+# 3. Optional: start a round without waiting.
 /wathe_utils forcestart
 ```
 
-Players now get a ready item in the hotbar; enough ready players start the countdown by
-themselves.
+The ready area, play area and lobby spawn come from the lobby world's `wathe:mapvariables`, so
+there is nothing to set up for the stock lobby. Players now get a ready item in the hotbar;
+enough ready players start the countdown by themselves.
 
 ## Commands
 
@@ -81,11 +78,7 @@ Player commands work for everyone; admin commands need permission level 2.
 | `/wathe_utils reload` | admin | Re-read the server config and map pool |
 | `/wathe_utils forcestart [mode]` | admin | Start a round now, optionally with a given Wathe mode |
 | `/wathe_utils stop` / `skip` | admin | Drop the current round / shorten the running countdown |
-| `/wathe_utils paste <map>` | admin | Paste a map into the stage area without starting a round |
-| `/wathe_utils stage` | admin | Record your position as the stage origin |
-| `/wathe_utils lobby-area <from> <to>` | admin | Record the lobby ready area |
-| `/wathe_utils lobby-spawn` | admin | Record the lobby spawn (players arrive facing west) |
-| `/wathe_utils lobby-stock` | admin | Restore the stock Harpy Express lobby geometry |
+| `/wathe_utils paste <map>` | admin | Paste a map at the anchor without starting a round |
 | `/wathe_utils paste-anchor [pos]` / `unstage` | admin | Record the paste anchor / clear the staged map and restore the lobby's own areas |
 | `/wathe_utils editor [open]` | admin | Get the editor wand and map editor block / open the nearby editor |
 | `/wathe_utils pos1 [pos]` / `pos2 [pos]` | admin | Set the selection corners |
@@ -98,8 +91,8 @@ Player commands work for everyone; admin commands need permission level 2.
 ## Configuration
 
 The server reads `config/wathe_utils-server.json` (reloadable with `/wathe_utils reload`):
-stage origin, lobby spawn, enabled maps, vote/warmup/result/round timings, minimum players,
-tally mode, last-played exclusion, queue cap and the weighted mode pool.
+enabled maps, the map namespace, vote/warmup/result/round timings, minimum players, tally mode,
+last-played exclusion, queue cap and the weighted mode pool.
 
 The client reads `config/wathe_utils.json` through MidnightLib: a master switch and the HUD
 anchor and scale. See the [configuration page](wiki/Configuration.md).
