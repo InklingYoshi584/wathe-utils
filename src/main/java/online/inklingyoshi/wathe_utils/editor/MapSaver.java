@@ -47,8 +47,8 @@ import java.util.UUID;
  * generated datapack. The play area is the selection box. Saving requires creative mode
  * and is limited to one successful save per player per second.
  *
- * <p>Saving with an id that already exists replaces that map file; the GUI is responsible
- * for suggesting a suffixed id when the author does not intend to overwrite.
+ * <p>Saving with an id that already exists replaces that map file without asking; no code
+ * prevents or renames the overwrite, so authors who want a copy have to change the id first.
  */
 public final class MapSaver {
     /** Folder name of the datapack written into {@code <world>/datapacks}. */

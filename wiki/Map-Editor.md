@@ -30,8 +30,9 @@ If several editor blocks are nearby and you want the wand to write into a specif
 
 - The selection box **is** the play area; its minimum corner is the paste origin. A 40×20×40
   selection becomes a 40×20×40 structure with the play area starting at its minimum corner.
-- `anchor arrival` stores the block one above the one you look at, with your current yaw and
-  pitch. Players spawn there facing the way you were facing.
+- `anchor arrival` stores the block you look at, raised one block so a player stands on top
+  of it. Only the position is stored: the facing written to the file is the facing of whoever
+  presses Save, and applies to every arrival point of that map.
 - Record as many arrivals as you like; the first is the primary arrival, the rest become extra
   spawn points. When more players share an anchor than the play area can spread them, the
   spread happens inside the play area, not outside it.
@@ -49,7 +50,7 @@ Right-click the map editor block, or `/wathe_utils editor open` while looking at
 | --- | --- |
 | Map | id, name, author, mode, motion (still/train), doors (open/locked), time preset, min/max players, weather |
 | Look | icon and background upload with a crop step, border colour, text colour, fallback colour |
-| Items | the role-scoped starting inventories, edited with normal drag and drop |
+| Items | four starting-inventory lists — All, Civ, Vigi, Killer, five slots each — edited with normal drag and drop |
 
 The draft lives in the block, so closing the screen loses nothing and another player opening
 the same block sees the same draft.
@@ -88,9 +89,10 @@ Validation reads the block, not the player, and returns every problem at once:
   `Map id may only contain lowercase letters, digits, '_', '-' and '.'.`
 - `Maps can only be saved in the overworld.`
 - `Some chunks in the selection are not loaded; move closer or load them first.`
-- `The arrival point has no free space above it.` — the saver walks up to eight blocks from each
-  recorded anchor looking for two collision-free blocks (a player is 1.8 blocks tall) and stops
-  at the top of the selection.
+- `The arrival point has no free space above it.` — the saver walks up to eight blocks from the
+  **primary** anchor looking for two collision-free blocks (a player is 1.8 blocks tall) and
+  stops at the top of the selection. Extra arrivals are written as recorded, so a bad extra
+  anchor is not caught: place them on solid ground with two free blocks above.
 - `Saving requires creative mode.` / `Wait a moment before saving again.`
 
 ### What the file contains
@@ -136,16 +138,20 @@ file up or copy it to another server:
 Saved map sunset to datapacks/wathe_utils_generated/data/wathe_utils/wathe_utils/maps/sunset.nbt. Run /reload to load it.
 ```
 
-Saving again under the same id replaces that file. The screen offers a suffixed id
-(`sunset_2`) when you load an existing map and edit it, so overwriting is a deliberate choice.
-Renaming an id does not rename the old file: save under the new id and delete the old file.
+Saving again under the same id replaces that file, without asking. To keep both, change the id
+before saving — nothing suggests a new one for you. Renaming an id does not rename the old
+file: save under the new id and delete the old file.
 
 ### Loading a saved map back into the draft
 
-The editor screen's **Load** lists the loaded maps, asks for confirmation, and copies the file
-into the draft: selection corners, anchors, play area, items, colours and the icon are restored
-into world coordinates through the map's paste origin. Loading never touches the world — it only
-fills the block. Saving that draft again reproduces the same file, including a map's stored
+Type the map id into the Map tab's id box and press **Load**. There is no list to pick from: the
+id you typed is the map that loads. If the draft differs from the last saved, loaded or opened
+state, a confirmation screen asks first — loading overwrites your unsaved editor input, and that
+is the only thing it can lose.
+
+Loading copies the file into the block: selection corners, anchors, play area, items, colours,
+icon and background, restored into world coordinates through the map's paste origin. It never
+touches the world. Saving that draft again reproduces the same file, including a map's stored
 paste offset, so a round trip is lossless.
 
 ## Uploading art
@@ -191,7 +197,10 @@ restart without editing JSON.
 
 ## Limits
 
-- At most five non-empty stacks per role list.
+- Five non-empty stacks per list, four lists (All, Civ, Vigi, Killer): 20 stacks per map.
+- The item lists are **authored and saved but not handed out yet**: the round does not give a
+  player the All or role list, so a map's starting inventory has no effect in game. Keep using
+  the mode's own kit until this is implemented.
 - One map is one file; there is no map folder or multi-part map.
 - Imports from old kittyWathe datapacks (`data/kittywathe/maps/*.json`) are read-only and keep
   the `kittywathe:` namespace; saving one gives you a normal map file you own.

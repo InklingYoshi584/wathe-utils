@@ -25,7 +25,7 @@ maps: author one with the editor or import one from your world.
 | Map effect | `wathe:generic` keeps the train still, a Harpy Express effect runs it |
 | Doors | Whether a still map keeps its steel doors locked |
 | Rooms | Wathe door-key names, used for map metadata only |
-| Items | Role-scoped item lists (`all`, `civ`, `vigi`, `killer`), at most five stacks each |
+| Items | Role-scoped item lists (`all`, `civ`, `vigi`, `killer`), at most five stacks each; saved, but not yet handed out in game |
 | Look | Icon (256×256), background (512×384), border and fallback colours, blurhash preview |
 
 ## The ballot
