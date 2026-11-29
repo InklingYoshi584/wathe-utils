@@ -39,9 +39,9 @@ public class ReadyItem extends Item {
     @Override
     public void appendTooltip(ItemStack stack, Item.TooltipContext context, List<Text> tooltip,
             TooltipType type) {
-        tooltip.add(Text.translatable("item.wathe_utils.ready_item.tooltip")
+        tooltip.add(Text.translatable("item.wathe_utils.ready_item.right_click")
                 .formatted(Formatting.GRAY));
-        tooltip.add(Text.translatable("item.wathe_utils.ready_item.tooltip_hint")
+        tooltip.add(Text.translatable("item.wathe_utils.ready_item.left_click")
                 .formatted(Formatting.DARK_GRAY));
     }
 

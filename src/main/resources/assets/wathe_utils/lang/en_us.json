@@ -1,7 +1,7 @@
 {
   "item.wathe_utils.ready_item": "Ready",
-  "item.wathe_utils.ready_item.tooltip": "Use to ready up for the next round.",
-  "item.wathe_utils.ready_item.tooltip_hint": "While ready you stay queued for every round; use again to stop.",
+  "item.wathe_utils.ready_item.right_click": "Right-click: ready for the next round.",
+  "item.wathe_utils.ready_item.left_click": "Left-click: keep ready for every round (toggle).",
   "item.wathe_utils.editor_wand": "Editor Wand",
   "item.wathe_utils.editor_wand.mode.selection": "Mode: Selection",
   "item.wathe_utils.editor_wand.mode.arrival": "Mode: Arrival",

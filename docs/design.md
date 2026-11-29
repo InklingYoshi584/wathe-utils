@@ -108,10 +108,12 @@ stateDiagram-v2
 
 - Effective readiness = explicit item ready OR standing inside Wathe's `readyArea`.
   Leaving the area removes only the area contribution; the item flag persists.
-- Ready is a per-player toggle, off by default: a player turns it on with the ready item, and
-  while it is on the server keeps them queued whenever the queue opens — after a round ends,
-  on join, and every lobby tick — so a round no longer waits for anyone to click again.
-  Turning it off stops the automatic queueing until they turn it on again.
+- The ready item has two gestures. Right-clicking it queues the player for the cycle that is
+  open right now and nothing more: the queue is cleared when the round ends, so the next round
+  needs another click. Left-clicking toggles the every-round mode, which keeps them queued
+  whenever the queue opens — after a round ends, on join, and every lobby tick — until they
+  left-click again. Both gestures exist as commands too, `/wathe_utils ready` and
+  `/wathe_utils ready mode`, for players without the client mod.
 - Joining the queue is accepted in `IDLE`, `COOLDOWN` and `VOTING`; leaving is accepted
   only in `IDLE` and `COOLDOWN`. The queue freezes when the ballot closes, so a queued
   player cannot leave during `VOTING`; a disconnect still removes them and their ballot.

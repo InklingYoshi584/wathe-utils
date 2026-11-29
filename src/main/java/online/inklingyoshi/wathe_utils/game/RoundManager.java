@@ -147,6 +147,13 @@ public final class RoundManager {
         // The C2S payload type is registered here because this is the only server-side
         // consumer; LobbyNetwork owns the S2C mirror types. Both run during common init.
         PayloadTypeRegistry.playC2S().register(VoteC2SPayload.ID, VoteC2SPayload.CODEC);
+        PayloadTypeRegistry.playC2S().register(
+                online.inklingyoshi.wathe_utils.network.ReadyToggleC2SPayload.ID,
+                online.inklingyoshi.wathe_utils.network.ReadyToggleC2SPayload.CODEC);
+        ServerPlayNetworking.registerGlobalReceiver(
+                online.inklingyoshi.wathe_utils.network.ReadyToggleC2SPayload.ID,
+                (payload, context) -> context.server().execute(
+                        () -> INSTANCE.toggleReadyMode(context.player().getUuid())));
         ServerPlayNetworking.registerGlobalReceiver(VoteC2SPayload.ID,
                 (payload, context) -> context.server().execute(() -> {
                     String raw = payload.mapId();
@@ -255,8 +262,8 @@ public final class RoundManager {
     }
 
     /**
-     * Adds an online player to the queue and sets the explicit ready flag. Joining is only
-     * meaningful while the lobby can still accept participants (IDLE, COOLDOWN or VOTING).
+     * Adds an online player to the queue for the cycle that is open now, without turning the
+     * every-round mode on. This is the ready item's right-click and the plain readies close.
      *
      * @return true when the player is now queued
      */
@@ -271,7 +278,6 @@ public final class RoundManager {
 
         boolean changed = queue.add(playerId);
         changed |= explicitReady.add(playerId);
-        readyToggle.add(playerId);
         if (changed) broadcastPhase();
         return true;
     }
@@ -288,10 +294,35 @@ public final class RoundManager {
         if (phase != GamePhase.IDLE && phase != GamePhase.COOLDOWN) return false;
         boolean changed = queue.remove(playerId);
         changed |= explicitReady.remove(playerId);
-        // The toggle off means the player is not queued again until they turn it back on.
-        readyToggle.remove(playerId);
         if (changed) broadcastPhase();
         return changed;
+    }
+
+    /**
+     * Flips the every-round mode for a player, the ready item's left-click: on keeps them
+     * queued for every round, off stops that and leaves the queue now. Only the lobby phases
+     * accept it; a closed queue is refused so a vote's roster stays frozen.
+     *
+     * @return the new mode state
+     */
+    public boolean toggleReadyMode(UUID playerId) {
+        if (playerId == null) return false;
+        if (phase != GamePhase.IDLE && phase != GamePhase.COOLDOWN
+                && phase != GamePhase.VOTING) {
+            return readyToggle.contains(playerId);
+        }
+        MinecraftServer current = server;
+        if (current == null || current.getPlayerManager().getPlayer(playerId) == null) {
+            return readyToggle.contains(playerId);
+        }
+        if (readyToggle.remove(playerId)) {
+            if (phase != GamePhase.VOTING) leave(playerId);
+            broadcastPhase();
+            return false;
+        }
+        readyToggle.add(playerId);
+        join(playerId);
+        return true;
     }
 
     /**

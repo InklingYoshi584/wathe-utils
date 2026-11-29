@@ -102,7 +102,9 @@ public final class WatheUtilsCommand {
                 .then(literal("lobby")
                         .executes(WatheUtilsCommand::lobby))
                 .then(literal("ready")
-                        .executes(WatheUtilsCommand::readyToggle)));
+                        .executes(WatheUtilsCommand::readyOnce)
+                        .then(literal("mode")
+                                .executes(WatheUtilsCommand::readyMode))));
 
         // Chat fallbacks from design section 13: players without the client mod use these.
         dispatcher.register(literal("vote")
@@ -355,19 +357,27 @@ public final class WatheUtilsCommand {
         return 1;
     }
 
-    /**
-     * Toggles the caller's ready toggle, the same switch the ready item flips, so a player on
-     * a vanilla client can still ready themselves.
-     */
-    private static int readyToggle(CommandContext<ServerCommandSource> context) {
-        ServerCommandSource source = context.getSource();
-        ServerPlayerEntity player = source.getPlayer();
+    /** The ready item's right-click as a command: ready for the next round only. */
+    private static int readyOnce(CommandContext<ServerCommandSource> context) {
+        ServerPlayerEntity player = context.getSource().getPlayer();
         if (player == null) {
-            source.sendError(Text.literal("Only a player can ready up."));
+            context.getSource().sendError(Text.literal("Only a player can ready up."));
             return 0;
         }
         boolean ready = RoundManager.get().toggleReady(player.getUuid());
         actionBar(player, ready ? "Ready for the next round." : "Not ready.", !ready);
+        return 1;
+    }
+
+    /** The ready item's left-click as a command: toggle the every-round ready mode. */
+    private static int readyMode(CommandContext<ServerCommandSource> context) {
+        ServerPlayerEntity player = context.getSource().getPlayer();
+        if (player == null) {
+            context.getSource().sendError(Text.literal("Only a player can ready up."));
+            return 0;
+        }
+        boolean mode = RoundManager.get().toggleReadyMode(player.getUuid());
+        actionBar(player, mode ? "Ready for every round." : "No longer ready every round.", !mode);
         return 1;
     }
 
