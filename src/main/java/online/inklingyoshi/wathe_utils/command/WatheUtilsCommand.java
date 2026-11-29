@@ -99,6 +99,8 @@ public final class WatheUtilsCommand {
                                 .suggests((context, builder) -> CommandSource.suggestMatching(
                                         mapSuggestions(), builder))
                                 .executes(WatheUtilsCommand::vote)))
+                .then(literal("diag")
+                        .executes(WatheUtilsCommand::diag))
                 .then(literal("lobby")
                         .executes(WatheUtilsCommand::lobby))
                 .then(literal("ready")
@@ -378,6 +380,35 @@ public final class WatheUtilsCommand {
         }
         boolean mode = RoundManager.get().toggleReadyMode(player.getUuid());
         actionBar(player, mode ? "Ready for every round." : "No longer ready every round.", !mode);
+        return 1;
+    }
+
+    /**
+     * Prints every input to the "is this player in the round" decision, so a misbehaving lobby
+     * state can be read instead of guessed.
+     */
+    private static int diag(CommandContext<ServerCommandSource> context) {
+        ServerCommandSource source = context.getSource();
+        ServerPlayerEntity player = source.getPlayer();
+        if (player == null) {
+            source.sendError(Text.literal("Only a player has a state to read."));
+            return 0;
+        }
+        dev.doctor4t.wathe.cca.GameWorldComponent game =
+                dev.doctor4t.wathe.cca.GameWorldComponent.KEY.get(player.getWorld());
+        String role = game == null || game.getRole(player) == null
+                ? "none" : game.getRole(player).getClass().getSimpleName();
+        String line = "phase=" + RoundManager.get().phase()
+                + " role=" + role
+                + " eliminated=" + dev.doctor4t.wathe.game.GameFunctions.isPlayerEliminated(player)
+                + " spectator=" + player.isSpectator()
+                + " gameMode=" + player.interactionManager.getGameMode()
+                + " livingParticipant="
+                + online.inklingyoshi.wathe_utils.LobbyContent.isLivingParticipant(player)
+                + " resident=" + ServerMapManager.get().isLobbyResident(player.getUuid())
+                + " aliveAndSurvival="
+                + dev.doctor4t.wathe.game.GameFunctions.isPlayerAliveAndSurvival(player);
+        source.sendFeedback(() -> Text.literal(line), false);
         return 1;
     }
 
