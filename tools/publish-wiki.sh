@@ -32,10 +32,13 @@ rm -rf "$WORKDIR"
 git clone --quiet "$WIKI_REMOTE" "$WORKDIR"
 
 # Copy the pages, then rewrite the links between them: the repository renders wiki/Home.md,
-# while the wiki serves /wiki/Home.
+# while the wiki serves /wiki/Home. Links into the repository point outside the wiki either way.
 for page in "$ROOT"/wiki/*.md; do
     name="$(basename "$page")"
-    sed -E 's/\]\(([A-Za-z0-9_-]+)\.md\)/](\1)/g' "$page" > "$WORKDIR/$name"
+    sed -E \
+        -e 's/\]\(([A-Za-z0-9_-]+)\.md\)/](\1)/g' \
+        -e "s#\]\(\.\./([^\")]+)\)#](https://github.com/${OWNER_REPO}/blob/main/\1)#g" \
+        "$page" > "$WORKDIR/$name"
 done
 
 cd "$WORKDIR"

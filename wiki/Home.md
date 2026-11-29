@@ -32,5 +32,5 @@ map and types `/wathe:start`" into a lobby where players queue, vote and play by
 
 ## Design authority
 
-The behaviour is specified in [`docs/design.md`](../docs/design.md). When this wiki and the
+The behaviour is specified in [`docs/design.md`](https://github.com/InklingYoshi584/wathe-utils/blob/main/docs/design.md). When this wiki and the
 design disagree, the design wins; when the design and the code disagree, the code is a bug.
