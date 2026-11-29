@@ -7,6 +7,7 @@
 
 ## Done
 
+- [x] Don't affect players who won't be in game when game starts #p2 — a lobby resident is reported as not playing, so Wathe neither pulls, spectator-kicks nor kills them; the client drops the train fog, snow and scenery for anyone outside the play area plus 100 blocks
 - [x] WARMUP: spread from center w same dist #p1
 - [x] SPECTATE: cca component below timer #p1
 - [x] FIX: Players get TPed again on round start #p1 #urgent
