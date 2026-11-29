@@ -267,9 +267,9 @@ stateDiagram-v2
   included, is Day; other values pick the nearest preset, ties to the earlier one);
   applying it sets both the world time and Wathe's train sky
   (`TrainWorldComponent.TimeOfDay` = DAY / SUNDOWN / NIGHT), and the lobby reset returns
-  both to Day. Warmup does not use the map's preset: the scene is applied at the paste and
-  the warmup window is forced to Day, then the map's preset is applied when the round
-  starts, so a night map still loads into a lit arena. The paste origin is the world's
+  both to Day. The warmup uses the map's own preset: the scene is applied at the paste and
+  its time comes with it, so a night map is staged in its night lighting. The paste origin
+  is the world's
   paste anchor plus `variables.pasteOffset`: structure minimum X and Y map to the anchor's
   X and Y, and the `wathe:wheel` Z centre (or the middle of the depth when there are no
   wheels) maps to the anchor's Z. The anchor is stored per world in the `wathe_utils:paste_anchor` CCA
