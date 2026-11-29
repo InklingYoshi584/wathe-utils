@@ -3,11 +3,17 @@
 	"id": "wathe_utils",
 	"version": "${version}",
 	"name": "Wathe Utils",
-	"description": "A client and server utility addon for Wathe.",
+	"description": "A lobby, map voting, staging and map editor addon for Wathe.",
 	"authors": [
 		"InklingYoshi584"
 	],
+	"contact": {
+		"homepage": "https://github.com/InklingYoshi584/wathe-utils",
+		"sources": "https://github.com/InklingYoshi584/wathe-utils",
+		"issues": "https://github.com/InklingYoshi584/wathe-utils/issues"
+	},
 	"license": "LGPL-3.0",
+	"icon": "assets/wathe_utils/icon.png",
 	"environment": "*",
 	"entrypoints": {
 		"main": [
@@ -33,7 +39,7 @@
 		"minecraft": "~1.21.1",
 		"java": ">=21",
 		"fabric-api": "*",
-		"wathe": ">=1.4.1-1.21.1 <1.5",
+		"wathe": "=1.4.1-1.21.1",
 		"midnightlib": ">=1.5.7-fabric"
 	},
 	"breaks": {
@@ -41,6 +47,6 @@
 		"happy-yes-wathe": "*"
 	},
 	"suggests": {
-		"simple-voice-chat": "*"
+		"voicechat": "*"
 	}
 }
