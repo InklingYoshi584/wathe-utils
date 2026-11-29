@@ -12,8 +12,9 @@
 
 ## Getting the jar
 
-The current version is `0.1.0+1.21.1`, built from
-<https://github.com/InklingYoshi584/wathe-utils>. Take the jar from a release or build it yourself:
+There is no published download yet: take the jar from a successful CI run
+(<https://github.com/InklingYoshi584/wathe-utils/actions>, the `wathe-utils-<sha>` artifact of a
+green build) or build it yourself:
 
 ```sh
 JAVA_HOME=<jdk-21> ./gradlew build    # → build/libs/wathe_utils-0.1.0+1.21.1.jar

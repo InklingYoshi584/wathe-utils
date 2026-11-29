@@ -43,9 +43,11 @@ confuse:
 | ready | eligible for the next round: queued, or standing in the ready area |
 | queued | explicitly in the queue, which is what survives a walk out of the box |
 
-Queue lifecycle: the queue is cleared when a round ends, leaving is only possible in `IDLE` and
-`COOLDOWN` (a ballot freezes it), a single `/wathe_utils ready` covers one round, and the
-every-round mode persists across rounds until you turn it off.
+Queue lifecycle: the queue is cleared when a round ends. Joining is accepted in `IDLE`, `COOLDOWN`
+and `VOTING` (a late arrival can still be counted); leaving is accepted in `IDLE` and `COOLDOWN`
+only, so a queued player is locked in once the ballot opens. Both the ready click and the
+every-round toggle are refused from `PASTING` on. A single `/wathe_utils ready` covers one round;
+the every-round mode persists until you turn it off.
 
 ## The vote
 
@@ -53,14 +55,16 @@ Once enough players are ready the lobby enters `COOLDOWN` and then `VOTING`. If 
 is enabled, the ballot is skipped and the vote time is added to the countdown instead.
 
 - Anyone who is **ready** may vote: queued, or standing in the ready area. Leaving the queue
-  during the ballot is refused; if your readiness comes only from standing in the area, walking
-  out of it closes your ballot screen.
+  during the ballot is refused; if your readiness came only from standing in the area, stepping
+  out closes your ballot screen, while a queued player keeps it.
 - The vote screen lists the candidate maps with their icon, background and current tally.
 - Click a card to vote; the card shows your choice. Change it from the inventory's
   "Change vote" button while the ballot is still open.
 - Vanilla clients use `/vote <map>`.
-- **Not voting is not abstaining.** When the tally closes, every ready player who never cast a
-  ballot gets a uniformly random candidate, so a silent lobby still produces a winner.
+- **Not voting is not abstaining.** At the close the server drops the ballots of players who are no
+  longer ready, then gives every still-ready player who never voted a uniformly random candidate,
+  so a silent lobby still produces a winner. If fewer than `voteMinPlayers` are still ready, the
+  ballot is cancelled instead.
 - Ties are broken uniformly at random under `MOST_VOTES`; `ROULETTE` draws a candidate in
   proportion to the ballots. A map played recently is left out when `excludeLastPlayedMaps` is
   set.

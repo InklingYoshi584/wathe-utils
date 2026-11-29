@@ -13,13 +13,19 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 REMOTE="$(git -C "$ROOT" remote get-url origin)"
 OWNER_REPO="$(sed -E 's#.*github\.com[:/](.*)\.git#\1#' <<<"$REMOTE")"
-WIKI_REMOTE="${WIKI_REMOTE:-git@github.com:${OWNER_REPO}.wiki.git}"
-WORKDIR="${WIKI_WORKDIR:-/tmp/wathe-utils-wiki}"
+WIKI_HTTPS="https://github.com/${OWNER_REPO}.wiki.git"
 CHECK=0
 if [[ "${1:-}" == "--check" ]]; then
     CHECK=1
     shift
 fi
+# A check runs in CI, where no SSH key exists; publishing keeps the SSH remote by default.
+if [[ "$CHECK" -eq 1 ]]; then
+    WIKI_REMOTE="${WIKI_REMOTE:-$WIKI_HTTPS}"
+else
+    WIKI_REMOTE="${WIKI_REMOTE:-git@github.com:${OWNER_REPO}.wiki.git}"
+fi
+WORKDIR="${WIKI_WORKDIR:-/tmp/wathe-utils-wiki}"
 MESSAGE="${1:-Sync the wiki}"
 
 echo "wiki remote: $WIKI_REMOTE"
@@ -46,6 +52,13 @@ for page in "$ROOT"/wiki/*.md; do
         -e "s#\]\(\.\./([^\")]+)\)#](https://github.com/${OWNER_REPO}/blob/main/\1)#g" \
         "$page" > "$WORKDIR/$name"
 done
+
+# Images live beside the pages on the wiki, so a relative link works in both renderings; the
+# whole tree has to travel or the published pages show broken images.
+if [[ -d "$ROOT/wiki/images" ]]; then
+    rm -rf "$WORKDIR/images"
+    cp -R "$ROOT/wiki/images" "$WORKDIR/images"
+fi
 
 cd "$WORKDIR"
 git add -A
