@@ -552,10 +552,16 @@ public final class ServerMapManager implements MapManager {
         // players load into a lit arena; the preset takes over when the round starts.
         applyDaylight();
         movingScene = moving;
+        // The doors stay as the map pasted them during the warmup; the lock is applied when
+        // the round actually starts, so boarding is not done through closed doors.
         steelDoorsShouldLock = variables.steelDoorsLocked() || moving;
         // A new scene may sit at a different offset, so the door positions are re-scanned.
         steelDoorCache = null;
         steelDoorCacheMap = null;
+    }
+
+    /** Applies the scene's door rule, e.g. once Wathe has really started the round. */
+    public void applySteelDoorLock() {
         lockSteelDoors(steelDoorsShouldLock);
     }
 

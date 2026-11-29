@@ -731,12 +731,9 @@ public final class RoundManager {
             WatheUtils.LOGGER.warn("Could not apply the map effect for the warmup", e);
         }
         // The effect carries its own sky and time, so the warmup's daylight is restored after
-        // it; a train that is already moving needs its steel doors shut, which Wathe only
-        // does when the round starts.
+        // it. The steel doors keep the state the map pasted; they are locked when the round
+        // starts, so nobody has to board through a jammed door.
         ServerMapManager.get().applyDaylight();
-        if (ServerMapManager.get().isMovingScene()) {
-            ServerMapManager.get().lockSteelDoors(true);
-        }
     }
 
     /**
@@ -1065,6 +1062,9 @@ public final class RoundManager {
             if (map != null) {
                 ServerMapManager.get().applyTimeOfDay(map.variables());
             }
+            // Wathe has really begun the round: this is where the scene's door rule takes
+            // effect, so the warmup stayed walkable.
+            ServerMapManager.get().applySteelDoorLock();
             // The ready area stays swapped until ON_FINISH_INITIALIZE; startGame itself
             // reports STARTING, while the participant filter runs ~3 s later.
             setPhase(GamePhase.RUNNING, 0, "Wathe round initialized");
