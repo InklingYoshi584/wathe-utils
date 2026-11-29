@@ -32,6 +32,9 @@ public abstract class TrainDoorBlockMixin {
         // A moving train runs Wathe's own path (speed, then the door event); only the still
         // scene jumps straight to opening without asking anyone.
         if (ServerMapManager.get().isMovingScene()) return;
+        // Wathe's lockpick is the way past a locked door; keep that escape hatch.
+        if (player.getStackInHand(Hand.MAIN_HAND).isOf(
+                dev.doctor4t.wathe.index.WatheItems.LOCKPICK)) return;
         cir.setReturnValue(ActionResult.SUCCESS);
     }
 }
