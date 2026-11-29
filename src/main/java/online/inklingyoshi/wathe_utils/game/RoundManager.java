@@ -298,6 +298,11 @@ public final class RoundManager {
         return changed;
     }
 
+    /** Whether the player's every-round ready mode is on. */
+    public boolean isReadyMode(UUID playerId) {
+        return playerId != null && readyToggle.contains(playerId);
+    }
+
     /**
      * Flips the every-round mode for a player, the ready item's left-click: on keeps them
      * queued for every round, off stops that and leaves the queue now. Only the lobby phases
