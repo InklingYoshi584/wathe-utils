@@ -79,6 +79,11 @@ public final class WatheUtilsServerConfig {
         if (loaded.stageOrigin == null || loaded.stageOrigin.length != 3) loaded.stageOrigin = new int[]{0, 64, 0};
         if (loaded.lobbySpawn == null || loaded.lobbySpawn.length != 3) loaded.lobbySpawn = new int[]{0, 64, 0};
         if (loaded.enabledMaps == null) loaded.enabledMaps = new ArrayList<>();
+        // A fresh install has nothing enabled; the mod ships one map of its own, so enable it
+        // rather than leaving the server unable to start a round.
+        if (loaded.enabledMaps.isEmpty()) {
+            loaded.enabledMaps.add("wathe:harpy_express");
+        }
         if (loaded.mapNamespace == null || loaded.mapNamespace.isBlank()) loaded.mapNamespace = "wathe_utils";
         if (loaded.voteSeconds <= 0) loaded.voteSeconds = 30;
         if (loaded.warmupSeconds < 0) loaded.warmupSeconds = 20;
