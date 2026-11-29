@@ -14,3 +14,10 @@ Never infer an enumeration, a block family or a time preset from naming habits:
 `TrainDoorBlock` (steel, jammed) and `SmallDoorBlock` (wood and glass) share
 `SmallDoorBlockEntity`, and `WatheMapEffects` ships a day, sundown and night variant of each
 sky effect that sets the world clock itself.
+
+## Never run a full decompile on this machine
+
+`./gradlew genSources` decompiles over five thousand classes with Vineflower and took more than
+thirty minutes here, filling memory and swap until the desktop nearly died. Use `javap` on the
+jar (above) and list archive members with `zipfile` instead; reach for bytecode only for the
+classes the question is actually about.
