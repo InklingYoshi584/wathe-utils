@@ -1,5 +1,10 @@
 # Wathe Utils
 
+[![Available on Modrinth](https://img.shields.io/badge/Modrinth-wathe--utils-1bd96a?logo=modrinth&logoColor=white)](https://modrinth.com/mod/wathe-utils)
+[![Available on GitHub](https://img.shields.io/badge/GitHub-InklingYoshi584-181717?logo=github&logoColor=white)](https://github.com/InklingYoshi584/wathe-utils)
+[![Loader: Fabric](https://img.shields.io/badge/loader-Fabric-dbd0b4?logo=fabric&logoColor=1f1f1f)](https://fabricmc.net)
+[![Requires Wathe 1.4.1](https://img.shields.io/badge/requires-Wathe%201.4.1-9146ff)](https://modrinth.com/mod/wathe)
+
 [Wathe](https://modrinth.com/mod/wathe) is doctor4t's murder-mystery game for Minecraft. Normally
 someone has to paste a map and type a command to start every round. This addon does that part for
 you: players ready up in a lobby, vote on a map, and the round starts on its own.
