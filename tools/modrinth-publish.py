@@ -136,10 +136,18 @@ def apply_images(tok: str, data: dict) -> None:
         print(f"gallery {name}: {response.status_code}")
 
 
+def project_version() -> str:
+    for line in (ROOT / "gradle.properties").read_text().splitlines():
+        if line.startswith("mod_version="):
+            return line.split("=", 1)[1].strip()
+    sys.exit("mod_version is missing from gradle.properties")
+
+
 def apply_version(tok: str, data: dict) -> None:
-    jar = ROOT / "build/libs" / "wathe_utils-0.2.0+1.21.1.jar"
+    version = project_version()
+    jar = ROOT / "build/libs" / f"wathe_utils-{version}.jar"
     if not jar.is_file():
-        sys.exit(f"{jar} is missing; run ./gradlew build with mod_version set to 0.2.0")
+        sys.exit(f"{jar} is missing; run ./gradlew build first")
     wathe = get(f"/project/{WATHE_PROJECT}")
     wathe_versions = get(f'/project/{WATHE_PROJECT}/version',
                          params={"loaders": '["fabric"]', "game_versions": '["1.21.1"]'})
@@ -148,21 +156,24 @@ def apply_version(tok: str, data: dict) -> None:
     if dependency is None:
         sys.exit(f"Wathe {WATHE_VERSION} not found on Modrinth")
 
-    # A draft version can be replaced, so a rebuilt jar does not leave a stale copy behind. A
-    # published version cannot, which is why this only ever deletes drafts.
-    existing = requests.get(API + f"/project/{PROJECT}/version", headers=auth(tok), timeout=30)
-    for version in existing.json() if existing.ok else []:
-        if version.get("status") == "draft" and version["version_number"] == "0.2.0+1.21.1":
-            deleted = requests.delete(API + f"/version/{version['id']}",
-                                      headers=auth(tok), timeout=30)
-            print(f"removed the old draft {version['version_number']}: {deleted.status_code}")
+    # Drafts are hidden from the project's version list, so the id of the last upload is kept
+    # next to the jar; that is the only way to replace it without a dashboard visit. Deleting
+    # needs a token scope beyond uploading, so a refused delete is reported, not retried.
+    marker = ROOT / "build" / "modrinth-version-id"
+    if marker.is_file():
+        previous = marker.read_text().strip()
+        deleted = requests.delete(API + f"/version/{previous}", headers=auth(tok), timeout=30)
+        print(f"old draft {previous}: delete {deleted.status_code}")
+        if deleted.status_code in (401, 403):
+            print("  token cannot delete versions; remove the old draft in the dashboard")
 
     changelog = (ROOT / "CHANGELOG.md").read_text()
-    section = changelog.split("## [0.2.0]")[1].split("## [0.1.0]")[0].strip()
+    marker_start = f"## [{version.split('+')[0]}]"
+    section = changelog.split(marker_start)[1].split("\n## [")[0].strip()
     payload = {
-        "name": "0.2.0 for 1.21.1",
-        "version_number": "0.2.0+1.21.1",
-        "changelog": "## 0.2.0\n\n" + section,
+        "name": f"{version.split('+')[0]} for 1.21.1",
+        "version_number": version,
+        "changelog": marker_start + "\n\n" + section,
         "dependencies": [{"project_id": wathe["id"], "version_id": dependency["id"],
                           "dependency_type": "required"}],
         "game_versions": ["1.21.1"],
@@ -182,8 +193,10 @@ def apply_version(tok: str, data: dict) -> None:
     print(f"version: {response.status_code}")
     if response.status_code >= 300:
         print("  " + response.text[:300])
-    else:
-        print(f"  uploaded {response.json()['version_number']} as a draft")
+        return
+    uploaded = response.json()
+    (ROOT / "build" / "modrinth-version-id").write_text(uploaded["id"] + "\n")
+    print(f"  uploaded {uploaded['version_number']} as a draft ({uploaded['id']})")
 
 
 def main() -> None:
