@@ -265,8 +265,9 @@ stateDiagram-v2
 - Rooms are map metadata only: a sorted, de-duplicated list of non-empty Wathe door key
   names (`DoorBlockEntity.getKeyName()`); no door positions or counts are stored.
 - Enabled state lives in the server config (`enabledMaps`), not in map files; every new map
-  starts disabled and needs an explicit `/wathe_utils map enable <id>`. No map is bundled: the
-  mod redistributes none of Wathe's authored content, so a server authors or imports its own.
+  starts disabled and needs an explicit `/wathe_utils map enable <id>`. No map is bundled: a
+  server authors or imports its own. The only Wathe asset shipped is the knife item texture
+  inside the mod icon, credited in `NOTICE`.
 - Applying a map writes absolute `playArea`, `spawnPos`, time and weather, sets
   `playAreaOffset` to zero because teleporting is ours, and (with `steelDoorsLocked`, still
   maps only) jams the doors inside the pasted bounds. It never writes `spectatorSpawnPos`: Wathe's own

@@ -50,7 +50,8 @@ are fine — they can be imported.
 2. Start the server once. It writes `config/wathe_utils-server.json`.
 3. Continue below, or read the [wiki](wiki/Home.md).
 
-There is no download page yet: take the jar from a green run on the
+The Modrinth page is not public yet, so its badge above leads nowhere for now. Until it is
+released, take the jar from a green run on the
 [Actions page](https://github.com/InklingYoshi584/wathe-utils/actions), or build it with
 `./gradlew build`.
 
