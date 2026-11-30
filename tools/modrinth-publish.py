@@ -184,7 +184,9 @@ def apply_version(tok: str, data: dict, force: bool = False) -> None:
         "game_versions": ["1.21.1"],
         "loaders": ["fabric"],
         "version_type": "release",
-        "status": "draft",  # a draft version is not listed until somebody publishes it
+        # A draft version is invisible even to the project's own dashboard, so the version is
+        # listed; the draft project keeps it private until somebody submits it for review.
+        "status": "listed",
         "featured": False,
         "project_id": data["id"],
         "file_parts": ["file"],
