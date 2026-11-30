@@ -83,6 +83,7 @@ immediately:
 
 ## What happens after the round
 
-The map is removed and the lobby comes back: the lobby's own area, spawn and spectator point
-return, and everyone who played is put back in the lobby. The pausing before the next round starts
-again.
+Players go back to the lobby, and the lobby's own area, spawn and spectator point are restored. The
+map's blocks are **not** removed at that moment: they stay in the yard until the next map is pasted,
+because pasting starts by clearing the whole area. So between rounds you still see the last map
+sitting there, which is harmless — the next paste wipes it.

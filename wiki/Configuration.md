@@ -80,10 +80,12 @@ of ready players are skipped; the rest are picked by weight.
 
 That means: murder needs 6 players and is picked ten times as often as loose ends, which needs 2.
 An entry with a mode that does not exist, a weight of zero or less, or a minimum below 1 is
-dropped when the file is read, with a line in the log. If nothing in the list can be used, the
-game falls back to murder rather than refusing to start rounds. If the lobby is smaller than every
-minimum, the most demanding mode is used anyway — so keep a low-minimum entry in the list if you
-run small lobbies.
+dropped when the file is read, with a line in the log. If nothing in the list can be used, the game
+falls back to murder rather than refusing to start rounds.
+
+A small lobby is stopped before it gets that far: the vote only opens once enough players are ready
+for the easiest mode in the list, so with the example above nothing starts below 2 players. Forcing
+a round with too few players is refused, and chat tells you how many the mode needs.
 
 ## The whole file
 

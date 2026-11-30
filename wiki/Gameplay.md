@@ -26,8 +26,8 @@ yet — right-click to join.
 
 - **Left-click** switches "every round" on and off. With it on you are queued for each round
   without clicking anything.
-- The gold names only appear while you are waiting in the lobby. During a vote the item just says
-  `Vote`.
+- The gold names only appear while you are waiting in the lobby. During a vote, someone in the queue
+  sees `Vote`; someone who is not in the queue still sees `Ready`.
 - Once a round is really going, players in it lose the item — it would be an escape hatch. Someone
   who is only watching keeps the grey starting names until the round begins.
 

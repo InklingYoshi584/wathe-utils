@@ -72,7 +72,7 @@ it is copied.
 | Name | what players see on the vote card. Leave it empty and the id is used. |
 | Author | who made it, shown on the card. Leave it empty and your player name is used. |
 | Time | Day, Sunset or Night. Some game modes ignore it: loose ends is always at sunset, discovery always at noon. |
-| Players | a suggested player range, shown on the card. It does not stop anyone from playing; the vote uses the server settings instead. |
+| Players | a suggested player range, saved with the map. It is not shown anywhere and does not affect anything yet; the vote uses the server settings. |
 | Motion | Static keeps the train standing. Dynamic runs it, with the scenery moving past. |
 | Doors | Locked jams the steel doors for the whole round. Open leaves them usable; a lockpick opens either. |
 
@@ -197,8 +197,9 @@ Everything the screen does also has a command, for scripts or for when a screen 
 /wathe_utils bind [pos] / unbind      # point the wand at a different block
 ```
 
-`/wathe_utils map save` fills in sensible values for you: the first arrival point, 2–12 players,
-a plain map effect, and the current time and weather. Use the screen when you want to choose.
+`/wathe_utils map save` fills in simple values for you: the first arrival point, 2–12 players, a
+plain map effect, time set to day and the weather left alone. Use the screen when you want to choose
+those yourself.
 
 ## Things to watch out for
 
