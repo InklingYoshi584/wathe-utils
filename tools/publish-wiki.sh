@@ -30,6 +30,13 @@ MESSAGE="${1:-Sync the wiki}"
 
 echo "wiki remote: $WIKI_REMOTE"
 
+# One run at a time: two clones into the same work directory made git abort with a refs error.
+exec 9>"${WIKI_WORKDIR:-/tmp/wathe-utils-wiki}.lock"
+if ! flock -w 120 9; then
+    echo "another publish-wiki run is still working; try again when it finishes" >&2
+    exit 1
+fi
+
 if ! git ls-remote "$WIKI_REMOTE" >/dev/null 2>&1; then
     cat >&2 <<'EOF'
 The wiki repository does not exist yet.

@@ -25,8 +25,9 @@ in progress cannot be skipped. `/wathe_utils stop` throws the round away and emp
 
 ## Moving maps around by hand
 
-- Maps appear near the lobby's yard. If you want them somewhere else, stand there and run
-  `/wathe_utils paste-anchor`.
+- Maps are built above the middle of the lobby's play area. The lobby world supplies that spot and
+  there is no command to move it: every server runs the same Harpy Express lobby, so every server's
+  maps line up with the same track.
 - `/wathe_utils paste <map>` puts a map in the world without starting a round. That is the quickest
   way to check how a map sits before players see it.
 - `/wathe_utils unstage` takes the pasted map away and puts the lobby back.

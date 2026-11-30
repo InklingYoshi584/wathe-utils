@@ -21,14 +21,6 @@
 		],
 		"client": [
 			"online.inklingyoshi.wathe_utils.client.WatheUtilsClient"
-		],
-		"cardinal-components": [
-			"online.inklingyoshi.wathe_utils.WatheUtils"
-		]
-	},
-	"custom": {
-		"cardinal-components": [
-			"wathe_utils:paste_anchor"
 		]
 	},
 	"mixins": [

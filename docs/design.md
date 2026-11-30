@@ -228,8 +228,10 @@ stateDiagram-v2
   land at the anchor's X and Y, and the Z centre of its `wathe:wheel` blocks lands at the
   anchor's Z (with no wheels, the middle of the structure's depth is used instead). The
   map's saved `pasteOffset` is added to the resulting origin as a per-map nudge, so a map
-  keeps its authored position in the yard. The world's anchor is stored in the
-  `wathe_utils:paste_anchor` CCA component and set with `/wathe_utils paste-anchor`.
+  keeps its authored position in the yard. The anchor is not configurable: it is derived from
+  the lobby play area (its minimum X, one block above its minimum Y, its Z centre), because
+  every server runs the stock Harpy Express lobby and a moved anchor only breaks maps that
+  already line up with it.
 - The lobby is fixed and never overwritten by map variables. Lobby geometry (play area,
   spawn, Wathe's own spectator spawn, offset) is snapshotted to
   `config/wathe_utils-lobby-snapshot.json` when the first map is staged and restored when
@@ -280,9 +282,9 @@ stateDiagram-v2
   origin is the world's
   paste anchor plus `variables.pasteOffset`: structure minimum X and Y map to the anchor's
   X and Y, and the `wathe:wheel` Z centre (or the middle of the depth when there are no
-  wheels) maps to the anchor's Z. The anchor is stored per world in the `wathe_utils:paste_anchor` CCA
-  component and set with `/wathe_utils paste-anchor`; when unset it derives from the lobby
-  play area as its minimum X, one block above its minimum Y, and its Z centre. A paste is
+  wheels) maps to the anchor's Z. The anchor is always derived from the lobby play area as its
+  minimum X, one block above its minimum Y, and its Z centre; there is no component or command
+  for it. A paste is
   refused while that area is unknown.
 - Save block writes into `<world>/datapacks/...` and prompts `/reload`; it never reloads
   automatically unless explicitly enabled.
@@ -494,18 +496,18 @@ stateDiagram-v2
   op through a snapshot → edit → submit GUI (server validates and writes).
 - Every feature has a master toggle; map-level overrides exist for gameplay values
   (limits, environment, role item lists, MapEffect, bounds), not for client look.
-- Server-only: SVC, Lithium, inventory limits, vote timings, mode pool, lobby geometry.
+- Server-only: SVC, Lithium, inventory limits, vote timings, mode pool.
 - Client-only: HUD position/scale, render distance, ambient unlock, spectator screen keys.
 
 ## 13. Commands
 
 - Admin (`op level 2`, configurable):
   `/wathe_utils forcestart [<mode>]|stop|skip|map <id>|map enable <id>|map disable <id>|map toggle <id>|map list|reload|config|editor [open]|bind [<x> <y> <z>]|unbind|pos1|pos2|anchor arrival|scankeys`
-- The lobby geometry is not a command surface. The paste anchor is
-  `/wathe_utils paste-anchor [<pos>]`; the ready area, play area, spawn and spectator point
-  come from the lobby world's `wathe:mapvariables` (the Harpy Express values), and a copy in
-  `config/wathe_utils-lobby-snapshot.json` restores them if a staged map's variables were
-  saved into the world.
+- The lobby geometry is not a command surface, including the paste anchor: the ready area, play
+  area, spawn, spectator point and the spot maps land at all come from the lobby world's
+  `wathe:mapvariables` (the Harpy Express values), and a copy in
+  `config/wathe_utils-lobby-snapshot.json` restores them if a staged map's variables were saved
+  into the world.
 - `/wathe_utils map list` prints one row per map with a clickable `[ON]`/`[OFF]` token;
   clicking it runs `/wathe_utils map toggle <id>`, which flips the state, saves the config
   and prints the refreshed row, so toggling never needs the id typed out.
@@ -632,12 +634,10 @@ Checked against `doctor4t/Wathe` open issues on 2026-11-22:
 Commands, all using the shared `/wathe_utils` root registered through Fabric's
 `CommandRegistrationCallback` so they survive a vanilla `/reload`:
 
-- `/wathe_utils paste-anchor [<pos>]` — records the paste anchor. The anchor is chosen in this
-  order: the explicit anchor component, then a default one block above the lobby play area's
-  floor at its Z centre. The map's `pasteOffset` is added on top. The former
-  `/wathe_utils stage` and `/wathe_utils lobby-area|lobby-spawn|lobby-stock` commands are
-  removed (2026-11-29): the lobby world supplies the geometry, one stock Harpy Express lobby is
-  what servers run, and the lobby snapshot already repairs a world a staged map overwrote.
+- The paste anchor has no command either (removed 2026-11-30): it is always one block above the
+  lobby play area's floor at its Z centre, and the map's `pasteOffset` is added on top. Together
+  with the removed `/wathe_utils stage` and `lobby-area|lobby-spawn|lobby-stock`, the lobby world
+  is the single source of geometry and no command can break it.
 - `/wathe_utils paste <id>` — pastes and applies variables outside a round; disabled maps
   paste too. Refused while the lobby play area is unknown.
 - `/wathe_utils map save|enable|disable|list` — the map id argument is an

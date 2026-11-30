@@ -3,11 +3,15 @@
 ## [Unreleased]
 
 ### Removed
+- `/wathe_utils paste-anchor` and the world component behind it. Maps are always built above the
+  middle of the lobby's play area, because every server runs the same Harpy Express lobby; a moved
+  spot only breaks maps that already line up with the track. Worlds that used the old command keep
+  a harmless unread entry in `level.dat`.
 - `/wathe_utils stage`, `lobby-area`, `lobby-spawn` and `lobby-stock`, plus the `stageOrigin`
   and `lobbySpawn` config keys. The lobby world already carries the Harpy Express yard, ready
   area and spawn, and the lobby snapshot restores them if a staged map was saved over them, so
-  the four commands only offered a way to break a working lobby. The paste anchor is still
-  `/wathe_utils paste-anchor`; `/lobby` and the round-end return now use the lobby's own spawn.
+  the four commands only offered a way to break a working lobby. `/lobby` and the round-end return
+  now use the lobby's own spawn.
 
 ## [0.1.0] — 2026-11-29
 

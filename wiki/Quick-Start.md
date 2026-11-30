@@ -7,17 +7,18 @@ From a fresh install to a playable round. Everything here is typed in game as an
 Install the jar, start the server once, stop it again. You now have
 `config/wathe_utils-server.json`.
 
-## 2. Check where maps will appear
+## 2. Nothing to set up in the world
 
-A normal Harpy Express lobby already knows where its yard is, so usually there is nothing to do
-here. `/wathe_utils status` shows the spot maps will be pasted at:
+A Harpy Express lobby already knows where its yard is, where players stand and where maps go, so
+there is no step here. `/wathe_utils status` shows the spot maps will use:
 
 ```
 pasteAnchor=-57 119 -536
 ```
 
-If that looks wrong for your lobby, stand where maps should appear and run
-`/wathe_utils paste-anchor`.
+If that ever looks wrong, `/wathe_utils unstage` puts the lobby's own values back. Moving the spot
+by hand is not supported: every server uses the same lobby, and a changed spot only breaks maps
+that already line up with it.
 
 ## 3. Get a map
 

@@ -145,17 +145,9 @@ change the id before you save.
 ## Where the map ends up in the world
 
 The map's own coordinates are relative to the corner of your selection, so where it appears depends
-on the server's paste anchor, not on where you built it.
-
-- The anchor is `/wathe_utils paste-anchor <pos>` if someone set one; otherwise it is a block above
-  the lobby floor, in the middle of the lobby.
-- The map lines up with the anchor on two axes, and on the third it is centred on the map's wheels,
-  so trains land on the same track every time.
-- A nudge saved with the map (its "paste offset") is added on top, which is how a map keeps a small
-  adjustment between saves.
-
-You only have to care about this if maps appear in the wrong place; `/wathe_utils status` shows the
-anchor it will use.
+on the lobby, not on where you built it. There is nothing to set up and no command for it: maps are
+placed above the middle of the lobby's own play area, and they line up with the lobby's train track
+by centring themselves on their wheels. That is why every server's maps appear in the same place.
 
 ## Loading a map back in
 
@@ -207,7 +199,7 @@ those yourself.
 | --- | --- |
 | It says some chunks are not loaded | stand nearer the middle of your map; the box is outside the area the game keeps loaded |
 | It says the arrival point has no room | move the point up or find a spot with two empty blocks above the floor |
-| The map appears in the wrong place | check `pasteAnchor=` in `/wathe_utils status`; that is where the next paste goes |
+| The map appears in the wrong place | something else changed the lobby's play area; `/wathe_utils unstage` puts the lobby's own values back |
 | The map is missing from the vote | it is saved but switched off — look for `[OFF]` in `/wathe_utils map list` |
 | Players appear at the corner of the lobby | the map has no arrival point, usually an imported one; add one and save |
 | The vote card has no picture | only an icon and a background are used; a missing background falls back to the colour you picked |

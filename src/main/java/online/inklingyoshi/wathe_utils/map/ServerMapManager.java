@@ -163,32 +163,18 @@ public final class ServerMapManager implements MapManager {
 
     /**
      * The world's paste anchor: a structure's minimum X and Y land at {@code x}/{@code y},
-     * and its wheel Z centre lands at {@code z}. An explicit component wins; otherwise the
-     * lobby play area supplies a default one block above its floor and at its centre. Null
-     * only when neither exists.
+     * and its wheel Z centre lands at {@code z}. It is always derived from the lobby, one
+     * block above the play area's floor at its centre, because every server runs the stock
+     * Harpy Express lobby and changing the spot only breaks working setups. Null only when
+     * the lobby area is unknown.
      */
     public BlockPos pasteAnchor() {
-        MinecraftServer minecraftServer = server;
-        if (minecraftServer != null) {
-            PasteAnchorComponent component = PasteAnchorComponent.KEY.get(minecraftServer.getOverworld());
-            if (component.isSet()) {
-                return component.anchor();
-            }
-        }
         Box yard = lobbyPlayArea();
         if (yard == null) return null;
         return new BlockPos(
                 (int) Math.floor(yard.minX),
                 (int) Math.floor(yard.minY) + 1,
                 (int) Math.floor((yard.minZ + yard.maxZ) / 2.0));
-    }
-
-    /** Stores the world's paste anchor; the next origin computation picks it up. */
-    public void setPasteAnchor(BlockPos pos) {
-        MinecraftServer minecraftServer = server;
-        if (minecraftServer == null || pos == null) return;
-        PasteAnchorComponent.KEY.get(minecraftServer.getOverworld()).set(pos);
-        invalidateOriginCache();
     }
 
     /** Drops the cached paste origin after anything the anchor derives from changes. */

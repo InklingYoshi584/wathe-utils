@@ -29,10 +29,10 @@ Commands marked "op" need permission level 2, which means operator. The rest wor
 | Command | What it does |
 | --- | --- |
 | `/wathe_utils paste <map>` | put a map in the world without starting a round |
-| `/wathe_utils paste-anchor [pos]` | set where maps are pasted |
 | `/wathe_utils unstage` | remove the pasted map and put the lobby back |
 
-The lobby's area, spawn and ready area are not set by command — they come with the world.
+The lobby's area, spawn, ready area and the spot maps are pasted at are not set by command — they
+come with the world.
 
 ## The map editor (op)
 

@@ -27,9 +27,10 @@ everyone at the map's paste spot in the lobby instead.
 
 ## The map appears in the wrong place
 
-Look at `pasteAnchor=` in `/wathe_utils status`. That is where the next map will be pasted: either a
-spot someone chose with `/wathe_utils paste-anchor`, or a block above the middle of the lobby. Maps
-line up with the anchor and, when they have wheels, centre themselves on their own wheels.
+Nothing can move the spot any more: maps are always placed above the middle of the lobby's play
+area, lined up with its track. If a map lands somewhere odd, either the lobby's own values were
+overwritten (`/wathe_utils unstage` restores them) or the map itself was built in a way that does
+not line up — rebuild it around the lobby's track and save again.
 
 ## The lobby looks wrong after a round
 

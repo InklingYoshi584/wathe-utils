@@ -79,7 +79,7 @@ Player commands work for everyone; admin commands need permission level 2.
 | `/wathe_utils forcestart [mode]` | admin | Start a round now, optionally with a given Wathe mode |
 | `/wathe_utils stop` / `skip` | admin | Drop the current round / shorten the running countdown |
 | `/wathe_utils paste <map>` | admin | Paste a map at the anchor without starting a round |
-| `/wathe_utils paste-anchor [pos]` / `unstage` | admin | Record the paste anchor / clear the staged map and restore the lobby's own areas |
+| `/wathe_utils unstage` | admin | Clear the staged map and restore the lobby's own areas |
 | `/wathe_utils editor [open]` | admin | Get the editor wand and map editor block / open the nearby editor |
 | `/wathe_utils pos1 [pos]` / `pos2 [pos]` | admin | Set the selection corners |
 | `/wathe_utils scankeys` | admin | List Wathe door key names inside the selection |
