@@ -156,21 +156,31 @@ def apply_version(tok: str, data: dict, force: bool = False) -> None:
     if dependency is None:
         sys.exit(f"Wathe {WATHE_VERSION} not found on Modrinth")
 
-    # Drafts are hidden from the project's version list, so the id of the last upload is kept
-    # next to the jar; that is the only way to replace it without a dashboard visit. Deleting
-    # needs a token scope beyond uploading, so a refused delete is reported, not retried.
+    # A version cannot be replaced by uploading it again, and only a draft of the same number is
+    # safe to delete: a listed version is what players may already have. The marker records the
+    # id and number of the last upload so a rebuild of that same version can replace it, while a
+    # new version number leaves the previous one alone.
     marker = ROOT / "build" / "modrinth-version-id"
     if marker.is_file():
-        previous = marker.read_text().strip()
-        deleted = requests.delete(API + f"/version/{previous}", headers=auth(tok), timeout=30)
-        print(f"old draft {previous}: delete {deleted.status_code}")
-        if deleted.status_code in (401, 403):
-            # Uploading anyway would leave two drafts with the same number on the dashboard,
-            # which is exactly the mess the marker exists to avoid.
-            if not force:
-                sys.exit("  token cannot delete versions; remove that draft in the dashboard, "
-                         "or pass --force-upload to add another one")
-            print("  --force-upload given; the old draft stays")
+        tracked = marker.read_text().split()
+        previous_id = tracked[0] if tracked else ""
+        previous_number = tracked[1] if len(tracked) > 1 else ""
+        if previous_id and previous_number == version:
+            existing = requests.get(API + f"/version/{previous_id}",
+                                    headers=auth(tok), timeout=30)
+            status = existing.json().get("status") if existing.ok else None
+            if status == "draft":
+                deleted = requests.delete(API + f"/version/{previous_id}",
+                                          headers=auth(tok), timeout=30)
+                print(f"replacing draft {previous_id} ({version}): delete {deleted.status_code}")
+                if deleted.status_code in (401, 403) and not force:
+                    sys.exit("  token cannot delete versions; remove that draft in the "
+                             "dashboard, or pass --force-upload to add another one")
+            elif status is not None:
+                sys.exit(f"  {version} already exists as a {status} version; bump mod_version "
+                         "instead of uploading it twice")
+        elif previous_number:
+            print(f"last upload was {previous_number}; leaving it alone for {version}")
 
     changelog = (ROOT / "CHANGELOG.md").read_text()
     marker_start = f"## [{version.split('+')[0]}]"
@@ -202,8 +212,9 @@ def apply_version(tok: str, data: dict, force: bool = False) -> None:
         print("  " + response.text[:300])
         return
     uploaded = response.json()
-    (ROOT / "build" / "modrinth-version-id").write_text(uploaded["id"] + "\n")
-    print(f"  uploaded {uploaded['version_number']} as a draft ({uploaded['id']})")
+    (ROOT / "build" / "modrinth-version-id").write_text(
+        f"{uploaded['id']} {uploaded['version_number']}\n")
+    print(f"  uploaded {uploaded['version_number']} as {uploaded.get('status')} ({uploaded['id']})")
 
 
 def main() -> None:

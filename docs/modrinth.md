@@ -36,6 +36,11 @@ for review.
 Two `0.2.0` drafts from earlier runs remain; they are invisible there and the token cannot delete
 them (no `VERSION_DELETE` scope), so the dashboard is the only place to remove them.
 
+The helper remembers the id and number of the version it last uploaded in
+`build/modrinth-version-id`, and only replaces it when a rebuild carries the **same** number and
+the old version is still a draft. A new version number leaves the previous upload alone, and a
+listed version is never deleted: that is the copy players may already have.
+
 Publishing is a button on the project's versions page: it sends the project to Modrinth's
 moderators, who check it before it appears in search. Anything that needs changing after that means
 a new version number, not an edit to the existing file.
