@@ -30,7 +30,9 @@ in progress cannot be skipped. `/wathe_utils stop` throws the round away and emp
   maps line up with the same track.
 - `/wathe_utils paste <map>` puts a map in the world without starting a round. That is the quickest
   way to check how a map sits before players see it.
-- `/wathe_utils unstage` takes the pasted map away and puts the lobby back.
+- `/wathe_utils unstage` puts the lobby's own area, spawn and spectator point back. The pasted
+  map's blocks are not removed by it; they stay until the next map is pasted, which clears the area
+  first.
 
 Do not save the world while a map is in place and the lobby is empty. If that already happened, the
 mod keeps a copy of the lobby's own numbers and puts them back the next time the server starts;
