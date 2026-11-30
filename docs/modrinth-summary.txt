@@ -1,0 +1,2 @@
+Wathe Utils takes over the boring part of a Wathe night: someone had to paste a map and type a
+command for every round. Now the lobby does it by itself.

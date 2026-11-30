@@ -1,120 +1,116 @@
 # Wathe Utils
 
-A server-side round runner, client HUD and in-game map editor for
-[Wathe](https://modrinth.com/mod/wathe) — doctor4t's murder-mystery social game — on
-Minecraft 1.21.1 / Fabric.
+[Wathe](https://modrinth.com/mod/wathe) is doctor4t's murder-mystery game for Minecraft. Normally
+someone has to paste a map and type a command to start every round. This addon does that part for
+you: players ready up in a lobby, vote on a map, and the round starts on its own.
 
-Wathe alone expects an admin to paste maps and start rounds by hand. This addon turns that
-into a lobby: players queue up with one item, a short countdown runs, the lobby votes on a
-map, the winner is pasted into the stage area and the round starts by itself.
+![The vote screen](wiki/images/ballot.png)
 
-- **Server authoritative.** Every rule lives on the server; a vanilla client can play with
-  commands alone.
-- **Client optional.** The client half adds a lobby HUD, a vote screen, the map result card
-  and the in-game editor screens. Without it everything still works through commands.
-- **No Wathe content is redistributed.** Maps are authored on your server or imported from
-  your own world.
+## What it adds
 
-## Features
+- **A lobby that runs itself.** Everyone gets a ready item in the hotbar. Enough ready players and a
+  round starts by itself.
+- **A map vote.** A vote screen with map cards and live counts, or `/vote` in chat for anyone
+  without the mod.
+- **The winner card.** The chosen map appears in the corner for a few seconds, then the map is put
+  in place and players are put on it.
+- **The round.** Wathe runs it, with the right light and door settings for the game mode.
+- **A small HUD.** Phase, countdown, players ready, players still alive — moved wherever you like.
+- **A map editor that works in game.** Pick an area with a wand, choose where players stand, add a
+  picture for the vote card, then save. No other program needed.
+- **Lobby rules that make sense.** A player who goes back to the lobby is left alone: not pulled
+  onto the train, not killed for standing below the map, not counted among the survivors.
 
-| Area | What it does |
-| --- | --- |
-| Lobby queue | Ready item in the hotbar, right-click to queue, per-player "every round" mode, forcestart for admins |
-| Vote | Enabled map pool, ballot screen (or `/vote`), `MOST_VOTES` or `ROULETTE` tally, skippable |
-| Round flow | `COOLDOWN → VOTING → PASTING → WARMUP → STARTING → RUNNING`, driven automatically |
-| Map staging | Pastes the map into a stage area, swaps the ready area for the play area, stages the roster on the map's arrival points, then hands the round to Wathe |
-| Result card | Winner card in the top-right corner with a teleport countdown, so the player never loses control |
-| Scene | Per-map motion, steel-door lock, time preset; loose ends always sundown, discovery always noon |
-| Lobby residents | A dead player can return to the lobby, keep the pre-game feel and spectate again with the item |
-| Map editor | Selection wand, map editor block, icon/background upload, arrival anchors, door-key scan, save to a datapack |
-| Diagnostics | `/wathe_utils status` (phases, areas, map pool, steel doors), `/wathe_utils diag` (per-player round state) |
+The server does all the work. The client half is optional: without it, everything still works
+through chat commands.
 
-## Requirements
+## What you need
 
-- Minecraft 1.21.1, Fabric Loader 0.16.10+
-- [Fabric API](https://modrinth.com/mod/fabric-api) 0.116.7+1.21.1
-- [Wathe](https://modrinth.com/mod/wathe) 1.4.1-1.21.1 (its own dependencies — Ratatouille,
-  Cardinal Components API, Datasync and MidnightLib — come with it)
+- Minecraft 1.21.1 with Fabric
+- [Fabric API](https://modrinth.com/mod/fabric-api)
+- [Wathe](https://modrinth.com/mod/wathe) **1.4.1-1.21.1, exactly** — other versions are refused
+  on purpose, because this mod adjusts how Wathe behaves and is only tested against that build
 - Java 21
 
-## Install
+Wathe brings its own libraries with it (Ratatouille, Cardinal Components, Datasync, MidnightLib).
+Do not install MidnightLib separately.
 
-1. Drop `wathe_utils-<version>.jar` into the server's `mods/` folder; install it on the client
-   too if you want the HUD, vote screen and editor screens.
-2. Start the server once so `config/wathe_utils-server.json` is written.
-3. Run the quick start below, or read the [wiki](wiki/Home.md).
+`kittywathe` and `happy-yes-wathe` cannot be installed next to this mod. Old kittyWathe *map files*
+are fine — they can be imported.
 
-## Quick start
+## Installing
+
+1. Put the jar in your server's `mods` folder. Put it in your client's `mods` folder too if you want
+   the HUD, the vote screen and the editor screens.
+2. Start the server once. It writes `config/wathe_utils-server.json`.
+3. Continue below, or read the [wiki](wiki/Home.md).
+
+There is no download page yet: take the jar from a green run on the
+[Actions page](https://github.com/InklingYoshi584/wathe-utils/actions), or build it with
+`./gradlew build`.
+
+## First round
 
 ```mcfunction
-# 1. Check where pasted maps land. A stock Harpy Express lobby needs nothing here:
-#    the anchor is one block above the lobby play area's floor, at its centre.
+# 1. Look at the current state. A normal Harpy Express lobby is already set up.
 /wathe_utils status
 
-# 2. Author or import a map, then enable it. With no enabled map the queue system stays idle.
+# 2. Get a map: make one with the editor, or drop an .nbt file into a data pack.
+#    Then switch it on — new maps start switched off.
 /wathe_utils map list
-/wathe_utils map enable <namespace:map>
 
-# 3. Optional: start a round without waiting.
+# 3. Want to play right now?
 /wathe_utils forcestart
 ```
 
-The ready area, play area and lobby spawn come from the lobby world's `wathe:mapvariables`, so
-there is nothing to set up for the stock lobby. Players now get a ready item in the hotbar;
-enough ready players start the countdown by themselves.
+Players now have a ready item. Enough of them ready and the round begins.
 
 ## Commands
 
-Player commands work for everyone; admin commands need permission level 2.
+Anyone can use the first group; the rest need to be an operator.
 
-| Command | Who | Purpose |
-| --- | --- | --- |
-| `/vote <map>` | player | Vote for a map while the ballot is open |
-| `/lobby` | player | Return to the lobby from a round (refused while playing) |
-| `/wathe_utils ready` | player | Queue for the next round once |
-| `/wathe_utils ready mode` | player | Toggle queueing for every round |
-| `/wathe_utils diag` | player | Print your own round state (role, elimination, resident mark) |
-| `/wathe_utils status` | admin | Phases, areas, map pool with on/off flags, steel doors |
-| `/wathe_utils reload` | admin | Re-read the server config and map pool |
-| `/wathe_utils forcestart [mode]` | admin | Start a round now, optionally with a given Wathe mode |
-| `/wathe_utils stop` / `skip` | admin | Drop the current round / shorten the running countdown |
-| `/wathe_utils paste <map>` | admin | Paste a map at the anchor without starting a round |
-| `/wathe_utils unstage` | admin | Clear the staged map and restore the lobby's own areas |
-| `/wathe_utils editor [open]` | admin | Get the editor wand and map editor block / open the nearby editor |
-| `/wathe_utils pos1 [pos]` / `pos2 [pos]` | admin | Set the selection corners |
-| `/wathe_utils scankeys` | admin | List Wathe door key names inside the selection |
-| `/wathe_utils anchor arrival` | admin | Add an arrival anchor at the block you look at |
-| `/wathe_utils map save <id> <name>` | admin | Save the selection as a map |
-| `/wathe_utils map enable/disable/toggle/list` | admin | Manage the map pool |
-| `/wathe_utils bind [pos]` / `unbind` | admin | Link or clear the editor wand |
+| Command | What it does |
+| --- | --- |
+| `/vote <map>` | vote for a map while the vote is open |
+| `/lobby` | go back to the lobby from a round (refused while you are still playing) |
+| `/wathe_utils ready` | join the queue for the next round |
+| `/wathe_utils ready mode` | switch "every round" on or off |
+| `/wathe_utils diag` | show your own state: phase, role, whether you are out, whether you are spectating |
+| `/wathe_utils status` | show what is happening: phase, countdown, ready players, areas, maps |
+| `/wathe_utils forcestart [mode]` | start a round right now |
+| `/wathe_utils stop` / `skip` | stop the round / cut the current wait short |
+| `/wathe_utils reload` | re-read the settings and the map list |
+| `/wathe_utils paste <map>` | put a map in the world without starting a round |
+| `/wathe_utils unstage` | put the lobby's own area and spawn back |
+| `/wathe_utils editor` | give yourself the wand and an editor block |
+| `/wathe_utils editor open` | open the editor block you are looking at |
+| `/wathe_utils pos1` / `pos2` | set the two corners of the area you are saving |
+| `/wathe_utils anchor arrival` | add a spot where players should stand |
+| `/wathe_utils scankeys` | list the door keys inside your area |
+| `/wathe_utils map save <id> <name>` | save the area as a map |
+| `/wathe_utils map list` / `enable` / `disable` / `toggle` | manage which maps are in the vote |
+| `/wathe_utils bind` / `unbind` | point the wand at an editor block, or stop |
 
-## Configuration
+## Settings
 
-The server reads `config/wathe_utils-server.json` (reloadable with `/wathe_utils reload`):
-enabled maps, the map namespace, vote/warmup/result/round timings, minimum players, tally mode,
-last-played exclusion, queue cap and the weighted mode pool.
+The server has one settings file, `config/wathe_utils-server.json`: which maps are in the vote, how
+long the vote and the warmup last, how many players are needed, how often each game mode is picked,
+and so on. Edit it and run `/wathe_utils reload`.
 
-The client reads `config/wathe_utils.json` through MidnightLib: a master switch and the HUD
-anchor and scale. See the [configuration page](wiki/Configuration.md).
+Your own screen has its own file, `config/wathe_utils.json`: whether the HUD is shown, where it sits
+and how big it is. It is easier to change from the mods screen in game.
 
-## Compatibility
+Both are described in [Configuration](wiki/Configuration.md).
 
-- Built and tested against Wathe 1.4.1-1.21.1, and the manifest requires exactly that jar: an
-  older Wathe (1.4.0 or 1.3.x) is refused at load, because several behaviours are patched at the
-  bytecode level and the internals it hooks are only verified here.
-- Known incompatible addons: `kittywathe`, `happy-yes-wathe`.
-- Simple Voice Chat is optional; Wathe handles the voice groups.
+## More
 
-## Documentation
+- [Wiki](wiki/Home.md) — installing, a quick start, what players see, making maps, every setting,
+  troubleshooting
+- [Report a problem](https://github.com/InklingYoshi584/wathe-utils/issues)
+- `docs/design.md` — why the round flow is built the way it is (for contributors)
 
-- [Wiki](wiki/Home.md) — installation, map authoring, admin work, troubleshooting
-- [`docs/design.md`](docs/design.md) — authoritative design of the lobby, vote, staging,
-  spectator and editor systems
-- [`docs/wathe-api-notes.md`](docs/wathe-api-notes.md) — verified Wathe API facts
-- [`AGENTS.md`](AGENTS.md) — project layout and conventions for contributors
+## Licence
 
-## License
-
-LGPL-3.0; see [`LICENSE`](LICENSE) and [`NOTICE`](NOTICE). Wathe is All Rights Reserved; this
-project calls its public API and applies targeted mixins where the API cannot express a
-required behaviour, and redistributes none of its assets or maps.
+LGPL-3.0; see [`LICENSE`](LICENSE) and [`NOTICE`](NOTICE). Wathe is All Rights Reserved. This
+project calls its public API, patches a few behaviours where the API cannot express them, and
+redistributes none of its art or maps.
