@@ -25,7 +25,7 @@ Actions page (the `wathe-utils-<sha>` file at the bottom of a green run), or bui
 
 ```sh
 JAVA_HOME=<a Java 21 install> ./gradlew build
-# the result is build/libs/wathe_utils-0.2.0+1.21.1.jar
+# the result is build/libs/wathe_utils-0.3.0+1.21.1.jar
 ```
 
 If something goes wrong, open an issue at

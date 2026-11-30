@@ -120,6 +120,6 @@ Both are described in [Configuration](wiki/Configuration.md).
 ## Licence
 
 LGPL-3.0; see [`LICENSE`](LICENSE) and [`NOTICE`](NOTICE). Wathe is All Rights Reserved. This
-project calls its public API, patches a few behaviours where the API cannot express them, and
-redistributes no Wathe maps or source; the icon contains Wathe's knife item texture, credited in
-`NOTICE`.
+project calls its public API and patches a few behaviours where the API cannot express them; no
+Wathe source code is copied. Two Wathe assets do ship — the Harpy Express map and the knife texture
+in the icon — and they stay the doctor4t team's work; see `NOTICE`.

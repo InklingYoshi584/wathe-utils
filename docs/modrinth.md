@@ -24,15 +24,18 @@ from published versions, not from the project itself.
 
 ## The version
 
-`0.2.0+1.21.1` is uploaded as a **draft version**: the jar is attached, Fabric and 1.21.1 are
+`0.3.0+1.21.1` is the version to upload: the jar is attached, Fabric and 1.21.1 are
 declared, and Wathe `1.4.1-1.21.1` is a required dependency. A draft version is not listed, so
 nothing is public yet.
 
 Draft versions do not appear in the project's version list, and deleting one needs a token scope
 beyond uploading, so the helper remembers the id of the version it uploaded in
 `build/modrinth-version-id` and deletes that one before a re-upload. If the token is refused
-(`401`), the dashboard is the only place to remove an old draft: earlier runs left two drafts with
-the same number, one with the pre-icon jar.
+(`401`), it stops instead of adding a second draft; the dashboard is then the only place to clean
+up.
+
+Two `0.2.0` drafts exist from before the map was bundled and before the icon changed, and the
+token cannot remove them: delete both in the dashboard, then upload `0.3.0` once.
 
 Publishing is a button on the project's versions page: it sends the project to Modrinth's
 moderators, who check it before it appears in search. Anything that needs changing after that means

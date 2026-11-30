@@ -1,6 +1,6 @@
 # Changelog
 
-## [0.2.0] — 2026-11-30
+## [0.3.0] — 2026-11-30
 
 ### Added
 - The Harpy Express map ships with the mod and is switched on by default, so a fresh server can
