@@ -35,7 +35,8 @@ beyond uploading, so the helper remembers the id of the version it uploaded in
 up.
 
 Two `0.2.0` drafts exist from before the map was bundled and before the icon changed, and the
-token cannot remove them: delete both in the dashboard, then upload `0.3.0` once.
+token cannot remove them: delete both in the dashboard. `0.3.0` is already uploaded as a draft
+(id `gF3KQ0Bg`), and that id is what the marker now holds, so the next run replaces it cleanly.
 
 Publishing is a button on the project's versions page: it sends the project to Modrinth's
 moderators, who check it before it appears in search. Anything that needs changing after that means
