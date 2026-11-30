@@ -22,7 +22,8 @@ that already line up with it.
 
 ## 3. Get a map
 
-Two ways:
+The mod already ships one — the Harpy Express — and switches it on, so you can play immediately.
+When you want more:
 
 - **Make one** with the editor. The short version: `/wathe_utils editor` gives you a wand and a
   block, you pick two corners and a spot for players to stand, then save. The steps are in

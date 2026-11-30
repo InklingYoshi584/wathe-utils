@@ -2,6 +2,11 @@
 
 ## [0.2.0] — 2026-11-30
 
+### Added
+- The Harpy Express map ships with the mod and is switched on by default, so a fresh server can
+  play its first round without building anything. The map remains the doctor4t team's work and is
+  credited in `NOTICE`; no other map is included.
+
 ### Removed
 - `/wathe_utils paste-anchor` and the world component behind it. Maps are always built above the
   middle of the lobby's play area, because every server runs the same Harpy Express lobby; a moved

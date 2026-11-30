@@ -21,6 +21,8 @@ you: players ready up in a lobby, vote on a map, and the round starts on its own
   in place and players are put on it.
 - **The round.** Wathe runs it, with the right light and door settings for the game mode.
 - **A small HUD.** Phase, countdown, players ready, players still alive — moved wherever you like.
+- **A map to start with.** The mod ships the Harpy Express map, switched on, so a fresh server can
+  play the first round without anyone building anything. Add your own maps whenever you like.
 - **A map editor that works in game.** Pick an area with a wand, choose where players stand, add a
   picture for the vote card, then save. No other program needed.
 - **Lobby rules that make sense.** A player who goes back to the lobby is left alone: not pulled

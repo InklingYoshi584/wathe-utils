@@ -19,7 +19,8 @@ The last two are stored with the map but not used during a round yet.
 
 ## Adding a map
 
-Every new map starts switched **off**.
+The mod comes with one map — the Harpy Express — and switches it on for you, so a fresh server has
+something to play. Everything else you add yourself, and every map you add starts switched **off**.
 
 - **Made in the editor**: pressing Save writes the file and the mod performs the data pack part for
   you. Run `/reload` (or have `reloadOnSave` on) and the map shows in `/wathe_utils map list` as

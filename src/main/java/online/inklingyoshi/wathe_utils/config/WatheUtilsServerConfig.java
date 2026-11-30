@@ -25,7 +25,12 @@ public final class WatheUtilsServerConfig {
     private static WatheUtilsServerConfig instance;
 
     public boolean enabled = true;
-    public List<String> enabledMaps = new ArrayList<>();
+    /**
+     * Maps in the ballot. The mod ships the Harpy Express map, so the default is a one-map server
+     * that plays out of the box; an empty list keeps the queue machine idle and lets Wathe
+     * autostart on its own.
+     */
+    public List<String> enabledMaps = new ArrayList<>(List.of("wathe_utils:harpy_express"));
     public String mapNamespace = "wathe_utils";
     public boolean reloadOnSave = false;
     public int voteSeconds = 30;

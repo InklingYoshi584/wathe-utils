@@ -8,9 +8,14 @@ All Rights Reserved license. This project calls Wathe's public API and, where th
 public API cannot express a required behavior, applies targeted mixins to Wathe
 classes at runtime. No Wathe source code is copied into this project.
 
-The mod's icon (`src/main/resources/assets/wathe_utils/icon.png`) contains Wathe's
-knife item texture, used with credit to doctor4t; it is the only Wathe asset
-redistributed here, and no Wathe maps are included.
+Two Wathe assets are included so a fresh server has something to play and the mod
+looks like itself in the mod list:
+
+- the Harpy Express map (`data/wathe_utils/wathe_utils/maps/harpy_express.nbt`),
+- the knife item texture inside the mod icon
+  (`src/main/resources/assets/wathe_utils/icon.png`).
+
+Both remain the property of the doctor4t team and are used with credit.
 
 "Wathe", "The Last Voyage of the Harpy Express", and their assets remain the
 property of their respective authors.

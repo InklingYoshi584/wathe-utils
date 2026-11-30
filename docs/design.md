@@ -265,9 +265,10 @@ stateDiagram-v2
 - Rooms are map metadata only: a sorted, de-duplicated list of non-empty Wathe door key
   names (`DoorBlockEntity.getKeyName()`); no door positions or counts are stored.
 - Enabled state lives in the server config (`enabledMaps`), not in map files; every new map
-  starts disabled and needs an explicit `/wathe_utils map enable <id>`. No map is bundled: a
-  server authors or imports its own. The only Wathe asset shipped is the knife item texture
-  inside the mod icon, credited in `NOTICE`.
+  starts disabled and needs an explicit `/wathe_utils map enable <id>`. The mod ships the Harpy
+  Express map at `data/wathe_utils/wathe_utils/maps/harpy_express.nbt` and enables it in the
+  default config, so a fresh server has one playable map. It, and the knife texture in the icon,
+  are the only Wathe assets included; `NOTICE` credits both.
 - Applying a map writes absolute `playArea`, `spawnPos`, time and weather, sets
   `playAreaOffset` to zero because teleporting is ours, and (with `steelDoorsLocked`, still
   maps only) jams the doors inside the pasted bounds. It never writes `spectatorSpawnPos`: Wathe's own

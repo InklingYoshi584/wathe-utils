@@ -143,7 +143,7 @@ def project_version() -> str:
     sys.exit("mod_version is missing from gradle.properties")
 
 
-def apply_version(tok: str, data: dict) -> None:
+def apply_version(tok: str, data: dict, force: bool = False) -> None:
     version = project_version()
     jar = ROOT / "build/libs" / f"wathe_utils-{version}.jar"
     if not jar.is_file():
@@ -165,7 +165,12 @@ def apply_version(tok: str, data: dict) -> None:
         deleted = requests.delete(API + f"/version/{previous}", headers=auth(tok), timeout=30)
         print(f"old draft {previous}: delete {deleted.status_code}")
         if deleted.status_code in (401, 403):
-            print("  token cannot delete versions; remove the old draft in the dashboard")
+            # Uploading anyway would leave two drafts with the same number on the dashboard,
+            # which is exactly the mess the marker exists to avoid.
+            if not force:
+                sys.exit("  token cannot delete versions; remove that draft in the dashboard, "
+                         "or pass --force-upload to add another one")
+            print("  --force-upload given; the old draft stays")
 
     changelog = (ROOT / "CHANGELOG.md").read_text()
     marker_start = f"## [{version.split('+')[0]}]"
@@ -203,6 +208,8 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--apply", action="store_true", help="push the text, images and version")
     parser.add_argument("--no-version", action="store_true", help="skip the jar upload")
+    parser.add_argument("--force-upload", action="store_true",
+                        help="upload even when an old draft could not be deleted")
     args = parser.parse_args()
 
     tok = token()
@@ -213,7 +220,7 @@ def main() -> None:
     apply_text(tok, live)
     apply_images(tok, live)
     if not args.no_version:
-        apply_version(tok, live)
+        apply_version(tok, live, args.force_upload)
     report(tok)
 
 

@@ -21,6 +21,8 @@ A feature-rich, customizable utility mod for Wathe.
 
 ## A Map System!
 - Players vote for maps they want to play on
+- **Ships with a map!** The Harpy Express is included and switched on, so a fresh server can play
+  straight away. More maps can be added at any time.
 - **A map editor!** Build your own map, use the **Map Editor** block and **Editor Wand** to configure and save it. After a
   `/reload` (or straight away if `reloadOnSave` is on) the map shows up in the map list, switched
   off until you enable it.
@@ -52,6 +54,7 @@ setting, and troubleshooting.
 
 ## Credits
 
-Wathe is made by doctor4t, and "The Last Voyage of the Harpy Express" is their team's map. This
-addon does not include any map: maps come from your own server or from the editor. The mod's icon
-uses Wathe's knife item texture, with credit to doctor4t.
+Wathe is made by doctor4t, and "The Last Voyage of the Harpy Express" is their team's map. The
+Harpy Express map and the knife texture in the mod icon are included here so the mod works out of
+the box; both remain the doctor4t team's work. Any other map comes from your own server or from
+the editor.
