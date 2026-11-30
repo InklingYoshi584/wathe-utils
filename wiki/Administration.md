@@ -1,76 +1,80 @@
-# Administration
+# Running the server
 
-Day-to-day operation of a Wathe Utils server.
+Everything an operator needs day to day: what the phases mean, how to move things by hand, and what
+to look at when players complain.
 
-## The round cycle
-
-```
-IDLE → COOLDOWN → VOTING → PASTING → WARMUP → STARTING → RUNNING → IDLE
-```
-
-- `IDLE` waits for `voteMinPlayers` ready players (or `/wathe_utils forcestart`).
-- `COOLDOWN` gives late joiners a moment; with one enabled map it also absorbs the vote time.
-- `VOTING` runs the ballot; a single candidate skips it.
-- `PASTING` shows the winner card for `resultSeconds`, then pastes.
-- `WARMUP` places the roster on the arrivals and swaps the ready area for the play area.
-- `STARTING` calls Wathe, then applies the light and the steel-door rule once Wathe
-  initializes.
-- `RUNNING` is Wathe's round; the mod keeps the HUD, doors and lobby residents in order.
-
-`/wathe_utils skip` ends the running cooldown, ballot or warmup early; the paste wait and a
-running round are not skippable. `/wathe_utils stop` abandons the round and clears the queue.
-
-## Staging and resets
-
-- Maps are built around the lobby's own play area (the Harpy Express yard); the anchor is an
-  explicit `/wathe_utils paste-anchor` if one is recorded, otherwise one block above that floor
-  at its centre. There is no stage-origin command.
-- `/wathe_utils paste <map>` builds a map without starting a round, which is how you check a
-  map's geometry.
-- `/wathe_utils unstage` clears the staged map and restores the lobby's own variables.
-- The map's own play area, spawn, time and effect are written into Wathe's component when it
-  is pasted; the lobby values are snapshotted first and restored at the end of the round.
-- Never save the world while a map is staged and the lobby is empty: use
-  `/wathe_utils unstage` first, or stop the round. If a save did capture the arena, the
-  snapshot in `config/wathe_utils-lobby-snapshot.json` restores the lobby at the next start.
-
-## Diagnostics
-
-`/wathe_utils status` prints, in order:
+## What happens between rounds
 
 ```
-status=<Wathe game status> mode=<mode> roles=<n> inReadyArea=<n> map=<staged map>
+waiting → short pause → vote → winner card → map appears → roles → round → waiting
+```
+
+- **Waiting.** Players ready up. A round starts once enough are ready — or when you force one.
+- **Short pause.** A few seconds so late joiners can still get in. With only one map switched on,
+  the vote time is added here instead.
+- **Vote.** Players pick a map. With one candidate there is no vote.
+- **Winner card.** The map is announced and counted down for a few seconds.
+- **Map appears.** Players are placed on the map's arrival points; the lobby area is swapped for
+  the map's area.
+- **Roles.** Wathe starts the round and hands out roles; the light and the door rule are applied
+  at that moment.
+- **Round.** Wathe's game runs, with this mod's HUD, doors and lobby handling on top.
+
+`/wathe_utils skip` ends the pause, the vote or the warmup early. The winner-card wait and a round
+in progress cannot be skipped. `/wathe_utils stop` throws the round away and empties the queue.
+
+## Moving maps around by hand
+
+- Maps appear near the lobby's yard. If you want them somewhere else, stand there and run
+  `/wathe_utils paste-anchor`.
+- `/wathe_utils paste <map>` puts a map in the world without starting a round. That is the quickest
+  way to check how a map sits before players see it.
+- `/wathe_utils unstage` takes the pasted map away and puts the lobby back.
+
+Do not save the world while a map is in place and the lobby is empty. If that already happened, the
+mod keeps a copy of the lobby's own numbers and puts them back the next time the server starts;
+`/wathe_utils unstage` does it immediately.
+
+## Checking what is going on
+
+`/wathe_utils status` prints one screenful:
+
+```
+status=<game state> mode=<mode> roles=<n> inReadyArea=<n> map=<staged map>
 phase=<phase> secondsLeft=<n> ready=<n> queued=<n> currentMap=<map>
 readyArea=<box> playArea=<box> offset=<vec> spawn=<pos> reset=<box>
 pasteAnchor=<pos> steelDoors=<total> jammed=<n> open=<n>
 pool=<map>(on|off) ...
 ```
 
-`/wathe_utils diag` prints one player's state: phase, role, elimination, spectator mode, game
-mode, whether they count as a living participant, the lobby-resident mark and Wathe's own
-alive-and-survival answer. Useful when someone claims a round is treating them wrongly.
+Read it top to bottom: what Wathe thinks is happening, what this mod is doing, where the lobby
+areas are, where the next map will land, how the steel doors are set, and which maps are switched
+on.
 
-## What the mod patches in Wathe
+`/wathe_utils diag` is for one player: their phase, role, whether they are out, whether they are
+spectating, and whether the server still counts them as playing. It is the first thing to ask for
+when someone says a round is treating them wrongly.
 
-Everything below is applied at runtime; no Wathe source or asset is copied.
+## What the mod changes in Wathe
 
-| Wathe behaviour | What this mod changes |
+All of it happens at runtime; no Wathe files are copied or edited.
+
+| Wathe normally does this | This mod does this instead |
 | --- | --- |
-| Initializer forcing non-roster players to spectator mode | Skipped for lobby bystanders |
-| Round loop pulling players into the play area | Skipped for lobby residents |
-| Falling below the play area killing a player | Skipped for lobby residents |
-| Role-less players forced back to spectator every tick | Skipped for lobby residents |
-| `finalizeGame` resetting every player to the map spawn | Skipped for players already returned to the lobby |
-| Steel doors | A still map's locked doors refuse to open; a lockpick still works |
+| sends everyone without a role to spectator mode | players who went back to the lobby stay there |
+| pulls everyone into the play area | players back in the lobby are left alone |
+| kills players who fall below the map | same |
+| resets every player to the map spawn when the round ends | players already in the lobby are skipped |
+| opens locked steel doors like any door | a still map's locked doors stay shut, though a lockpick still works |
 
 ## Backups
 
-The mod writes nothing outside the configs and the generated datapack. Back up
-`<world>/datapacks/wathe_utils_generated` if you author maps in game; a timeshift or file
-backup of the world covers everything else.
+The mod writes only to its own config files and to
+`<world>/datapacks/wathe_utils_generated` (the maps you saved in game). A normal world backup
+covers everything; keep an eye on the generated folder if your maps took a long time to build.
 
-## Logging
+## Logs
 
-Phase transitions and paste results log at `INFO`. Per-round details (resident marks, door
-counts, bystander protection) log at `DEBUG`; enable debug for `online.inklingyoshi.wathe_utils`
-in your log4j config when investigating.
+Phase changes and map pasting are written at INFO level. The finer details — who counts as a lobby
+resident, door counts, bystander protection — are at DEBUG. Turn debug on for
+`online.inklingyoshi.wathe_utils` in your log settings when chasing a problem.

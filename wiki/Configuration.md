@@ -1,112 +1,91 @@
 # Configuration
 
-Two files, one per side. The server file is authoritative for round behaviour; a client config
-never drives a server decision, and the server never reads the client file.
+There are two files, and they do different jobs. One runs the rounds on the server; the other
+only changes what you see on your own screen. A player's client settings cannot change what the
+server does.
 
-| File | Side | Owner | Written by |
-| --- | --- | --- | --- |
-| `config/wathe_utils-server.json` | server | this mod | the mod, on load and on every command that changes a pool |
-| `config/wathe_utils.json` | client | MidnightLib | the in-game config screen |
+| File | Where it lives | Who writes it |
+| --- | --- | --- |
+| `wathe_utils-server.json` | the server's `config` folder | the mod, and you when you edit it |
+| `wathe_utils.json` | your client's `config` folder | the config screen in game |
 
-[Server config](#server-config) · [Keys](#keys) · [What each key changes](#what-each-key-changes) · [modePool](#modepool) · [Client config](#client-config) · [Lobby geometry](#lobby-geometry) · [Reloads](#which-reload-does-what) · [Gotchas](#gotchas)
+## The server file
 
-Both paths are relative to the instance or server folder, next to `mods/` and `world/`.
+The mod creates `config/wathe_utils-server.json` the first time it starts. Edit it, then run
+`/wathe_utils reload`; while the server is running it keeps using the values it read last, so a
+change without a reload looks like nothing happened.
 
-## Server config
+Two things surprise people. The file is rewritten every time it is read, so comments and any key
+you invent disappear. And a value that makes no sense is quietly replaced by the default instead
+of causing an error: `voteSeconds` of `0` becomes `30`, `resultSeconds` of `90` becomes `5`.
 
-Plain JSON, no comments. It is created on first use, then **rewritten on every load**: the mod
-normalises it, so comments disappear, unknown keys are dropped and an invalid value is replaced
-by its fallback without a warning. Edit values only, not structure.
+### What each setting does
 
-Read at startup and again by `/wathe_utils reload`; map pool commands (`map enable`, `disable`,
-`toggle`) write it immediately.
+**Turning it on and off**
 
-### Keys
+- `enabled` — the big switch. Set it to `false` and the mod stops running the lobby: no vote, no
+  map pasting, no countdown, and Wathe goes back to starting rounds by itself. The ready item is
+  still in everyone's hotbar, it just does nothing.
 
-| Key | Default | Meaning | Accepted range |
-| --- | --- | --- | --- |
-| `enabled` | `true` | Master switch for the queue system; off leaves Wathe untouched | boolean |
-| `enabledMaps` | `[]` | Map ids in the ballot; empty keeps the queue system idle | list of `namespace:path` |
-| `mapNamespace` | `wathe_utils` | Namespace used when the editor saves a map without one | an id namespace |
-| `reloadOnSave` | `false` | Whether saving a map reloads data packs itself | boolean |
-| `voteSeconds` | `30` | Ballot length | `> 0`; `<= 0` becomes 30 |
-| `warmupSeconds` | `20` | Placement window before Wathe starts | `>= 0`; negative becomes 20 |
-| `resultSeconds` | `5` | How long the winner card stays before the paste | `1`–`30`; outside becomes 5 |
-| `roundMinutes` | `-1` | Round length; `-1` uses the mode's own default | `-1` or more; below `-1` becomes `-1` |
-| `idleCooldownSeconds` | `10` | Pause between the round ending and the countdown | `>= 1`; below becomes 1 |
-| `voteMinPlayers` | `5` | Ready players needed to open a ballot | `>= 2`; below becomes 5 |
-| `voteTallyMode` | `MOST_VOTES` | How ballots are counted | `MOST_VOTES` or `ROULETTE`, case-insensitive |
-| `excludeLastPlayedMaps` | `1` | How many recent maps the ballot excludes | `0` = never exclude, `>= 0` |
-| `queueMaxPlayers` | `12` | Advisory cap; the lobby is warned when more are ready | `>= 1`; below becomes 12 |
-| `modePool` | murder + loose ends | Weighted modes sampled per round | list of entries, see below |
+**Getting from "enough players" to "round running"**
 
-Notes that are not obvious from the names:
+- `voteMinPlayers` — how many ready players are needed before the vote opens. It is never lower
+  than 2, and it is also never lower than the smallest minimum among your game modes, because
+  opening a vote for a mode that cannot be played would waste everyone's time.
+- `idleCooldownSeconds` — the short pause after enough players are ready, before the vote starts.
+  It gives late joiners a moment to ready up.
+- `voteSeconds` — how long the vote stays open. If only one map is on, there is nothing to vote
+  on, so this time is added to the pause above instead of being wasted.
+- `resultSeconds` — how long the winner card stays on screen before the map appears and everyone
+  is teleported. Between 1 and 30 seconds.
+- `warmupSeconds` — how long players stand on the new map before the round actually begins.
+  `0` starts it immediately.
+- `roundMinutes` — how long a round lasts. Leave it at `-1` to use the time the game mode asks
+  for; any positive number overrides it for every mode.
 
-- **The stage and the lobby are not in this file.** The paste anchor, the ready area, the play
-  area and the lobby spawn come from the lobby world's `wathe:mapvariables` — the Harpy Express
-  lobby everyone uses. The mod keeps a copy in `config/wathe_utils-lobby-snapshot.json` so a
-  staged map cannot overwrite them permanently; see [Lobby geometry](#lobby-geometry).
-- **`voteMinPlayers` is raised to the smallest `minPlayers` in `modePool`.** Opening a ballot
-  whose mode Wathe refuses to start for that player count would cancel at close, so the
-  effective threshold is `max(voteMinPlayers, min entry minPlayers)`.
-- **`excludeLastPlayedMaps` keeps a short history, not a permanent ban.** After a round the map
-  is appended; the window of excluded maps grows to this size and the oldest is forgotten. If
-  exclusion would empty the ballot (a pool no larger than the window), the full pool is used
-  instead of showing an empty vote.
-- **`queueMaxPlayers` never blocks a start.** It only produces the chat warning
-  `Ready players (N) exceed the queue maximum (M).`
-- **`roundMinutes` overrides the mode.** With `-1` the round length comes from the mode's own
-  `defaultStartTime`; any other value replaces it for every mode.
+**The vote itself**
 
-### What each key changes
+- `voteTallyMode` — `MOST_VOTES` gives the win to the map with the most votes; a tie between maps
+  is settled by a coin flip. `ROULETTE` picks a map at random, but a map with more votes has a
+  better chance. Anything else is treated as `MOST_VOTES`.
+- `excludeLastPlayedMaps` — how many of the most recent maps stay off the next vote. `0` means
+  never exclude anything. If excluding would leave nothing to vote for, the full list comes back.
+- `queueMaxPlayers` — only used for a chat warning when more people are ready than this. It never
+  stops anyone from playing. The "players ready" line on screen counts against the number of
+  people online, not this.
 
-Round machine keys, in phase order:
+**Maps and game modes**
 
-- **`enabled`** — the master switch for the round machine. Off makes its tick paths return early:
-  the phase machine stays where it is, so there is no ballot, no paste and no countdown, and
-  Wathe's own autostart applies. The ready item is still registered and re-enforced in the hotbar
-  every tick, so it stays in players' hands and does nothing.
-- **`voteMinPlayers`** — the ready count the ballot needs. Never below 2, and raised to the
-  smallest `minPlayers` in `modePool`, because a ballot whose mode Wathe would refuse to start
-  cancels at close.
-- **`idleCooldownSeconds`** — how long `COOLDOWN` waits between a finished round and the ballot
-  (minimum 1). It is the pause that lets the lobby refill.
-- **`voteSeconds`** — the ballot's length. With fewer than two enabled maps there is no ballot,
-  so this time is added to the cooldown instead of being lost.
-- **`resultSeconds`** — how long the winner card is shown (`PASTING`) before the paste and the
-  teleport. 1–30; outside that it reads as 5.
-- **`warmupSeconds`** — the placement window after the paste. 0 is allowed and starts Wathe
-  immediately.
-- **`roundMinutes`** — a positive value replaces the mode's own `defaultStartTime`; `-1` (or any
-  value below 1) uses the mode's.
-- **`queueMaxPlayers`** — only produces the chat line
-  `Ready players (N) exceed the queue maximum (M).` when the ready count passes it; it never blocks
-  a start. The HUD's `Players Ready: n / m` denominator is the number of players online, not this
-  value.
-- **`voteTallyMode`** — `MOST_VOTES` takes the plurality from the ballots, breaking a tie uniformly
-  at random; `ROULETTE` draws a candidate with probability proportional to its ballots, and draws
-  uniformly when nobody voted. Anything else reads as `MOST_VOTES`.
-- **`excludeLastPlayedMaps`** — the ballot leaves out the last N played maps; `0` keeps the whole
-  pool. The history is a sliding window, and if exclusion would leave no candidate the full pool
-  is used instead of showing an empty vote.
+- `enabledMaps` — the maps that can be voted for. Only these can be picked, so the list is the
+  whole pool. Leave it empty and the lobby simply does not run. The easiest way to change it is
+  `/wathe_utils map list` and clicking the ON/OFF button on a row.
+- `mapNamespace` — the name group new maps are saved under, and the one used when you type a
+  short map name without a prefix. `sunset` saved here becomes `wathe_utils:sunset`.
+- `reloadOnSave` — when on, saving a map in the editor reloads the map list right away. When off
+  (the default), the game tells you to run `/reload` instead.
+- `modePool` — the game modes a round can use, with how often each is picked and how many
+  players it needs.
 
-Map and mode keys:
+### The mode list
 
-- **`enabledMaps`** — the ballot's candidates and the only maps a round can pick. Empty keeps the
-  queue machine idle. Duplicates are ignored; ids that do not resolve to a loaded file are
-  skipped, and `/wathe_utils status` prints the pool with `(on)`/`(off)` so you can see what the
-  server really holds.
-- **`modePool`** — sampled once per round among the entries whose `minPlayers` the ready count
-  satisfies, weighted by `weight`. When nothing is eligible the entry with the largest
-  `minPlayers` is used; when the pool is empty or names no loaded mode the server logs a warning
-  and falls back to `wathe:murder`, so a broken pool degrades instead of stopping rounds.
-- **`mapNamespace`** — the namespace the editor writes into and the one a bare id in a command
-  resolves against. An invalid namespace makes saving fail with
-  `The configured map namespace is invalid`.
-- **`reloadOnSave`** — after a successful editor save, reload data packs so the map is in the pool
-  immediately. Off is one fewer resource reload per save, at the cost of remembering `/reload`.
+Each round picks one mode from `modePool`. Modes whose player minimum is higher than the number
+of ready players are skipped; the rest are picked by weight.
 
-### Full example
+```json
+[
+  { "mode": "wathe:murder", "weight": 10, "minPlayers": 6 },
+  { "mode": "wathe:loose_ends", "weight": 1, "minPlayers": 2 }
+]
+```
+
+That means: murder needs 6 players and is picked ten times as often as loose ends, which needs 2.
+An entry with a mode that does not exist, a weight of zero or less, or a minimum below 1 is
+dropped when the file is read, with a line in the log. If nothing in the list can be used, the
+game falls back to murder rather than refusing to start rounds. If the lobby is smaller than every
+minimum, the most demanding mode is used anyway — so keep a low-minimum entry in the list if you
+run small lobbies.
+
+## The whole file
 
 ```json
 {
@@ -130,120 +109,46 @@ Map and mode keys:
 }
 ```
 
-### `modePool`
+## Your own screen
 
-Each round samples one entry whose `minPlayers` the ready count satisfies, weighted by
-`weight`. The sampled mode replaces the per-map default mode for that round.
+`config/wathe_utils.json` is the client file. It is easier to change from the game: open the mods
+list, find Wathe Utils and click its config button.
 
-| Field | Meaning |
-| --- | --- |
-| `mode` | a loaded Wathe mode id, for example `wathe:murder`, `wathe:loose_ends`, `wathe:discovery` |
-| `weight` | relative chance; must be positive |
-| `minPlayers` | lowest ready count this entry can be sampled at |
+![The lobby HUD above the ready item](images/lobby-hud.png)
 
-Entries are validated on load and **dropped with a log line** when the mode does not exist,
-`weight` is not positive, or `minPlayers` is below 1. A pool that ends up empty, or that names no
-loaded mode, is logged and falls back to `wathe:murder`, so a broken pool degrades instead of
-stopping rounds; check the log when rounds suddenly favour murder.
-
-When the ready count is below every entry's `minPlayers`, the sampler returns the entry with the
-**highest** `minPlayers` so the shortage message can name a requirement that matters — with the
-stock pool that is `wathe:murder` (six players), even in a two-player lobby.
-
-The stock pool favours murder and keeps loose ends for small lobbies:
-
-```json
-[
-  { "mode": "wathe:murder", "weight": 10, "minPlayers": 6 },
-  { "mode": "wathe:loose_ends", "weight": 1, "minPlayers": 2 }
-]
-```
-
-`/wathe_utils forcestart <mode>` bypasses the pool for one round; it accepts the same ids.
-
-### Map pool keys
-
-`enabledMaps` is the ballot. Order does not matter for tallying and duplicates are ignored.
-
-- Unknown ids and ids whose file disappeared are skipped silently; `/wathe_utils status` prints
-  the pool with `(on)` / `(off)` so you can see what the server actually holds.
-- A bare id (`sunset`) in a command is resolved in `mapNamespace`; `enabledMaps` should carry
-  the full `namespace:path`.
-- The easiest way to edit it is `/wathe_utils map list` and clicking the `[ON]` / `[OFF]` token,
-  which calls the same command you could type.
-
-## Client config
-
-Managed by MidnightLib; open it from the mods list (`Mods` → Wathe Utils → config), or edit
-`config/wathe_utils.json` while the game is closed.
-
-| Key | Default | Meaning | Slider range |
-| --- | --- | --- | --- |
-| `enabled` | `true` | Draw the lobby HUD at all | boolean |
-| `hudX` | `0` | Horizontal offset from the screen centre, in GUI pixels | −960 … 960 |
-| `hudY` | `6` | Vertical offset from the top edge, in GUI pixels | 0 … 540 |
-| `hudScale` | `1.0` | Scale of the lobby lines around their anchor | 0.5 … 3.0 |
-
-Every key is consumed by the HUD; there are no decorative switches. The HUD draws the phase line
-and a detail line under the top-centre of the screen (the ready count while idle, the countdown
-during a vote, "starting the round" during warmup), the alive count during a round for everyone
-who is not a living participant — so it never leaks a player's own role — and the winner card in
-the top-right corner during the vote result.
-
-The client file is independent of the server file: it is not synced, and two players can run
-different HUD settings on the same server.
-
-## Lobby geometry
-
-The ready area, play area, spawn and spectator point are Wathe's world component — world state
-saved with the world, not settings. A stock Harpy Express lobby already carries the right values,
-so there is nothing to configure and no command to set them: the mod reads them from the world.
-
-A round pastes a map over the yard, which writes the map's variables into that component. To keep
-an autosave or a crash from turning the arena into the lobby's permanent geometry, the mod keeps
-a copy in `config/wathe_utils-lobby-snapshot.json` and re-applies it after a start and at the next
-boot. `/wathe_utils unstage` forces that restore immediately.
-
-`/wathe_utils status` prints what is currently recorded:
-
-```
-status=RUNNING mode=wathe:murder roles=12 inReadyArea=0 map=wathe_utils:sunset
-phase=RUNNING secondsLeft=412 ready=0 queued=0 currentMap=wathe_utils:sunset
-readyArea=... playArea=... offset=... spawn=... reset=...
-pasteAnchor=... steelDoors=8 jammed=8 open=0
-pool=wathe_utils:sunset(on) wathe_utils:harbour(off)
-```
-
-Each line is the state of a different owner: Wathe's game component, the round machine, the
-world component's areas, the stage, and the map pool. The spectator point is Wathe's own and is
-not part of the output.
-
-## Which reload does what
-
-| You changed | Run | Effect |
+| Setting | Default | What it changes |
 | --- | --- | --- |
-| server config JSON | `/wathe_utils reload` | re-reads and normalises the file, rescans the map pool |
-| map files on disk (copied in, edited, deleted) | `/reload` or `/wathe_utils reload` | data packs rescan; new maps appear, deleted maps leave the pool |
-| map saved from the editor | nothing, if `reloadOnSave: true` | the save reloads data packs itself |
-| client HUD settings | nothing | MidnightLib applies them on save from its screen |
+| `enabled` | on | show or hide the lobby HUD completely |
+| `hudX` | `0` | move the HUD left or right (pixels from the middle of the screen) |
+| `hudY` | `6` | move the HUD up or down (pixels from the top) |
+| `hudScale` | `1.0` | make the text bigger or smaller |
 
-`/wathe_utils reload` does not touch the lobby geometry; only the config values and the map pool
-are reloaded. `/reload` alone does not re-read the server config.
+The HUD shows the phase and a line under it — the ready count while waiting, the countdown during
+a vote, "the round is starting" during warmup — plus the number of players still alive during a
+round. That alive line is hidden from anyone still playing, so it cannot give away who is left
+when you are one of them. The winner card in the corner appears during the vote result.
 
-### When config values are read
+This file only affects your own screen. Someone else on the same server can use different values.
 
-The file is read once at startup and again by `/wathe_utils reload`; between those, every decision
-reads a single in-memory config object, and each use clamps once more (`voteSeconds` at least 1,
-`warmupSeconds` at least 0, and so on). So editing the JSON changes nothing until a reload, and a
-reload applies the new values to the phase machine on the next tick. A value changed while a phase
-is already counting down affects the next phase of that type, not the countdown that is running.
+## The lobby itself
 
-## Gotchas
+The lobby's play area, ready area and spawn point are not settings. They come with the world — a
+normal Harpy Express lobby already has them — and the mod reads them from there. You do not
+configure them and there is no command to change them.
 
-- Do not add comments to the server JSON: the file is rewritten without them on the next load.
-- A key the file no longer documents (a removed setting) is dropped on the next load without a
-  warning; only edit keys you see in the table above.
-- The server config never reaches the client. A client-side setting cannot change the ballot,
-  the timers or the map pool.
-- Both files are plain JSON in `config/`; a copy of each is enough to reproduce a setup, apart
-  from the maps themselves, which live in the world's datapacks.
+When a round pastes a map into the yard, the mod first writes down the lobby's own values in
+`config/wathe_utils-lobby-snapshot.json`, and puts them back when the round ends. That is why a
+crash in the middle of a round does not leave the arena as your lobby. If the lobby does look
+wrong, `/wathe_utils unstage` puts it back immediately, and restarting the server does the same.
+
+## When to reload
+
+| You changed | Do this |
+| --- | --- |
+| the server file | `/wathe_utils reload` |
+| map files on disk | `/reload`, or `/wathe_utils reload` |
+| a map saved in the editor | nothing, if `reloadOnSave` is on |
+| your own HUD settings | nothing, they apply when you save the config screen |
+
+`/wathe_utils reload` re-reads the settings and the map list. It does nothing to the lobby or the
+stage. `/reload` alone does not re-read the settings file.

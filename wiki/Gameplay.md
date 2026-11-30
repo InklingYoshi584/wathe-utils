@@ -1,114 +1,108 @@
-# Gameplay
+# Playing a round
 
-What players see from the moment they join the lobby until the round ends.
+You join the lobby, say you are ready, vote on a map, and the round starts by itself. This page is
+what you see while that happens.
 
 ## The ready item
 
-Every player in the lobby carries a **ready item** in the ninth hotbar slot (it is re-created there
-whenever it is missing). Its label shows the state, and the label names the state you are in — the
-green `Ready` means *you are not in the queue yet*:
+![The lobby HUD and the ready item in the last hotbar slot](images/lobby-hud.png)
 
-![The lobby HUD above the ready item, idle phase](images/lobby-hud.png)
+Everyone in the lobby has a ready item in the last hotbar slot. If you throw it away or move it, it
+comes back there.
 
-| Label | When | Right-click does |
+The name on the item tells you where you stand. `Ready` in green means you are **not** in the queue
+yet — right-click to join.
+
+| The item says | When | Right-click does |
 | --- | --- | --- |
-| `Ready` (green) | not queued, `IDLE`/`COOLDOWN` (and `VOTING` while not queued) | joins the queue |
-| `Unready` (red) | queued, `IDLE`/`COOLDOWN` | leaves the queue |
-| `Vote` (white) | queued, `VOTING` | opens the vote screen |
-| `Round starting` (grey) | not queued, `PASTING`/`WARMUP`/`STARTING` | nothing; the action bar says the round is starting |
-| `You can't unready now` (grey) | queued, `PASTING`/`WARMUP`/`STARTING` | nothing; the queue is frozen until the round ends |
-| `Spectate` (cyan) | `RUNNING`, and you are not playing | teleports you to the spectator point |
-| `Ready (Auto Ready On)` (gold) | every-round mode on, not queued | joins the queue |
-| `Unready (Auto Ready On)` (gold) | every-round mode on, queued | leaves the queue |
+| `Ready` (green) | you are not in the queue | joins the queue |
+| `Unready` (red) | you are in the queue | leaves the queue |
+| `Vote` (white) | a vote is open and you are in the queue | opens the vote screen |
+| `Round starting` (grey) | a round is starting and you are not in it | nothing |
+| `You can't unready now` (grey) | a round is starting and you are in it | nothing |
+| `Spectate` (blue) | a round is running and you are watching | takes you to the spectator spot |
+| `Ready (Auto Ready On)` (gold) | you joined every round and are not in this one | joins the queue |
+| `Unready (Auto Ready On)` (gold) | you joined every round and are in this one | leaves this round's queue |
 
-- **Left-click** toggles the every-round mode; **right-click** applies the state above.
-- The every-round labels only appear in `IDLE`/`COOLDOWN`; during a ballot the label is plain
-  `Vote` so the click can open the screen.
-- The item disappears while you are actually in the round: a roster member loses it from `WARMUP`
-  on, a living participant never has it, and it comes back after the round. Someone who is not on
-  the roster keeps `Round starting` / `You can't unready now` through the start, which is how a
-  bystander can still see the countdown.
+- **Left-click** switches "every round" on and off. With it on you are queued for each round
+  without clicking anything.
+- The gold names only appear while you are waiting in the lobby. During a vote the item just says
+  `Vote`.
+- Once a round is really going, players in it lose the item — it would be an escape hatch. Someone
+  who is only watching keeps the grey starting names until the round begins.
 
-Commands do the same thing without the client mod: `/wathe_utils ready` queues once,
-`/wathe_utils ready mode` toggles the every-round mode, `/vote <map>` votes.
+If you do not have this mod on your client, the chat commands do the same:
 
-### Being ready without clicking
+```mcfunction
+/wathe_utils ready        # join the queue for the next round
+/wathe_utils ready mode   # switch "every round" on or off
+/vote <map>               # vote without the vote screen
+```
 
-Standing inside the lobby's **ready area** counts as ready: the server adds you to the queue while
-it is `IDLE` or in `COOLDOWN` (unless you explicitly left it), so a player who walks into the
-staging area is in the next round without touching the item. Three different things are easy to
-confuse:
+## Ready without clicking
 
-| Term | Meaning |
+Walking into the lobby's ready area is enough. While the lobby is waiting or counting down, the
+server adds anyone standing in that area to the queue.
+
+Three words that are easy to mix up:
+
+| Word | Means |
 | --- | --- |
-| in the ready area | physically inside the box Wathe uses as the lobby |
-| ready | eligible for the next round: queued, or standing in the ready area |
-| queued | explicitly in the queue, which is what survives a walk out of the box |
+| in the ready area | you are physically standing in the lobby box |
+| ready | you count for the next round: in the queue, or standing in the ready area |
+| in the queue | you asked to play, and you stay in even if you walk out of the box |
 
-Queue lifecycle: the queue is cleared when a round ends. Joining is accepted in `IDLE`, `COOLDOWN`
-and `VOTING` (a late arrival can still be counted); leaving is accepted in `IDLE` and `COOLDOWN`
-only, so a queued player is locked in once the ballot opens. Both the ready click and the
-every-round toggle are refused from `PASTING` on. A single `/wathe_utils ready` covers one round;
-the every-round mode persists until you turn it off.
+The queue empties after every round. You can join while the lobby waits, counts down, or while a
+vote is open; you can only leave while it waits or counts down. Once the map is being prepared,
+nothing changes until the round is over.
 
 ## The vote
 
-![The map vote screen with two candidate cards](images/ballot.png)
+![Two maps on the vote screen](images/ballot.png)
 
-Once enough players are ready the lobby enters `COOLDOWN` and then `VOTING`. If only one map
-is enabled, the ballot is skipped and the vote time is added to the countdown instead.
+When enough players are ready, a short pause follows and then the vote opens. If only one map is
+switched on there is nothing to vote for; that map just starts.
 
-- Anyone who is **ready** may vote: queued, or standing in the ready area. Leaving the queue
-  during the ballot is refused; if your readiness came only from standing in the area, stepping
-  out closes your ballot screen, while a queued player keeps it.
-- The vote screen lists the candidate maps with their icon, background and current tally.
-- Click a card to vote; the card shows your choice. Change it from the inventory's
-  "Change vote" button while the ballot is still open.
-- Vanilla clients use `/vote <map>`.
-- **Not voting is not abstaining.** At the close the server drops the ballots of players who are no
-  longer ready, then gives every still-ready player who never voted a uniformly random candidate,
-  so a silent lobby still produces a winner. If fewer than `voteMinPlayers` are still ready, the
-  ballot is cancelled instead.
-- Ties are broken uniformly at random under `MOST_VOTES`; `ROULETTE` draws a candidate in
-  proportion to the ballots. A map played recently is left out when `excludeLastPlayedMaps` is
-  set.
+- You can vote if you are ready — in the queue, or standing in the ready area.
+- Click a card to vote for that map. You can change your mind until the vote closes.
+- If you do not vote, you are not abstaining: at the end everyone who is ready but has not voted
+  gets a random map, so the round always has a winner. If too few players are left at the end, the
+  vote is simply cancelled.
+- The vote closes by itself, or earlier if an admin skips it.
 
-## The result card
+## The winner card
 
-![The winner card in the top-right corner counting down to the teleport](images/winner-card.png)
+![The winner card in the top-right corner](images/winner-card.png)
 
-When the tally closes, the winner appears as a **card in the top-right corner** with its name
-and art, and the centre line counts down "Teleporting in Ns". Nothing steals control: no
-screen opens, the hotbar stays usable. When the countdown ends the map is pasted and everyone
-is teleported into it.
-
-This is also the phase where the server has already moved on: `PASTING`.
+Once the vote is over, the winning map appears as a card in the top-right corner with its name and
+picture, and a countdown in the middle of the screen. Nothing takes over your controls — no screen
+opens and you can still walk around. When the countdown ends the map appears and everyone is
+teleported onto it.
 
 ## The round
 
-| Phase | What players experience |
+| Moment | What it feels like |
 | --- | --- |
-| `WARMUP` | Placed on the map's arrival points, no roles yet, no fog or motion; the arena is staged plain |
-| `STARTING` | Wathe hands out roles; the screen shows the role card |
-| `RUNNING` | Wathe's round. The HUD shows "Game Running: N Alive" below the timer for viewers |
+| The map appears | Players are placed at the map's arrival points. No roles yet, no fog, no moving train. |
+| The round starts | You get your role, with the usual screen. |
+| During the round | Wathe's game, with the alive counter under the timer for anyone watching. |
 
-The light of the round is fixed by the mode: a **loose ends** round is always at sundown, a
-**discovery** round at noon, and every other mode uses the map's own time preset.
+The light depends on the game mode: loose ends is always at sunset, discovery always at noon, and
+anything else uses the time the map asked for.
 
 ## Dying and watching
 
-- A dead player becomes a spectator by default.
-- The ready item (or `/lobby`) sends you back to the lobby: inventory cleared, health and
-  hunger restored, train effect gone, and you keep the pre-game feel — slow walk, restricted
-  inventory, the round timer and the alive count.
-- In the lobby you are outside the round: Wathe does not pull you onto the train, does not
-  kill you for standing below the play area, and does not count you among the survivors, so
-  the round can still be won.
-- Right-click the ready item again to go back to spectating.
+- When you die you watch the rest of the round.
+- You can go back to the lobby with `/lobby` or by using the ready item. Your inventory is
+  emptied, your health and hunger are restored, and the round's effects stop following you.
+- In the lobby you are out of the round: the game does not pull you onto the train, does not kill
+  you, and does not count you among the living, so the round can still be won without you.
+- Right-click the item again to go back to watching.
 
-## Multiplayer notes
+## A few extra notes
 
-- The player cap and minimum are read from the server config; exceeding the advisory cap only
-  warns.
-- Chat commands are registered both bare (`/vote`, `/lobby`) and under `/wathe_utils`, so
-  servers that namespace commands still work.
+- The player limit in the settings is only used for a chat warning. Going over it does not stop
+  anyone.
+- Voice chat is optional. Wathe handles the voice groups; this mod does not add its own.
+- Commands work both ways — `/vote` and `/lobby` on their own, or under `/wathe_utils` — so servers
+  that insist on prefixed commands still work.

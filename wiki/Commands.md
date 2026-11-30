@@ -1,60 +1,61 @@
 # Commands
 
-Permission level 2 means operator. Player commands work for everyone.
+Commands marked "op" need permission level 2, which means operator. The rest work for everyone.
 
-## Players
+## For players
 
-| Command | Effect |
+| Command | What it does |
 | --- | --- |
-| `/vote <map>` | Vote for a map while the ballot is open; refuses politely otherwise |
-| `/wathe_utils vote <map>` | Same, namespaced form |
-| `/lobby` | Return to the lobby from a round; refused for a living participant |
-| `/wathe_utils lobby` | Same |
-| `/wathe_utils ready` | Queue for the next round |
-| `/wathe_utils ready mode` | Toggle "ready every round" |
-| `/wathe_utils diag` | Print your own round state: phase, role, elimination, spectator, game mode, resident mark |
+| `/vote <map>` | vote for a map while the vote is open |
+| `/wathe_utils vote <map>` | the same thing, under the mod's name |
+| `/lobby` | go back to the lobby from a round (refused while you are still playing) |
+| `/wathe_utils lobby` | the same thing |
+| `/wathe_utils ready` | join the queue for the next round |
+| `/wathe_utils ready mode` | switch "every round" on or off |
+| `/wathe_utils diag` | show your own state: phase, role, whether you are out, whether you are spectating, and so on |
 
-## Round control (op)
+## Running rounds (op)
 
-| Command | Effect |
+| Command | What it does |
 | --- | --- |
-| `/wathe_utils status` | Status lines: Wathe game state, phase and countdown, ready/queued, areas, paste anchor, steel doors, player state, map pool |
-| `/wathe_utils forcestart [mode]` | Start a round now; `mode` overrides the weighted pool for this round |
-| `/wathe_utils stop` | Drop the current round or countdown |
-| `/wathe_utils skip` | End the running cooldown, ballot or warmup early (the paste wait is not skippable) |
-| `/wathe_utils reload` | Re-read the server config and rescan the map pool |
+| `/wathe_utils status` | the current state of everything: phase, countdown, ready players, areas, map anchor, doors, map pool |
+| `/wathe_utils forcestart [mode]` | start a round right now; with a mode name, that mode is used for this round |
+| `/wathe_utils stop` | stop the current round or countdown |
+| `/wathe_utils skip` | end the waiting period, the vote or the warmup early (the map-pasting wait cannot be skipped) |
+| `/wathe_utils reload` | re-read the settings file and reload the map list |
 
-## Staging (op)
+## Maps and staging (op)
 
-| Command | Effect |
+| Command | What it does |
 | --- | --- |
-| `/wathe_utils paste <map>` | Paste a map into the stage area without starting a round |
-| `/wathe_utils paste-anchor [pos]` | Record the paste anchor of the staged map |
-| `/wathe_utils unstage` | Clear the staged map and restore the lobby's own variables |
+| `/wathe_utils paste <map>` | put a map in the world without starting a round |
+| `/wathe_utils paste-anchor [pos]` | set where maps are pasted |
+| `/wathe_utils unstage` | remove the pasted map and put the lobby back |
 
-The stage origin and the lobby geometry are not configured by command: they come from the lobby
-world itself (the Harpy Express yard, spawn and ready area).
+The lobby's area, spawn and ready area are not set by command — they come with the world.
 
-## Editor (op)
+## The map editor (op)
 
-| Command | Effect |
+| Command | What it does |
 | --- | --- |
-| `/wathe_utils editor` | Give the editor wand and map editor block |
-| `/wathe_utils editor open` | Open the nearby map editor block |
-| `/wathe_utils pos1 [pos]` / `pos2 [pos]` | Set the selection corners |
-| `/wathe_utils scankeys` | List door key names in the selection |
-| `/wathe_utils anchor arrival` | Add an arrival anchor at the looked-at block |
-| `/wathe_utils map save <id> <name>` | Save the selection as a map |
-| `/wathe_utils map enable <id>` | Change a map's enabled state |
-| `/wathe_utils map disable <id>` | Take a map out of the ballot |
-| `/wathe_utils map toggle <id>` | Flip a map's enabled state |
-| `/wathe_utils map list` | List every map with a clickable on/off token |
-| `/wathe_utils bind [pos]` / `unbind` | Link or clear the wand's editor block |
+| `/wathe_utils editor` | give yourself the wand and an editor block |
+| `/wathe_utils editor open` | open the editor block you are looking at |
+| `/wathe_utils pos1 [pos]` / `pos2 [pos]` | set the two corners |
+| `/wathe_utils scankeys` | list the door keys inside your selected area |
+| `/wathe_utils anchor arrival` | add an arrival point where you are looking |
+| `/wathe_utils map save <id> <name>` | save the selected area as a map |
+| `/wathe_utils map list` | list every map, each with an ON/OFF button |
+| `/wathe_utils map enable <id>` | put a map in the vote |
+| `/wathe_utils map disable <id>` | take a map out of the vote |
+| `/wathe_utils map toggle <id>` | switch a map on or off |
+| `/wathe_utils bind [pos]` / `unbind` | point the wand at an editor block, or stop |
 
-## Phase names in messages
-
-The status and logs use the phase names below; the HUD shows the same states in words.
+## The words in status and logs
 
 ```
 IDLE → COOLDOWN → VOTING → PASTING → WARMUP → STARTING → RUNNING → IDLE
 ```
+
+`IDLE` is the lobby waiting for players, `COOLDOWN` the short pause, `VOTING` the map vote,
+`PASTING` the winner card, `WARMUP` players standing on the fresh map, `STARTING` the moment roles
+are handed out, and `RUNNING` the round itself.

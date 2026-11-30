@@ -1,68 +1,67 @@
 # Quick start
 
-This walks from a fresh install to a playable round. Everything is done in game as an operator.
+From a fresh install to a playable round. Everything here is typed in game as an operator.
 
-## 1. Give yourself the editor items
+## 1. Put the mod on the server
 
-```mcfunction
-/wathe_utils editor
+Install the jar, start the server once, stop it again. You now have
+`config/wathe_utils-server.json`.
+
+## 2. Check where maps will appear
+
+A normal Harpy Express lobby already knows where its yard is, so usually there is nothing to do
+here. `/wathe_utils status` shows the spot maps will be pasted at:
+
+```
+pasteAnchor=-57 119 -536
 ```
 
-You get an editor wand and a map editor block. Both are only usable in creative mode.
+If that looks wrong for your lobby, stand where maps should appear and run
+`/wathe_utils paste-anchor`.
 
-## 2. Check the stage anchor
+## 3. Get a map
 
-Pasted maps are built around the lobby's own play area — the Harpy Express yard — so a stock
-world needs nothing here. `/wathe_utils status` prints the anchor the next paste will use
-(`pasteAnchor=`), and it is chosen in this order: an explicit `/wathe_utils paste-anchor <pos>`,
-then one block above the lobby play area's floor at its centre.
+Two ways:
 
-Record a different anchor only if your lobby is not the stock one:
+- **Make one** with the editor. The short version: `/wathe_utils editor` gives you a wand and a
+  block, you pick two corners and a spot for players to stand, then save. The steps are in
+  [Making a map](Map-Editor.md).
+- **Use an existing map**: put its `.nbt` file in a datapack inside your world, switch the datapack
+  on with `/datapack enable`, then `/reload`. Details are in [Maps and voting](Maps.md).
 
-```mcfunction
-/wathe_utils paste-anchor [pos]
-```
+## 4. Switch the map on
 
-## 3. Import or author a map
-
-The ready area, the lobby spawn and the play area come from the lobby world, so there is nothing
-to configure. Go straight to a map.
-
-Two options:
-
-- **Author one** with the editor: see [Map editor](Map-Editor.md). Shortest path:
-  `/wathe_utils pos1`, `/wathe_utils pos2` around your build, look at the floor and run
-  `/wathe_utils anchor arrival`, then `/wathe_utils map save my_map My Map`.
-- **Import** an existing datapack map: any file at
-  `data/<namespace>/wathe_utils/maps/<name>.nbt` in an enabled datapack becomes the map
-  `<namespace>:<name>`.
-
-## 4. Enable it
+New maps start switched off.
 
 ```mcfunction
 /wathe_utils map list
-/wathe_utils map enable <namespace:map>
 ```
 
-With **no** enabled map the queue system stays idle and Wathe's own autostart applies. With
-**one** enabled map the ballot is skipped and that map starts after the countdown. With two or
-more the lobby votes.
+Every row ends with `[ON]` or `[OFF]`. Click the word to flip it, or type
+`/wathe_utils map enable <id>`.
+
+With no map switched on, the mod stays out of the way and Wathe starts rounds on its own. With one
+map on, the vote is skipped and that map starts after the countdown. With two or more, players
+vote.
 
 ## 5. Play
 
-Players get a ready item in the hotbar. Enough ready players start the round:
+Everyone has a ready item in the last hotbar slot. When enough players are ready, the pause starts,
+then the vote, then the map.
 
 ```mcfunction
-/wathe_utils status        # phases, areas, map pool
-/wathe_utils forcestart    # or start it now
-/wathe_utils skip          # shorten the running countdown
+/wathe_utils status      # what is happening right now
+/wathe_utils forcestart  # skip the waiting and start a round
+/wathe_utils skip        # cut the current countdown short
 ```
 
-## What to check first
+![The vote screen](images/ballot.png)
 
-| Symptom | Page |
+## If something looks wrong
+
+| What you see | Where to look |
 | --- | --- |
-| "Waiting for players" never starts | [Troubleshooting](Troubleshooting.md) |
-| Players stand in the air after the paste | [Map editor](Map-Editor.md) — arrivals |
-| The train does not move / doors stay open | [Maps and voting](Maps.md) — map effect and doors |
-| The lobby is dark or the paste lands in the wrong place | [Administration](Administration.md) — staging and the lobby snapshot |
+| Nobody can start a round | [Troubleshooting](Troubleshooting.md) |
+| Players appear in the air | the map has no arrival point: [Making a map](Map-Editor.md) |
+| The train does not move | the map is set to Static: [Maps and voting](Maps.md) |
+| The lobby looks broken after a round | [Administration](Administration.md) |

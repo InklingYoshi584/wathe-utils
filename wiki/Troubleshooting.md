@@ -1,99 +1,92 @@
-# Troubleshooting
+# Something is broken
 
-Start with `/wathe_utils status`; it answers most of these directly.
+Start with `/wathe_utils status`. Most of these are answered by that one line.
 
-## The countdown never starts
+## Nothing ever starts
 
-- `ready=<n>` below `voteMinPlayers` (and below 2): more players must use the ready item.
-- `enabledMaps` empty: the queue system stays idle by design and Wathe's own autostart applies.
-  Enable a map with `/wathe_utils map enable <id>`.
-- Wathe's game state is not `INACTIVE`: a round is already running; `/wathe_utils stop` first.
-- Players stand outside the ready area: `inReadyArea` in the status output tells you. The box is
-  the lobby world's own `wathe:mapvariables`; a stock Harpy Express lobby already has it.
+- Not enough players are ready. The line says `ready=<n>`; it has to reach the number in
+  `voteMinPlayers` (and at least 2).
+- No map is switched on. With none, the mod stays out of the way and Wathe starts rounds by itself;
+  check `/wathe_utils map list` for `[ON]`.
+- A round is already running. `/wathe_utils stop` first.
+- Everyone is standing outside the lobby's ready area. `inReadyArea` shows how many are inside it.
 
-## The ballot does not appear
+## The vote does not open
 
-- One enabled map, or one candidate after `excludeLastPlayedMaps`: the vote is skipped and the
-  countdown absorbs the vote time — this is intended. A map saved in the editor starts **OFF**, so
-  a fresh map needs `/wathe_utils map enable <id>` before it can appear.
-- Only **ready** players vote: queued, or standing in the ready area. A player without the client
-  mod uses `/vote <map>`; players who never vote are given a random ballot at close.
-- `voteMinPlayers` above the current ready count: no ballot opens.
+- Only one map is switched on, or only one is left after the recently-played ones are removed. Then
+  there is no vote and the map simply starts.
+- A map you just saved is switched off until you turn it on.
+- The vote only opens for players who are ready, and only when there are enough of them. Players
+  without the mod vote with `/vote <map>`; anyone who does not vote gets a random map instead.
 
-## Players stand in the air or at the map origin
+## Players appear in the air or in the lobby corner
 
-The map has no usable arrival anchor. Open it in the editor, stand on the floor in the play
-area and run `/wathe_utils anchor arrival`, then save. A map with `arrivals=(0,0,0)` places
-everyone at the world paste origin, which is the anchor plus the map's offset — not the selection's
-minimum corner.
+The map has no usable arrival point. Open it in the editor, stand on the floor where players should
+appear, run `/wathe_utils anchor arrival`, then save. A map with an arrival point of `0 0 0` drops
+everyone at the map's paste spot in the lobby instead.
 
-## The paste lands in the wrong place
+## The map appears in the wrong place
 
-The anchor came from somewhere you did not expect. Check `pasteAnchor=` in `/wathe_utils status`:
-it is an explicit `/wathe_utils paste-anchor <pos>` when one is recorded, otherwise one block
-above the lobby play area's floor at its centre. The structure's minimum X/Y land on the anchor and
-its Z is aligned by the wheel centre, so the selection's own corner is not where the build starts.
+Look at `pasteAnchor=` in `/wathe_utils status`. That is where the next map will be pasted: either a
+spot someone chose with `/wathe_utils paste-anchor`, or a block above the middle of the lobby. Maps
+line up with the anchor and, when they have wheels, centre themselves on their own wheels.
 
-## The lobby is dark, the world is wrong, or the map geometry is stuck in the lobby
+## The lobby looks wrong after a round
 
-The staged map's variables were saved as the lobby's. `/wathe_utils unstage` restores them from
-the lobby snapshot the mod keeps in `config/wathe_utils-lobby-snapshot.json`, which is also
-applied at the next start — restart once if the world still looks staged.
+A map's settings were saved into the lobby. `/wathe_utils unstage` puts the lobby's own area, spawn
+and spectator point back, and the same happens the next time the server starts. Restart once if it
+still looks wrong.
 
 ## The train does not move, or the doors are open
 
-- Motion comes from the map's effect; a `wathe:generic` map keeps the train still.
-- A moving train shuts its steel doors; a still map follows its own locked flag. Wooden and
-  glass doors are never jammed, and a lockpick still opens a steel door.
-- If the train already ran once and stopped, the round was reset — paste again.
+- Motion is a property of the map: a map set to Static keeps the train standing.
+- A moving train shuts its steel doors. A still map uses its own doors setting. Wooden and glass
+  doors are never jammed, and a lockpick opens a jammed steel door.
+- If the train already ran and stopped, the round was reset — paste the map again.
 
 ## Fog, snow or a moving train while I am in the lobby
 
-Those effects are world-wide, so the client hides them for anyone who is not on the train. If
-you still see them, the client is not running this mod, or the phase snapshot has not arrived
-yet (it updates once a second).
+Those effects belong to the whole world, so the client simply does not draw them for anyone who is
+not on the train. If you still see them, your client either does not have this mod, or the update
+from the server has not arrived yet (it comes about once a second).
 
-## I returned to the lobby but keep getting dragged back
+## I went back to the lobby and keep getting pulled into the round
 
-These were fixed in earlier versions. Run `/wathe_utils diag`: `resident=true
-livingParticipant=false aliveAndSurvival=false` means the server treats you as a lobby resident. If
-those values differ, report them with the mod version and the output.
+That was a set of bugs, fixed in current versions. `/wathe_utils diag` shows whether the server
+thinks you are a lobby resident: `resident=true livingParticipant=false aliveAndSurvival=false`
+means yes. If those values disagree, report them with your mod version.
 
-## The map image uploads blurry or not at all
+## The map picture is blurry or will not upload
 
-- Any PNG works; huge screenshots are accepted and cropped in game.
-- The crop screen shows a sharp preview; the saved image is the crop, not the whole picture.
-- If the editor reports the file is too large, resize the source or crop it first.
+- Any PNG works, including large screenshots.
+- The crop screen is what gets saved, not the whole picture, so frame it there.
+- If it says the file is too big, crop tighter or use a smaller source.
 
-## An older Wathe refuses to load the mod
+## An old Wathe does not load the mod
 
-Intended. The manifest pins `wathe =1.4.1-1.21.1` and `wathe` is a hard dependency, so the launch
-stops on an "Incompatible mods found" screen naming `wathe_utils` — the server does not come up
-without this mod's dependency satisfied. Only 1.4.1 is built and tested against it, and the
-bytecode patches assume its internals. Update Wathe to 1.4.1-1.21.1; do not edit the manifest to
-force an older jar.
+That is on purpose. The mod only works with Wathe 1.4.1-1.21.1, and the game refuses to start with a
+different Wathe. Update Wathe; do not edit the mod file to force it.
 
-## The game or server does not start
+## The game or the server will not start
 
-Most launch failures come from the dependency set, not from this mod. Find the first `Incompatible
-mods found` / `Incompatible mod set` line in `logs/latest.log`:
+Find the first line in `logs/latest.log` that mentions incompatible mods:
 
-| Symptom | Cause | Fix |
-| --- | --- | --- |
-| `wathe_utils` listed as requiring `wathe =1.4.1-1.21.1` | a different Wathe is installed | install exactly Wathe 1.4.1-1.21.1 |
-| Wathe missing entirely | Wathe is a hard dependency | install Wathe |
-| `midnightlib` conflict or duplicate-mod error | MidnightLib added separately | delete your copy; Wathe embeds it |
-| `fabric-api` missing | Fabric API not installed | install `0.116.7+1.21.1` or newer |
-| `Unsupported class file major version` / `requires Java 21` | wrong JVM | run the server and client on Java 21 |
-| `breaks` list names `kittywathe` or `happy-yes-wathe` | declared incompatible | remove that mod |
-| Mixin failure naming `online.inklingyoshi.wathe_utils.mixins.json` | another mod patched the same Wathe internals | remove the other patcher; report the pair |
-| Works on the server, crashes on the client (or the reverse) | different jar versions on the two sides | install the same `wathe_utils` build on both |
+| What it says | What to do |
+| --- | --- |
+| it wants `wathe =1.4.1-1.21.1` | a different Wathe is installed — put 1.4.1 in |
+| Wathe is missing | install Wathe |
+| MidnightLib conflict or duplicate mod | delete your own MidnightLib; Wathe includes it |
+| Fabric API missing | install Fabric API 0.116.7+1.21.1 or newer |
+| a Java version error | run the game and the server on Java 21 |
+| `kittywathe` or `happy-yes-wathe` listed as incompatible | remove that mod |
+| a mixin error mentioning `wathe_utils` | another mod changes the same part of Wathe; remove it and report the pair |
+| works on one side only | the client and server have different versions of the mod — use the same build |
 
-A dedicated server loads only the common half, so a client-only crash always points at a client-side
-conflict rather than the server.
+A server only loads the server half, so a crash that only happens on a client is a client-side
+problem, not the server's.
 
-## Reporting a problem
+## Asking for help
 
-Include: mod version, Wathe version, `/wathe_utils status`, `/wathe_utils diag` for the
-affected player, and the relevant lines of `logs/latest.log` (debug logging on for
-`online.inklingyoshi.wathe_utils` if the problem is behavioural).
+Send: the mod version, the Wathe version, the output of `/wathe_utils status`, the output of
+`/wathe_utils diag` for the player involved, and the matching lines from `logs/latest.log`. Turn on
+debug logging for `online.inklingyoshi.wathe_utils` if the problem is about how a round behaves.

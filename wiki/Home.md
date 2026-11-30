@@ -1,36 +1,34 @@
-# Wathe Utils wiki
+# Wathe Utils
 
-A server-side round runner, client HUD and map editor for **Wathe** on Minecraft 1.21.1 /
-Fabric. Wathe is doctor4t's murder-mystery social game; this addon turns "an admin pastes a
-map and types `/wathe:start`" into a lobby where players queue, vote and play by themselves.
+Wathe is a murder-mystery game for Minecraft. Normally someone has to paste a map and type a
+command to start a round. This mod does that part for you: players ready up in a lobby, vote on a
+map, and the round starts on its own. It also adds a small HUD, a map vote screen and an in-game
+map editor.
 
-## Start here
+![The vote screen](images/ballot.png)
 
-| Page | Read it when |
+## Where to start
+
+| I want to… | Read |
 | --- | --- |
-| [Installation](Installation.md) | You are putting the mod on a server or client for the first time |
-| [Quick start](Quick-Start.md) | The server is running and you want a first playable round |
-| [Gameplay](Gameplay.md) | You want to know what players see: the ready item, the vote, the result card, spectating |
-| [Maps and voting](Maps.md) | You are managing the map pool and the ballot |
-| [Map editor](Map-Editor.md) | You are authoring a map: wand, anchors, icon, saving |
-| [Commands](Commands.md) | You want the full command list with arguments |
-| [Configuration](Configuration.md) | You are editing the server or client config |
-| [Administration](Administration.md) | You run the server: staging, resets, backups, diagnostics |
-| [Troubleshooting](Troubleshooting.md) | Something does not start, paste or look right |
+| put this on a server | [Installation](Installation.md) |
+| get one round going today | [Quick start](Quick-Start.md) |
+| know what players see | [Playing a round](Gameplay.md) |
+| change timings or turn things off | [Configuration](Configuration.md) |
+| have more maps | [Maps and voting](Maps.md) |
+| build my own map | [Making a map](Map-Editor.md) |
+| look up a command | [Commands](Commands.md) |
+| run the server day to day | [Administration](Administration.md) |
+| fix something that is broken | [Troubleshooting](Troubleshooting.md) |
 
-## What the mod adds, in one table
+## How a round goes
 
-| Phase | Who drives it | What happens |
-| --- | --- | --- |
-| `IDLE` | lobby | Players queue with the ready item; the round starts when enough are ready |
-| `COOLDOWN` | lobby | Short wait so late joiners can queue; the vote time is folded in when only one map is enabled |
-| `VOTING` | players | Ballot screen or `/vote`; the tally closes when the timer ends or an admin skips |
-| `PASTING` | server | The winner's card is shown; when its countdown ends the map is pasted into the stage area |
-| `WARMUP` | server | The roster is placed on the map's arrival points; no roles, no map effect yet |
-| `STARTING` | server | Wathe starts the round; the light and the steel-door rule are applied |
-| `RUNNING` | Wathe | Wathe's own round, with this mod's HUD, door and lobby rules on top |
+1. Players stand in the lobby and click their ready item.
+2. When enough are ready, a short pause starts and then a vote opens.
+3. Players pick a map. When the vote ends the winner is shown in the corner for a few seconds.
+4. The map appears in the yard and everyone is placed on it.
+5. The roles are handed out and the round begins.
+6. When it ends, the lobby comes back and step 1 starts again.
 
-## Design authority
-
-The behaviour is specified in [`docs/design.md`](https://github.com/InklingYoshi584/wathe-utils/blob/main/docs/design.md). When this wiki and the
-design disagree, the design wins; when the design and the code disagree, the code is a bug.
+The same cycle runs in the server's log as `IDLE`, `COOLDOWN`, `VOTING`, `PASTING`, `WARMUP`,
+`STARTING` and `RUNNING`. Those words show up in `/wathe_utils status` and in the log.
