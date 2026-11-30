@@ -118,4 +118,5 @@ Both are described in [Configuration](wiki/Configuration.md).
 
 LGPL-3.0; see [`LICENSE`](LICENSE) and [`NOTICE`](NOTICE). Wathe is All Rights Reserved. This
 project calls its public API, patches a few behaviours where the API cannot express them, and
-redistributes none of its art or maps.
+redistributes no Wathe maps or source; the icon contains Wathe's knife item texture, credited in
+`NOTICE`.

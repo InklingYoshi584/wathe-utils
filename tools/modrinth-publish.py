@@ -78,31 +78,51 @@ def report(tok: str) -> dict:
 
 
 def apply_text(tok: str, data: dict) -> None:
+    """Patch only the fields whose file content differs from the live page.
+
+    The page is edited by hand from time to time, so a blanket patch would silently undo those
+    edits; comparing first means a local change is deliberate.
+    """
     summary = (ROOT / "docs/modrinth-summary.txt").read_text().strip()
     body = (ROOT / "docs/modrinth-body.md").read_text()
-    patch = {
-        "description": summary,
-        "body": body,
+    patch: dict = {}
+    if summary != (data.get("description") or "").strip():
+        patch["description"] = summary
+    if body.strip() != (data.get("body") or "").strip():
+        patch["body"] = body
+    for key, value in {
         "categories": ["game-mechanics", "minigame", "utility"],
         "license_id": "LGPL-3.0-only",
         "source_url": "https://github.com/InklingYoshi584/wathe-utils",
         "issues_url": "https://github.com/InklingYoshi584/wathe-utils/issues",
         "wiki_url": "https://github.com/InklingYoshi584/wathe-utils/wiki",
-    }
+    }.items():
+        current = data.get(key)
+        if key == "license_id":
+            current = (data.get("license") or {}).get("id")
+        if current != value:
+            patch[key] = value
+    if not patch:
+        print("text: unchanged")
+        return
     response = requests.patch(API + f"/project/{PROJECT}", headers=auth(tok), json=patch, timeout=30)
-    print(f"text: {response.status_code}")
+    print(f"text: {response.status_code} ({', '.join(sorted(patch))})")
     if response.status_code >= 300:
         print("  " + response.text[:300])
 
 
-def apply_images(tok: str) -> None:
+def apply_images(tok: str, data: dict) -> None:
     if ICON.is_file():
         response = requests.patch(
             API + f"/project/{PROJECT}/icon", params={"ext": "png"},
             headers={**auth(tok), "Content-Type": "image/png"},
             data=ICON.read_bytes(), timeout=60)
         print(f"icon: {response.status_code}")
+    existing = {item.get("title") for item in (data.get("gallery") or [])}
     for name, featured, title, description, ordering in GALLERY:
+        if title in existing:
+            print(f"gallery {name}: already on the page")
+            continue
         path = ROOT / "wiki/images" / name
         if not path.is_file():
             print(f"gallery {name}: missing locally")
@@ -116,11 +136,10 @@ def apply_images(tok: str) -> None:
         print(f"gallery {name}: {response.status_code}")
 
 
-def apply_version(tok: str) -> None:
+def apply_version(tok: str, data: dict) -> None:
     jar = ROOT / "build/libs" / "wathe_utils-0.2.0+1.21.1.jar"
     if not jar.is_file():
         sys.exit(f"{jar} is missing; run ./gradlew build with mod_version set to 0.2.0")
-    project = get(f"/project/{PROJECT}")
     wathe = get(f"/project/{WATHE_PROJECT}")
     wathe_versions = get(f'/project/{WATHE_PROJECT}/version',
                          params={"loaders": '["fabric"]', "game_versions": '["1.21.1"]'})
@@ -129,9 +148,18 @@ def apply_version(tok: str) -> None:
     if dependency is None:
         sys.exit(f"Wathe {WATHE_VERSION} not found on Modrinth")
 
+    # A draft version can be replaced, so a rebuilt jar does not leave a stale copy behind. A
+    # published version cannot, which is why this only ever deletes drafts.
+    existing = requests.get(API + f"/project/{PROJECT}/version", headers=auth(tok), timeout=30)
+    for version in existing.json() if existing.ok else []:
+        if version.get("status") == "draft" and version["version_number"] == "0.2.0+1.21.1":
+            deleted = requests.delete(API + f"/version/{version['id']}",
+                                      headers=auth(tok), timeout=30)
+            print(f"removed the old draft {version['version_number']}: {deleted.status_code}")
+
     changelog = (ROOT / "CHANGELOG.md").read_text()
     section = changelog.split("## [0.2.0]")[1].split("## [0.1.0]")[0].strip()
-    data = {
+    payload = {
         "name": "0.2.0 for 1.21.1",
         "version_number": "0.2.0+1.21.1",
         "changelog": "## 0.2.0\n\n" + section,
@@ -142,13 +170,13 @@ def apply_version(tok: str) -> None:
         "version_type": "release",
         "status": "draft",  # a draft version is not listed until somebody publishes it
         "featured": False,
-        "project_id": project["id"],
+        "project_id": data["id"],
         "file_parts": ["file"],
         "primary_file": "file",
     }
     response = requests.post(
         API + "/version", headers=auth(tok),
-        data={"data": json.dumps(data)},
+        data={"data": json.dumps(payload)},
         files={"file": (jar.name, jar.read_bytes(), "application/java-archive")},
         timeout=180)
     print(f"version: {response.status_code}")
@@ -165,14 +193,14 @@ def main() -> None:
     args = parser.parse_args()
 
     tok = token()
-    report(tok)
+    live = report(tok)
     if not args.apply:
         print("nothing changed; pass --apply to push")
         return
-    apply_text(tok, report(tok))
-    apply_images(tok)
+    apply_text(tok, live)
+    apply_images(tok, live)
     if not args.no_version:
-        apply_version(tok)
+        apply_version(tok, live)
     report(tok)
 
 
