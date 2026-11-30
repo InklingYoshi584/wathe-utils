@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [0.2.0] — 2026-11-30
 
 ### Removed
 - `/wathe_utils paste-anchor` and the world component behind it. Maps are always built above the
